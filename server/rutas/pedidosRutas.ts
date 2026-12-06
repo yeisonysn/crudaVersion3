@@ -14,9 +14,11 @@ import {
   type EstadoPedido,
 } from '../../compartido/constantes.js';
 import { guardarPedidos, leerMateras, leerPedidos } from '../datos/almacenJson.js';
+import { URL_PUBLICA_SITIO, WOMPI_CONFIGURADO } from '../configuracion/entorno.js';
 import { verificarToken } from '../middlewares/autenticacion.js';
 import { crearLimitadorPeticiones } from '../middlewares/limitePeticiones.js';
 import { enviarCorreoEstadoPedido, enviarCorreosPedidoCreado } from '../servicios/correoServicio.js';
+import { crearConfiguracionCheckoutWompi } from '../servicios/wompiServicio.js';
 import type { HistorialEstadoPedido, ItemPedidoRegistro, PedidoRegistro } from '../tipos/modelos.js';
 
 export const pedidosRutas = Router();
@@ -56,6 +58,8 @@ function proyectarPedidoPublico(pedido: PedidoRegistro) {
     shippingMethod: pedido.shippingMethod,
     paymentMethod: pedido.paymentMethod,
     paymentReference: pedido.paymentReference,
+    wompiTransactionId: pedido.wompiTransactionId,
+    wompiStatus: pedido.wompiStatus,
     createdAt: pedido.createdAt,
     customer: {
       fullName: enmascararNombre(pedido.customer.fullName),
@@ -72,22 +76,30 @@ function proyectarPedidoPublico(pedido: PedidoRegistro) {
 pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
   const idempotencyKey = req.headers['idempotency-key'] as string | undefined;
   const pedidos = leerPedidos();
+  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  const originCliente = /^https?:\/\//i.test(originHeader) ? originHeader : URL_PUBLICA_SITIO;
 
   if (idempotencyKey) {
     const existente = pedidos.find((o) => o.idempotencyKey === idempotencyKey);
     if (existente) {
-      res.status(200).json({ order: existente, idempotentReplay: true });
+      res.status(200).json({
+        order: existente,
+        wompiCheckout:
+          existente.status === 'PENDING_PAYMENT'
+            ? crearConfiguracionCheckoutWompi(existente, originCliente)
+            : null,
+        idempotentReplay: true,
+      });
       return;
     }
   }
 
-  const { customer, items, shippingZone, shippingMethod, paymentMethod, simulatePaid } = (req.body || {}) as {
+  const { customer, items, shippingZone, shippingMethod, paymentMethod } = (req.body || {}) as {
     customer?: PedidoRegistro['customer'];
     items?: ItemPedidoRegistro[];
     shippingZone?: string;
     shippingMethod?: string;
     paymentMethod?: string;
-    simulatePaid?: boolean;
   };
 
   if (!customer?.fullName || !customer?.email || !customer?.phone || !customer?.city || !customer?.address) {
@@ -157,27 +169,19 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
 
   const ahoraIso = new Date().toISOString();
   const numeroOrden = generarNumeroOrdenUnico(pedidos);
-  const estadoInicial: EstadoPedido = simulatePaid !== false ? 'PAID' : 'PENDING_PAYMENT';
+  const estadoInicial: EstadoPedido = 'PENDING_PAYMENT';
 
   const historial: HistorialEstadoPedido[] = [
     {
       fromStatus: null,
       toStatus: 'PENDING_PAYMENT',
       changedBy: 'SYSTEM',
-      note: 'Orden creada y reserva de fabricación registrada.',
+      note: WOMPI_CONFIGURADO
+        ? 'Orden creada y pendiente de pago en Wompi.'
+        : 'Orden creada y pendiente de confirmación de pago.',
       timestamp: ahoraIso,
     },
   ];
-
-  if (estadoInicial === 'PAID') {
-    historial.push({
-      fromStatus: 'PENDING_PAYMENT',
-      toStatus: 'PAID',
-      changedBy: 'WOMPI_SANDBOX_WEBHOOK',
-      note: `Pago aprobado en Wompi Sandbox (${paymentMethod || 'PSE / Tarjeta'}).`,
-      timestamp: ahoraIso,
-    });
-  }
 
   const nuevoPedido: PedidoRegistro = {
     id: `ord_${Date.now()}`,
@@ -191,8 +195,8 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
     subtotal,
     taxIncluded: ivaIncluido,
     total,
-    paymentMethod: paymentMethod || 'WOMPI_SANDBOX',
-    paymentReference: `WMP-SBX-${Date.now().toString().slice(-7)}`,
+    paymentMethod: paymentMethod || 'WOMPI',
+    paymentReference: numeroOrden,
     status: estadoInicial,
     items: itemsValidados,
     history: historial,
@@ -203,8 +207,9 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
   pedidos.unshift(nuevoPedido);
   guardarPedidos(pedidos);
 
+  const wompiCheckout = crearConfiguracionCheckoutWompi(nuevoPedido, originCliente);
   const resultadoCorreo = await enviarCorreosPedidoCreado(nuevoPedido);
-  res.status(201).json({ order: nuevoPedido, emailNotified: resultadoCorreo.sent });
+  res.status(201).json({ order: nuevoPedido, wompiCheckout, emailNotified: resultadoCorreo.sent });
 });
 
 pedidosRutas.get('/orders/:orderNumber', (req, res) => {

@@ -17,6 +17,7 @@ import { correoRutas } from './rutas/correoRutas.js';
 import { materasRutas } from './rutas/materasRutas.js';
 import { pedidosRutas } from './rutas/pedidosRutas.js';
 import { saludRutas } from './rutas/saludRutas.js';
+import { wompiRutas } from './rutas/wompiRutas.js';
 
 inicializarAlmacenamiento();
 
@@ -39,6 +40,7 @@ app.use('/api', pedidosRutas);
 app.use('/api', contactoRutas);
 app.use('/api', correoRutas);
 app.use('/api', chatIaRutas);
+app.use('/api', wompiRutas);
 
 // Manejo global de errores
 app.use(manejadorErroresGlobal);

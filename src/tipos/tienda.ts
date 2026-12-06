@@ -39,6 +39,8 @@ export interface RespuestaPedido {
   shippingMethod: string;
   paymentMethod: string;
   paymentReference: string;
+  wompiTransactionId?: string;
+  wompiStatus?: string;
   createdAt: string;
   customer: {
     fullName: string;
@@ -68,6 +70,8 @@ export interface FormularioCliente {
   fullName: string;
   email: string;
   phone: string;
+  documentType?: string;
+  documentNumber?: string;
   city: string;
   address: string;
   notes: string;
@@ -99,4 +103,39 @@ export interface PayloadCrearPedido {
   shippingZone: ZonaEnvioId;
   shippingMethod: ZonaEnvioId;
   paymentMethod: string;
+}
+
+export interface ConfiguracionCheckoutWompi {
+  publicKey: string;
+  currency: 'COP';
+  amountInCents: number;
+  reference: string;
+  integritySignature: string;
+  sandbox: boolean;
+  redirectUrl: string;
+}
+
+export interface TransaccionWompiVerificada {
+  id: string;
+  status: string;
+  reference: string;
+  amountInCents: number;
+  currency: string;
+  paymentMethodType: string;
+  finalizedAt: string | null;
+}
+
+export interface ResultadoVerificacionWompi {
+  verified: boolean;
+  amountMatches: boolean;
+  transaction: TransaccionWompiVerificada;
+  order: {
+    id: string;
+    orderNumber: string;
+    status: string;
+    total: number;
+    paymentReference: string;
+    wompiTransactionId?: string;
+    wompiStatus?: string;
+  } | null;
 }

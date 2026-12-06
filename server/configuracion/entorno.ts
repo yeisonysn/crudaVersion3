@@ -38,6 +38,23 @@ export const ORIGENES_PERMITIDOS = (process.env.CORS_ORIGINS || '')
   .map((o) => o.trim())
   .filter(Boolean);
 
+export const WOMPI_PUBLIC_KEY = (process.env.WOMPI_PUBLIC_KEY || '').trim();
+export const WOMPI_PRIVATE_KEY = (process.env.WOMPI_PRIVATE_KEY || '').trim();
+export const WOMPI_INTEGRITY_SECRET = (process.env.WOMPI_INTEGRITY_SECRET || '').trim();
+export const WOMPI_EVENTS_SECRET = (process.env.WOMPI_EVENTS_SECRET || '').trim();
+export const WOMPI_ES_SANDBOX = WOMPI_PUBLIC_KEY.startsWith('pub_test_');
+export const WOMPI_API_BASE = WOMPI_ES_SANDBOX
+  ? 'https://sandbox.wompi.co/v1'
+  : 'https://production.wompi.co/v1';
+export const WOMPI_CONFIGURADO = Boolean(WOMPI_PUBLIC_KEY && WOMPI_INTEGRITY_SECRET);
+
+export const URL_PUBLICA_SITIO = (
+  process.env.PUBLIC_SITE_URL ||
+  (ES_VERCEL && process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : 'https://cruda-kappa.vercel.app')
+).replace(/\/+$/, '');
+
 function asegurarArchivoSemilla(archivoDestino: string, nombreSemilla: string): void {
   try {
     if (!fs.existsSync(archivoDestino)) {

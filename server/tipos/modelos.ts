@@ -73,6 +73,8 @@ export interface PedidoRegistro {
   total: number;
   paymentMethod: string;
   paymentReference: string;
+  wompiTransactionId?: string;
+  wompiStatus?: string;
   status: EstadoPedido;
   items: ItemPedidoRegistro[];
   history: HistorialEstadoPedido[];

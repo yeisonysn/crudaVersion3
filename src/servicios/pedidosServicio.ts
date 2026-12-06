@@ -1,17 +1,32 @@
 import type { EstadoPedido } from '../../compartido/constantes';
-import type { PayloadCrearPedido, RespuestaPedido } from '../tipos/tienda';
+import type {
+  ConfiguracionCheckoutWompi,
+  PayloadCrearPedido,
+  RespuestaPedido,
+} from '../tipos/tienda';
 import { peticionApi } from './apiCliente';
+
+export interface ResultadoCrearPedido {
+  order: RespuestaPedido;
+  wompiCheckout: ConfiguracionCheckoutWompi | null;
+}
 
 export async function crearPedido(
   payload: PayloadCrearPedido,
   idempotencyKey: string
-): Promise<RespuestaPedido> {
-  const respuesta = await peticionApi<{ order?: RespuestaPedido } & Partial<RespuestaPedido>>('/orders', {
+): Promise<ResultadoCrearPedido> {
+  const respuesta = await peticionApi<{
+    order?: RespuestaPedido;
+    wompiCheckout?: ConfiguracionCheckoutWompi | null;
+  } & Partial<RespuestaPedido>>('/orders', {
     method: 'POST',
     idempotencyKey,
     body: JSON.stringify(payload),
   });
-  return (respuesta.order ?? respuesta) as RespuestaPedido;
+  return {
+    order: (respuesta.order ?? respuesta) as RespuestaPedido,
+    wompiCheckout: respuesta.wompiCheckout ?? null,
+  };
 }
 
 export async function consultarPedido(numeroOrden: string): Promise<RespuestaPedido> {

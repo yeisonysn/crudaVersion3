@@ -14,6 +14,20 @@ export async function subirMatera(token: string, formulario: FormData): Promise<
   return respuesta.matera;
 }
 
+export async function actualizarMatera(
+  token: string,
+  id: string,
+  datos: FormData | Record<string, unknown>
+): Promise<MateraStlServidor> {
+  const body = datos instanceof FormData ? datos : JSON.stringify(datos);
+  const respuesta = await peticionApi<{ matera: MateraStlServidor }>(`/materas/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    token,
+    body,
+  });
+  return respuesta.matera;
+}
+
 export async function eliminarMatera(token: string, id: string): Promise<void> {
   await peticionApi<{ mensaje: string }>(`/materas/${encodeURIComponent(id)}`, {
     method: 'DELETE',

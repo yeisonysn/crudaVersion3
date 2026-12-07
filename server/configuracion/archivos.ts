@@ -20,16 +20,19 @@ export const subirArchivosMatera = multer({
   limits: { fileSize: LIMITE_BYTES_ARCHIVO },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    if (file.fieldname === 'foto') {
+    if (file.fieldname === 'foto' || file.fieldname === 'fotos') {
       if (!EXTENSIONES_IMAGEN.has(ext)) {
-        return cb(new Error('La foto de presentación debe ser JPG, PNG, WEBP o AVIF.'));
+        return cb(new Error('Las fotos deben ser JPG, PNG, WEBP o AVIF.'));
       }
       return cb(null, true);
     }
-    if (ext !== '.stl') {
-      return cb(new Error('Solo se permiten archivos .stl para el modelo 3D.'));
+    if (file.fieldname === 'stl') {
+      if (ext !== '.stl') {
+        return cb(new Error('Solo se permiten archivos .stl para el modelo 3D.'));
+      }
+      return cb(null, true);
     }
-    cb(null, true);
+    return cb(new Error('Campo de archivo no soportado.'));
   },
 });
 
@@ -46,6 +49,12 @@ export function eliminarArchivoSubido(nombreArchivo?: string): void {
       // Ignorar si ya fue eliminado
     }
   }
+}
+
+export function eliminarArchivoSubidoSiEsUpload(nombreArchivo?: string, url?: string): void {
+  if (!nombreArchivo) return;
+  if (url && !url.startsWith('/uploads/')) return;
+  eliminarArchivoSubido(nombreArchivo);
 }
 
 export function eliminarArchivoPorRuta(rutaCompleta?: string): void {

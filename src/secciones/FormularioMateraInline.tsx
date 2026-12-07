@@ -1,0 +1,450 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Box, Check, Image as ImageIcon, Plus, RotateCw, Trash2, Upload, X } from 'lucide-react';
+import {
+  ACABADOS_COLORES,
+  calcularPrecioStlPorEscala,
+  type ColeccionProducto,
+  type ProductoCatalogo,
+} from '../../compartido/catalogo';
+import { actualizarMatera, subirMatera } from '../servicios/materasServicio';
+import type { MateraStlServidor } from '../tipos/tienda';
+import { obtenerMensajeError } from '../utilidades/errores';
+import { formatearPrecioCop } from '../utilidades/formato';
+
+interface PropiedadesFormularioMateraInline {
+  modo: 'crear' | 'editar';
+  productoInicial?: ProductoCatalogo;
+  adminToken: string;
+  alGuardar: (matera: MateraStlServidor) => void;
+  alCancelar: () => void;
+  alTokenExpirado: () => void;
+  notificar: (mensaje: string) => void;
+}
+
+interface FotoPendiente {
+  id: string;
+  file: File;
+  previewUrl: string;
+}
+
+const COLECCIONES_DISPONIBLES: readonly ColeccionProducto[] = [
+  'Personalizados STL',
+  'Serie Monolítica',
+  'Serie Facetada',
+  'Terrazo Andino',
+  'Serie Biomórfica',
+];
+
+const MAX_FOTOS = 8;
+
+function esErrorDeSesion(mensaje: string): boolean {
+  const m = mensaje.toLowerCase();
+  return m.includes('expirada') || m.includes('token inválido') || m.includes('token de autenticación');
+}
+
+export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline> = ({
+  modo,
+  productoInicial,
+  adminToken,
+  alGuardar,
+  alCancelar,
+  alTokenExpirado,
+  notificar,
+}) => {
+  const fotosInputRef = useRef<HTMLInputElement>(null);
+  const stlInputRef = useRef<HTMLInputElement>(null);
+  const nuevasFotosRef = useRef<FotoPendiente[]>([]);
+
+  const [nombre, setNombre] = useState<string>(productoInicial?.name || '');
+  const [precio, setPrecio] = useState<string>(String(productoInicial?.basePriceCop ?? 185000));
+  const [categoria, setCategoria] = useState<ColeccionProducto>(
+    productoInicial?.collection || 'Personalizados STL'
+  );
+  const [descripcion, setDescripcion] = useState<string>(productoInicial?.description || '');
+  const [color, setColor] = useState<string>(productoInicial?.defaultColorHex || '#A7A7A2');
+
+  const [archivoStl, setArchivoStl] = useState<File | null>(null);
+  const [eliminarStl, setEliminarStl] = useState<boolean>(false);
+
+  const [fotosExistentes, setFotosExistentes] = useState<string[]>(() => {
+    if (!productoInicial) return [];
+    if (productoInicial.imageUrls && productoInicial.imageUrls.length > 0) {
+      return [...productoInicial.imageUrls];
+    }
+    return productoInicial.imageUrl ? [productoInicial.imageUrl] : [];
+  });
+  const [nuevasFotos, setNuevasFotos] = useState<FotoPendiente[]>([]);
+
+  const [guardando, setGuardando] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+
+  nuevasFotosRef.current = nuevasFotos;
+
+  useEffect(() => {
+    return () => {
+      for (const f of nuevasFotosRef.current) {
+        URL.revokeObjectURL(f.previewUrl);
+      }
+    };
+  }, []);
+
+  const totalFotos = fotosExistentes.length + nuevasFotos.length;
+  const precioNumerico = Math.max(0, Math.round(Number(precio) || 0));
+
+  const manejarSeleccionFotos = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const lista = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (lista.length === 0) return;
+
+    const cupo = Math.max(0, MAX_FOTOS - (fotosExistentes.length + nuevasFotos.length));
+    if (cupo === 0) {
+      setError(`Máximo ${MAX_FOTOS} fotos por matera.`);
+      return;
+    }
+
+    const aceptadas = lista.slice(0, cupo).map((file, idx) => ({
+      id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+
+    if (lista.length > cupo) {
+      setError(`Solo se agregaron ${cupo} fotos (límite ${MAX_FOTOS}).`);
+    } else {
+      setError(null);
+    }
+
+    setNuevasFotos((prev) => [...prev, ...aceptadas]);
+  };
+
+  const quitarFotoExistente = (url: string) => {
+    setFotosExistentes((prev) => prev.filter((u) => u !== url));
+  };
+
+  const quitarNuevaFoto = (id: string) => {
+    setNuevasFotos((prev) => {
+      const objetivo = prev.find((f) => f.id === id);
+      if (objetivo) URL.revokeObjectURL(objetivo.previewUrl);
+      return prev.filter((f) => f.id !== id);
+    });
+  };
+
+  const manejarSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nombre.trim()) {
+      setError('El nombre de la matera es obligatorio.');
+      return;
+    }
+    if (!Number.isFinite(Number(precio)) || Number(precio) < 0) {
+      setError('Ingresa un precio válido en COP.');
+      return;
+    }
+
+    setGuardando(true);
+    setError(null);
+
+    try {
+      const fd = new FormData();
+      fd.append('nombre', nombre.trim());
+      fd.append('precio', String(precioNumerico));
+      fd.append('categoria', categoria);
+      fd.append('descripcion', descripcion.trim());
+      fd.append('color', color);
+
+      if (archivoStl) {
+        fd.append('stl', archivoStl);
+      }
+
+      for (const item of nuevasFotos) {
+        fd.append('fotos', item.file);
+      }
+
+      if (modo === 'editar' && productoInicial) {
+        fd.append('imagenesConservar', JSON.stringify(fotosExistentes));
+        if (eliminarStl && !archivoStl) {
+          fd.append('eliminarStl', 'true');
+        }
+        const actualizada = await actualizarMatera(adminToken, productoInicial.id, fd);
+        alGuardar(actualizada);
+        notificar(`"${actualizada.nombre}" actualizada ($${formatearPrecioCop(actualizada.precio)} COP)`);
+      } else {
+        const creada = await subirMatera(adminToken, fd);
+        alGuardar(creada);
+        notificar(`"${creada.nombre}" creada en el catálogo`);
+      }
+    } catch (err: unknown) {
+      const msg = obtenerMensajeError(err, 'No fue posible guardar los cambios en el servidor.');
+      setError(msg);
+      if (esErrorDeSesion(msg)) {
+        alTokenExpirado();
+      }
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={manejarSubmit}
+      onClick={(e) => e.stopPropagation()}
+      className="border-2 border-[#B6A17E] bg-[#181B1C] p-5 flex flex-col justify-between gap-4 shadow-2xl sm:col-span-2 lg:col-span-1"
+    >
+      <div className="flex items-center justify-between border-b border-[#2A2E30] pb-2.5">
+        <div>
+          <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-[#B6A17E] block">
+            {modo === 'crear' ? 'Nueva Pieza en Catálogo' : `Editando ${productoInicial?.reference || ''}`}
+          </span>
+          <h3 className="font-serif text-xl text-[#F1F0EB]">
+            {modo === 'crear' ? 'Crear Matera' : productoInicial?.name}
+          </h3>
+        </div>
+        <button
+          type="button"
+          onClick={alCancelar}
+          aria-label="Cancelar edición"
+          className="p-1.5 border border-[#2A2E30] text-[#A7A7A2] hover:text-[#F1F0EB] hover:border-[#B6A17E] transition-colors"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="space-y-3 text-xs">
+        <div>
+          <label className="block font-mono text-[10px] uppercase tracking-wider text-[#A7A7A2] mb-1">
+            Nombre *
+          </label>
+          <input
+            type="text"
+            required
+            value={nombre}
+            onChange={(e) => setNombre(e.target.value)}
+            placeholder="Ej. Monolito Hexagonal"
+            className="w-full bg-[#111313] border border-[#2A2E30] focus:border-[#B6A17E] px-2.5 py-2 text-[#F1F0EB] outline-none"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <div>
+            <label className="block font-mono text-[10px] uppercase tracking-wider text-[#A7A7A2] mb-1">
+              Precio Base M (COP) *
+            </label>
+            <input
+              type="number"
+              required
+              min="0"
+              step="1000"
+              value={precio}
+              onChange={(e) => setPrecio(e.target.value)}
+              className="w-full bg-[#111313] border border-[#2A2E30] focus:border-[#B6A17E] px-2.5 py-2 font-mono text-[#F1F0EB] outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block font-mono text-[10px] uppercase tracking-wider text-[#A7A7A2] mb-1">
+              Colección
+            </label>
+            <select
+              value={categoria}
+              onChange={(e) => setCategoria(e.target.value as ColeccionProducto)}
+              className="w-full bg-[#111313] border border-[#2A2E30] focus:border-[#B6A17E] px-2 py-2 font-mono text-[11px] text-[#F1F0EB] outline-none"
+            >
+              {COLECCIONES_DISPONIBLES.map((col) => (
+                <option key={col} value={col}>
+                  {col}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="px-2.5 py-1.5 bg-[#111313] border border-[#2A2E30] font-mono text-[10px] text-[#A7A7A2] flex flex-wrap items-center justify-between gap-1">
+          <span>Wompi S/M/L:</span>
+          <span className="text-[#B6A17E]">
+            S ${formatearPrecioCop(calcularPrecioStlPorEscala(precioNumerico, 'S'))} · M $
+            {formatearPrecioCop(calcularPrecioStlPorEscala(precioNumerico, 'M'))} · L $
+            {formatearPrecioCop(calcularPrecioStlPorEscala(precioNumerico, 'L'))}
+          </span>
+        </div>
+
+        <div>
+          <label className="block font-mono text-[10px] uppercase tracking-wider text-[#A7A7A2] mb-1">
+            Descripción
+          </label>
+          <textarea
+            rows={2}
+            value={descripcion}
+            onChange={(e) => setDescripcion(e.target.value)}
+            placeholder="Concreto UHPC acabado mate, drenaje incluido..."
+            className="w-full bg-[#111313] border border-[#2A2E30] focus:border-[#B6A17E] px-2.5 py-1.5 text-[#F1F0EB] outline-none resize-none"
+          />
+        </div>
+
+        <div>
+          <span className="block font-mono text-[10px] uppercase tracking-wider text-[#A7A7A2] mb-1.5">
+            Color Mineral Base
+          </span>
+          <div className="flex items-center gap-2 flex-wrap">
+            {ACABADOS_COLORES.map((acabado) => {
+              const activo = color.toLowerCase() === acabado.hex.toLowerCase();
+              return (
+                <button
+                  key={acabado.id}
+                  type="button"
+                  title={acabado.name}
+                  onClick={() => setColor(acabado.hex)}
+                  className={`w-6 h-6 border transition-transform ${
+                    activo ? 'border-[#B6A17E] ring-2 ring-[#B6A17E] scale-110' : 'border-[#2A2E30] opacity-80 hover:opacity-100'
+                  }`}
+                  style={{ backgroundColor: acabado.hex }}
+                />
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Modelo 3D .STL */}
+        <div className="p-2.5 bg-[#111313] border border-[#2A2E30] space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#B6A17E] flex items-center gap-1.5">
+              <RotateCw className="w-3 h-3" />
+              <span>Modelo 3D .STL (Opcional · gira solo)</span>
+            </span>
+            {modo === 'editar' && productoInicial?.stlUrl && !archivoStl && (
+              <button
+                type="button"
+                onClick={() => setEliminarStl((v) => !v)}
+                className={`font-mono text-[9px] uppercase px-2 py-0.5 border transition-colors ${
+                  eliminarStl
+                    ? 'border-red-500/60 bg-red-950/60 text-red-300'
+                    : 'border-[#2A2E30] text-[#A7A7A2] hover:text-red-300'
+                }`}
+              >
+                {eliminarStl ? 'Se quitará STL' : 'Quitar STL'}
+              </button>
+            )}
+          </div>
+
+          <input
+            ref={stlInputRef}
+            type="file"
+            accept=".stl"
+            onChange={(e) => {
+              const f = e.target.files?.[0] ?? null;
+              setArchivoStl(f);
+              if (f) setEliminarStl(false);
+            }}
+            className="hidden"
+          />
+
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => stlInputRef.current?.click()}
+              className="px-2.5 py-1.5 border border-[#2A2E30] hover:border-[#B6A17E] bg-[#181B1C] text-[#F1F0EB] font-mono text-[10px] uppercase flex items-center gap-1.5 transition-colors"
+            >
+              <Box className="w-3.5 h-3.5 text-[#B6A17E]" />
+              <span>{archivoStl ? 'Cambiar .STL' : productoInicial?.stlUrl ? 'Reemplazar .STL' : 'Subir .STL'}</span>
+            </button>
+
+            <span className="font-mono text-[10px] text-[#A7A7A2] truncate">
+              {archivoStl
+                ? `${archivoStl.name} (${(archivoStl.size / 1024 / 1024).toFixed(2)} MB)`
+                : productoInicial?.stlUrl && !eliminarStl
+                  ? 'STL activo en rotación 3D'
+                  : 'Sin archivo .STL'}
+            </span>
+          </div>
+        </div>
+
+        {/* Múltiples Fotos Opcionales */}
+        <div className="p-2.5 bg-[#111313] border border-[#2A2E30] space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#F1F0EB] flex items-center gap-1.5">
+              <ImageIcon className="w-3 h-3 text-[#B6A17E]" />
+              <span>Fotos Opcionales ({totalFotos}/{MAX_FOTOS})</span>
+            </span>
+
+            <input
+              ref={fotosInputRef}
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/webp,image/avif"
+              onChange={manejarSeleccionFotos}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={totalFotos >= MAX_FOTOS}
+              onClick={() => fotosInputRef.current?.click()}
+              className="px-2.5 py-1 border border-[#B6A17E]/50 hover:bg-[#B6A17E] text-[#B6A17E] hover:text-[#111313] disabled:opacity-40 font-mono text-[10px] uppercase flex items-center gap-1 transition-colors"
+            >
+              <Plus className="w-3 h-3" />
+              <span>Agregar fotos</span>
+            </button>
+          </div>
+
+          {totalFotos === 0 ? (
+            <p className="font-mono text-[10px] text-[#8C8C87]">
+              Opcional: selecciona una o varias fotos para la galería del producto.
+            </p>
+          ) : (
+            <div className="grid grid-cols-4 gap-2 pt-1">
+              {fotosExistentes.map((url, idx) => (
+                <div key={`${url}-${idx}`} className="relative aspect-square border border-[#2A2E30] bg-[#181B1C] overflow-hidden group">
+                  <img src={url} alt={`Foto guardada ${idx + 1}`} className="w-full h-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => quitarFotoExistente(url)}
+                    aria-label="Eliminar foto"
+                    className="absolute top-1 right-1 p-0.5 bg-black/80 text-white hover:bg-red-600 transition-colors"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+
+              {nuevasFotos.map((item) => (
+                <div key={item.id} className="relative aspect-square border border-[#B6A17E]/60 bg-[#181B1C] overflow-hidden">
+                  <img src={item.previewUrl} alt={item.file.name} className="w-full h-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => quitarNuevaFoto(item.id)}
+                    aria-label="Quitar foto seleccionada"
+                    className="absolute top-1 right-1 p-0.5 bg-black/80 text-white hover:bg-red-600 transition-colors"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {error && (
+        <div className="p-2 bg-red-950/60 border border-red-500/50 font-mono text-[10px] text-red-200">
+          {error}
+        </div>
+      )}
+
+      <div className="flex items-center gap-2 pt-2 border-t border-[#2A2E30]">
+        <button
+          type="button"
+          onClick={alCancelar}
+          disabled={guardando}
+          className="w-1/3 py-2 border border-[#2A2E30] hover:border-[#6B6B66] font-mono text-[10px] uppercase text-[#A7A7A2] hover:text-[#F1F0EB] disabled:opacity-50"
+        >
+          Cancelar
+        </button>
+        <button
+          type="submit"
+          disabled={guardando}
+          className="w-2/3 py-2 bg-[#B6A17E] hover:bg-[#C7B390] disabled:opacity-50 text-[#111313] font-mono text-[10px] uppercase font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+        >
+          {modo === 'crear' ? <Upload className="w-3.5 h-3.5" /> : <Check className="w-3.5 h-3.5" />}
+          <span>{guardando ? 'Guardando...' : modo === 'crear' ? 'Crear Matera' : 'Guardar Cambios'}</span>
+        </button>
+      </div>
+    </form>
+  );
+};

@@ -11,10 +11,12 @@ import {
 } from 'lucide-react';
 import {
   ACABADOS_COLORES,
+  COLECCION_PERMANENTE,
   MULTIPLICADORES_ESCALA,
   calcularPrecioStlPorEscala,
   obtenerPrecioBaseCatalogo,
   obtenerRecargoAcabado,
+  type ProductoCatalogo,
   type TallaProducto,
 } from '../../compartido/catalogo';
 import { TELEFONO_WHATSAPP } from '../../compartido/constantes';
@@ -27,6 +29,7 @@ import { usarMotor3D } from './usarMotor3D';
 
 interface PropiedadesLaboratorio3D {
   stlMateras: MateraStlServidor[];
+  productosCatalogo?: ProductoCatalogo[];
   selectedStlUrl: string;
   onSelectStlUrl: (url: string) => void;
   onAddCustomToCart: (item: ArticuloPersonalizadoLab) => void;
@@ -41,6 +44,7 @@ const MODELOS_PROCEDURALES: ReadonlyArray<{ id: Exclude<ModoLaboratorio3D, 'stl-
 
 export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
   stlMateras,
+  productosCatalogo,
   selectedStlUrl,
   onSelectStlUrl,
   onAddCustomToCart,
@@ -60,8 +64,10 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
   useEffect(() => {
     if (!modoElegidoManual && stlMateras.length > 0 && selectedStlUrl) {
       setModoLab('stl-model');
+    } else if (modoLab === 'stl-model' && stlMateras.length === 0) {
+      setModoLab('procedural-cylinder');
     }
-  }, [stlMateras, selectedStlUrl, modoElegidoManual]);
+  }, [stlMateras, selectedStlUrl, modoElegidoManual, modoLab]);
 
   // Liberar blob URL del fondo personalizado al desmontar
   useEffect(() => {
@@ -116,10 +122,33 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
       ? stlActivo.descripcion
       : 'Pieza arquitectónica vaciada en concreto UHPC pigmentado en masa, con sellado hidrófugo mate y drenaje integrado.';
 
+  const productoProceduralCatalogo =
+    productosCatalogo?.find(
+      (p) => p.reference.toUpperCase() === modeloProcedural.codigo.toUpperCase()
+    ) ||
+    COLECCION_PERMANENTE.find(
+      (p) => p.reference.toUpperCase() === modeloProcedural.codigo.toUpperCase()
+    );
+  const varianteProceduralActiva = productoProceduralCatalogo?.variants.find(
+    (v) => v.size === escalaSeleccionada
+  );
+  const precioProceduralBase =
+    varianteProceduralActiva?.priceCop ??
+    obtenerPrecioBaseCatalogo(modeloProcedural.codigo, escalaSeleccionada) ??
+    185000;
+
+  const dimensionesActivas =
+    !esStl && varianteProceduralActiva
+      ? varianteProceduralActiva.dimensions
+      : MULTIPLICADORES_ESCALA[escalaSeleccionada].dimensions;
+  const pesoActivo =
+    !esStl && varianteProceduralActiva
+      ? `${varianteProceduralActiva.weightKg} kg`
+      : MULTIPLICADORES_ESCALA[escalaSeleccionada].weight;
+
   const precioCalculado = esStl && stlActivo
     ? calcularPrecioStlPorEscala(stlActivo.precio, escalaSeleccionada, acabadoActivo)
-    : (obtenerPrecioBaseCatalogo(modeloProcedural.codigo, escalaSeleccionada) ?? 185000) +
-      obtenerRecargoAcabado(acabadoActivo);
+    : precioProceduralBase + obtenerRecargoAcabado(acabadoActivo);
 
   const manejarCotizarWhatsapp = () => {
     const texto = crearMensajeLaboratorioWhatsapp({
@@ -128,7 +157,7 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
       acabadoNombre: acabadoActivo,
       colorHex: colorActivo,
       escala: escalaSeleccionada,
-      dimensiones: MULTIPLICADORES_ESCALA[escalaSeleccionada].dimensions,
+      dimensiones: dimensionesActivas,
       precioCop: precioCalculado,
     });
     abrirWhatsapp(texto, whatsappPhone);
@@ -208,13 +237,13 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-[#9AA8B2] font-medium">Dimensiones</span>
                 <span className="font-mono font-semibold text-white">
-                  {MULTIPLICADORES_ESCALA[escalaSeleccionada].dimensions}
+                  {dimensionesActivas}
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-[#9AA8B2] font-medium">Peso estimado</span>
                 <span className="font-mono font-semibold text-white">
-                  {MULTIPLICADORES_ESCALA[escalaSeleccionada].weight}
+                  {pesoActivo}
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-2">
@@ -336,7 +365,7 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
                       onClick={() => {
                         setModoElegidoManual(true);
                         setModoLab('stl-model');
-                        onSelectStlUrl(m.archivoUrl);
+                        onSelectStlUrl(m.archivoUrl || '');
                       }}
                       className={`w-full text-left py-2 px-3 border-l-2 transition-all flex items-center justify-between gap-2 ${
                         activo

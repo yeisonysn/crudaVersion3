@@ -1,6 +1,10 @@
 import fs from 'fs';
+import { COLECCION_PERMANENTE } from '../../compartido/catalogo.js';
+import { ID_TIENDA_PRINCIPAL } from '../../compartido/constantes.js';
 import { ARCHIVO_CONTACTOS, ARCHIVO_MATERAS, ARCHIVO_PEDIDOS } from '../configuracion/entorno.js';
 import type { Matera, PedidoRegistro, RegistroContacto } from '../tipos/modelos.js';
+
+let catalogoBaseVerificado = false;
 
 function leerArchivoJson<T>(rutaArchivo: string, respaldo: T): T {
   try {
@@ -28,8 +32,63 @@ function escribirArchivoJsonAtomico<T>(rutaArchivo: string, datos: T): void {
   }
 }
 
-export const leerMateras = (): Matera[] => leerArchivoJson<Matera[]>(ARCHIVO_MATERAS, []);
-export const guardarMateras = (datos: Matera[]): void => escribirArchivoJsonAtomico(ARCHIVO_MATERAS, datos);
+export function asegurarCatalogoBaseEnMateras(): Matera[] {
+  const actuales = leerArchivoJson<Matera[]>(ARCHIVO_MATERAS, []);
+  if (catalogoBaseVerificado) {
+    return actuales;
+  }
+
+  const existentesPorId = new Set(actuales.map((m) => m.id));
+  const faltantes: Matera[] = [];
+
+  for (const p of COLECCION_PERMANENTE) {
+    if (!existentesPorId.has(p.id)) {
+      const varPrincipal = p.variants[1] || p.variants[0];
+      faltantes.push({
+        id: p.id,
+        storeId: ID_TIENDA_PRINCIPAL,
+        sku: p.reference,
+        referencia: p.reference,
+        slug: p.slug,
+        nombre: p.name,
+        subtitulo: p.subtitle,
+        descripcion: p.description,
+        notasArquitectonicas: p.architecturalNotes,
+        precio: p.basePriceCop,
+        color: p.defaultColorHex,
+        categoria: p.collection,
+        dimensiones: varPrincipal?.dimensions,
+        pesoKg: varPrincipal?.weightKg,
+        bajoPedido: p.madeToOrder,
+        tiempoFabricacionDias: p.leadTimeDays,
+        stock: p.stockCount,
+        isActive: true,
+        deletedAt: null,
+        geometryType: p.geometryType,
+        esBaseCatalogo: true,
+        variantes: p.variants.map((v) => ({ ...v })),
+        imagenes: [],
+        imagenesUrls: [],
+        creadoEn: '2026-10-01T00:00:00.000Z',
+      });
+    }
+  }
+
+  catalogoBaseVerificado = true;
+  if (faltantes.length === 0) {
+    return actuales;
+  }
+
+  const unificado = [...faltantes, ...actuales];
+  escribirArchivoJsonAtomico(ARCHIVO_MATERAS, unificado);
+  return unificado;
+}
+
+export const leerMateras = (): Matera[] => asegurarCatalogoBaseEnMateras();
+export const guardarMateras = (datos: Matera[]): void => {
+  catalogoBaseVerificado = true;
+  escribirArchivoJsonAtomico(ARCHIVO_MATERAS, datos);
+};
 
 export const leerPedidos = (): PedidoRegistro[] => leerArchivoJson<PedidoRegistro[]>(ARCHIVO_PEDIDOS, []);
 export const guardarPedidos = (datos: PedidoRegistro[]): void => escribirArchivoJsonAtomico(ARCHIVO_PEDIDOS, datos);

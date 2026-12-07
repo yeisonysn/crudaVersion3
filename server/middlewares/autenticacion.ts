@@ -1,8 +1,13 @@
 import type express from 'express';
 import jwt from 'jsonwebtoken';
-import { SECRETO_JWT } from '../configuracion/entorno.js';
+import { ADMIN_CONFIGURADO, SECRETO_JWT } from '../configuracion/entorno.js';
 
 export function verificarToken(req: express.Request, res: express.Response, next: express.NextFunction): void {
+  if (!ADMIN_CONFIGURADO) {
+    res.status(503).json({ error: 'Acceso administrativo no configurado en el servidor.' });
+    return;
+  }
+
   const auth = req.headers.authorization;
   if (!auth?.startsWith('Bearer ')) {
     res.status(401).json({ error: 'Token de autenticación requerido.' });

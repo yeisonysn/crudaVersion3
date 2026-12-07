@@ -11,11 +11,29 @@ const __dirname = path.dirname(__filename);
 const RAIZ_SERVIDOR = path.resolve(__dirname, '..');
 
 export const ES_VERCEL = Boolean(process.env.VERCEL);
+export const ES_PRODUCCION = ES_VERCEL || process.env.NODE_ENV === 'production';
 export const PUERTO = Number(process.env.PORT) || 4000;
 
-export const USUARIO_ADMIN = process.env.ADMIN_USER || 'admin';
-export const CLAVE_ADMIN = process.env.ADMIN_PASSWORD || '1234';
-export const SECRETO_JWT = process.env.JWT_SECRET || 'cruda_secret_change_me';
+export const USUARIO_ADMIN = (process.env.ADMIN_USER || '').trim();
+export const CLAVE_ADMIN = (process.env.ADMIN_PASSWORD || '').trim();
+export const SECRETO_JWT = (process.env.JWT_SECRET || '').trim();
+
+const CLAVES_ADMIN_DEBILES = new Set(['1234', 'admin', 'password', '123456', 'changeme']);
+const SECRETOS_JWT_DEBILES = new Set([
+  'cruda_secret_change_me',
+  'cruda_jwt_secret_change_in_production',
+  'secret',
+  'changeme',
+]);
+
+export const ADMIN_TIENE_CREDENCIALES_DEBILES =
+  CLAVES_ADMIN_DEBILES.has(CLAVE_ADMIN.toLowerCase()) ||
+  SECRETOS_JWT_DEBILES.has(SECRETO_JWT) ||
+  (Boolean(SECRETO_JWT) && SECRETO_JWT.length < 16);
+
+export const ADMIN_CONFIGURADO =
+  Boolean(USUARIO_ADMIN && CLAVE_ADMIN && SECRETO_JWT) &&
+  (!ES_PRODUCCION || !ADMIN_TIENE_CREDENCIALES_DEBILES);
 
 export const DIRECTORIO_UPLOADS_ESTATICO = path.join(RAIZ_SERVIDOR, 'uploads');
 export const DIRECTORIO_DATOS_ESTATICO = path.join(RAIZ_SERVIDOR, 'data');

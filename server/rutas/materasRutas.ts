@@ -1,9 +1,16 @@
+import type express from 'express';
 import { Router } from 'express';
 import multer from 'multer';
+import {
+  construirVariantesDesdePrecioBase,
+  type OpcionVarianteProducto,
+  type TipoGeometria,
+} from '../../compartido/catalogo.js';
 import { ID_TIENDA_PRINCIPAL } from '../../compartido/constantes.js';
 import {
   eliminarArchivoPorRuta,
   eliminarArchivoSubido,
+  eliminarArchivoSubidoSiEsUpload,
   subirArchivosMatera,
 } from '../configuracion/archivos.js';
 import { guardarMateras, leerMateras } from '../datos/almacenJson.js';
@@ -12,105 +19,365 @@ import type { Matera } from '../tipos/modelos.js';
 
 export const materasRutas = Router();
 
+const MAX_FOTOS_MATERA = 8;
+const GEOMETRIAS_VALIDAS = new Set<TipoGeometria>([
+  'cylinder',
+  'octagon',
+  'cone',
+  'organic',
+  'monolith',
+  'vessel',
+  'stl',
+]);
+
+type ArchivosSubidosMatera = {
+  stl?: Express.Multer.File[];
+  fotos?: Express.Multer.File[];
+  foto?: Express.Multer.File[];
+};
+
+const middlewareArchivosMatera = subirArchivosMatera.fields([
+  { name: 'stl', maxCount: 1 },
+  { name: 'fotos', maxCount: MAX_FOTOS_MATERA },
+  { name: 'foto', maxCount: 1 },
+]);
+
+function ejecutarSubidaArchivos(req: express.Request, res: express.Response): Promise<ArchivosSubidosMatera> {
+  return new Promise((resolve, reject) => {
+    middlewareArchivosMatera(req, res, (err) => {
+      if (err instanceof multer.MulterError) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          reject(new Error('El archivo supera el límite de 20 MB.'));
+          return;
+        }
+        if (err.code === 'LIMIT_UNEXPECTED_FILE') {
+          reject(new Error(`Máximo ${MAX_FOTOS_MATERA} fotos y 1 archivo .STL por matera.`));
+          return;
+        }
+        reject(new Error(`Error al subir archivo: ${err.message}`));
+        return;
+      }
+      if (err) {
+        reject(err instanceof Error ? err : new Error('Error al procesar archivos.'));
+        return;
+      }
+      resolve((req.files || {}) as ArchivosSubidosMatera);
+    });
+  });
+}
+
+function obtenerArchivosPlanos(archivos: ArchivosSubidosMatera): {
+  archivoStl?: Express.Multer.File;
+  archivosFotos: Express.Multer.File[];
+} {
+  const archivoStl = archivos.stl?.[0];
+  const archivosFotos = [...(archivos.fotos || []), ...(archivos.foto || [])];
+  return { archivoStl, archivosFotos };
+}
+
+function limpiarArchivosSubidos(archivoStl?: Express.Multer.File, archivosFotos: Express.Multer.File[] = []): void {
+  eliminarArchivoPorRuta(archivoStl?.path);
+  for (const foto of archivosFotos) {
+    eliminarArchivoPorRuta(foto.path);
+  }
+}
+
+function normalizarListaFotos(matera: Matera): { archivos: string[]; urls: string[] } {
+  const urls = Array.isArray(matera.imagenesUrls) && matera.imagenesUrls.length > 0
+    ? [...matera.imagenesUrls]
+    : matera.imagenUrl
+      ? [matera.imagenUrl]
+      : [];
+
+  const archivos = Array.isArray(matera.imagenes) && matera.imagenes.length > 0
+    ? [...matera.imagenes]
+    : matera.imagen
+      ? [matera.imagen]
+      : urls.map((u) => u.replace(/^\/uploads\//, ''));
+
+  return { archivos, urls };
+}
+
+function parsearArregloStrings(valor: unknown): string[] | null {
+  if (Array.isArray(valor)) {
+    return valor.map((v) => String(v));
+  }
+  if (typeof valor === 'string') {
+    const limpio = valor.trim();
+    if (!limpio) return [];
+    try {
+      const parsed = JSON.parse(limpio);
+      if (Array.isArray(parsed)) {
+        return parsed.map((v) => String(v));
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function parsearVariantes(valor: unknown): OpcionVarianteProducto[] | null {
+  if (Array.isArray(valor)) return valor as OpcionVarianteProducto[];
+  if (typeof valor === 'string' && valor.trim()) {
+    try {
+      const parsed = JSON.parse(valor);
+      if (Array.isArray(parsed)) return parsed as OpcionVarianteProducto[];
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 materasRutas.get('/materas', (_req, res) => {
-  const activas = leerMateras().filter((m) => !m.deletedAt);
+  const activas = leerMateras().filter((m) => !m.deletedAt && m.isActive !== false);
   res.json(activas);
 });
 
-materasRutas.post('/materas', verificarToken, (req, res) => {
-  subirArchivosMatera.fields([
-    { name: 'stl', maxCount: 1 },
-    { name: 'foto', maxCount: 1 },
-  ])(req, res, (err) => {
-    if (err instanceof multer.MulterError) {
-      if (err.code === 'LIMIT_FILE_SIZE') {
-        res.status(400).json({ error: 'El archivo supera el límite de 20 MB.' });
-        return;
-      }
-      res.status(400).json({ error: `Error al subir archivo: ${err.message}` });
-      return;
-    }
-    if (err) {
+materasRutas.post('/materas', verificarToken, async (req, res) => {
+  let archivos: ArchivosSubidosMatera;
+  try {
+    archivos = await ejecutarSubidaArchivos(req, res);
+  } catch (err: unknown) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Error al procesar archivos.' });
+    return;
+  }
+
+  const { archivoStl, archivosFotos } = obtenerArchivosPlanos(archivos);
+  if (archivosFotos.length > MAX_FOTOS_MATERA) {
+    limpiarArchivosSubidos(archivoStl, archivosFotos);
+    res.status(400).json({ error: `Puedes adjuntar máximo ${MAX_FOTOS_MATERA} fotos por matera.` });
+    return;
+  }
+
+  const {
+    nombre,
+    descripcion,
+    precio,
+    color,
+    categoria,
+    acabado,
+    dimensiones,
+    pesoKg,
+    bajoPedido,
+    tiempoFabricacionDias,
+    geometryType,
+  } = (req.body || {}) as Record<string, string | undefined>;
+
+  if (!nombre?.trim() || precio === undefined) {
+    limpiarArchivosSubidos(archivoStl, archivosFotos);
+    res.status(400).json({ error: 'El nombre y el precio son obligatorios.' });
+    return;
+  }
+
+  const precioNumero = Math.round(Number(precio));
+  if (!Number.isFinite(precioNumero) || precioNumero < 0) {
+    limpiarArchivosSubidos(archivoStl, archivosFotos);
+    res.status(400).json({ error: 'El precio debe ser un número entero válido en COP.' });
+    return;
+  }
+
+  const ahora = Date.now();
+  const tipoGeometriaSolicitado =
+    geometryType && GEOMETRIAS_VALIDAS.has(geometryType as TipoGeometria)
+      ? (geometryType as TipoGeometria)
+      : 'cylinder';
+  const tipoGeometriaFinal: TipoGeometria = archivoStl
+    ? 'stl'
+    : tipoGeometriaSolicitado === 'stl'
+      ? 'cylinder'
+      : tipoGeometriaSolicitado;
+
+  const imagenes = archivosFotos.map((f) => f.filename);
+  const imagenesUrls = archivosFotos.map((f) => `/uploads/${f.filename}`);
+  const referencia = archivoStl
+    ? `STL-${ahora.toString().slice(-4)}`
+    : `CR-${ahora.toString().slice(-3)}`;
+
+  const nuevaMatera: Matera = {
+    id: `mat-${ahora}`,
+    storeId: ID_TIENDA_PRINCIPAL,
+    sku: referencia,
+    referencia,
+    slug: `matera-${ahora}`,
+    nombre: nombre.trim(),
+    descripcion: descripcion?.trim() || 'Pieza arquitectónica personalizada en concreto UHPC.',
+    precio: precioNumero,
+    color: color || '#A7A7A2',
+    categoria: categoria?.trim() || (archivoStl ? 'Personalizados STL' : 'Serie Monolítica'),
+    acabado: acabado || 'Sellado Mate Suizo',
+    dimensiones: dimensiones?.trim() || 'Ø 26 × H 30 cm',
+    pesoKg: pesoKg ? parseFloat(pesoKg) : 8.2,
+    bajoPedido: bajoPedido !== 'false',
+    tiempoFabricacionDias: tiempoFabricacionDias ? parseInt(tiempoFabricacionDias, 10) : archivoStl ? 10 : 5,
+    stock: 5,
+    isActive: true,
+    deletedAt: null,
+    geometryType: tipoGeometriaFinal,
+    esBaseCatalogo: false,
+    variantes: construirVariantesDesdePrecioBase(precioNumero),
+    archivo: archivoStl?.filename,
+    archivoUrl: archivoStl ? `/uploads/${archivoStl.filename}` : undefined,
+    imagen: imagenes[0],
+    imagenUrl: imagenesUrls[0],
+    imagenes,
+    imagenesUrls,
+    creadoEn: new Date(ahora).toISOString(),
+  };
+
+  const materas = leerMateras();
+  materas.push(nuevaMatera);
+  guardarMateras(materas);
+
+  res.status(201).json({ mensaje: 'Matera registrada correctamente.', matera: nuevaMatera });
+});
+
+materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
+  let archivos: ArchivosSubidosMatera = {};
+  if (req.is('multipart/form-data')) {
+    try {
+      archivos = await ejecutarSubidaArchivos(req, res);
+    } catch (err: unknown) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Error al procesar archivos.' });
       return;
     }
+  }
 
-    const archivos = (req.files || {}) as { stl?: Express.Multer.File[]; foto?: Express.Multer.File[] };
-    const archivoStl = archivos.stl?.[0];
-    const archivoFoto = archivos.foto?.[0];
+  const { archivoStl, archivosFotos } = obtenerArchivosPlanos(archivos);
+  const { id } = req.params;
+  const materas = leerMateras();
+  const indice = materas.findIndex((m) => m.id === id && !m.deletedAt);
 
-    const limpiarSubidos = () => {
-      eliminarArchivoPorRuta(archivoStl?.path);
-      eliminarArchivoPorRuta(archivoFoto?.path);
-    };
+  if (indice === -1) {
+    limpiarArchivosSubidos(archivoStl, archivosFotos);
+    res.status(404).json({ error: 'Matera no encontrada.' });
+    return;
+  }
 
-    const {
-      nombre,
-      descripcion,
-      precio,
-      color,
-      categoria,
-      acabado,
-      dimensiones,
-      pesoKg,
-      bajoPedido,
-      tiempoFabricacionDias,
-    } = (req.body || {}) as Record<string, string | undefined>;
+  const cuerpo = (req.body || {}) as Record<string, unknown>;
+  const matera = materas[indice];
 
-    if (!archivoStl) {
-      limpiarSubidos();
-      res.status(400).json({ error: 'Se requiere un archivo .stl.' });
-      return;
-    }
-    if (!nombre?.trim() || precio === undefined) {
-      limpiarSubidos();
-      res.status(400).json({ error: 'El nombre y el precio son obligatorios.' });
-      return;
-    }
+  if (typeof cuerpo.nombre === 'string' && cuerpo.nombre.trim()) {
+    matera.nombre = cuerpo.nombre.trim();
+  }
+  if (typeof cuerpo.descripcion === 'string') {
+    matera.descripcion = cuerpo.descripcion.trim();
+  }
+  if (typeof cuerpo.color === 'string' && cuerpo.color.trim()) {
+    matera.color = cuerpo.color.trim();
+  }
+  if (typeof cuerpo.categoria === 'string' && cuerpo.categoria.trim()) {
+    matera.categoria = cuerpo.categoria.trim();
+  }
+  if (typeof cuerpo.dimensiones === 'string' && cuerpo.dimensiones.trim()) {
+    matera.dimensiones = cuerpo.dimensiones.trim();
+  }
+  if (cuerpo.isActive !== undefined) {
+    matera.isActive = cuerpo.isActive !== false && cuerpo.isActive !== 'false';
+  }
 
-    const precioNumero = Math.round(parseFloat(precio));
-    if (Number.isNaN(precioNumero) || precioNumero < 0) {
-      limpiarSubidos();
+  if (cuerpo.precio !== undefined) {
+    const nuevoPrecio = Math.round(Number(cuerpo.precio));
+    if (!Number.isFinite(nuevoPrecio) || nuevoPrecio < 0) {
+      limpiarArchivosSubidos(archivoStl, archivosFotos);
       res.status(400).json({ error: 'El precio debe ser un número entero válido en COP.' });
       return;
     }
+    matera.precio = nuevoPrecio;
+    const variantesExplicitas = parsearVariantes(cuerpo.variantes);
+    matera.variantes = variantesExplicitas ?? construirVariantesDesdePrecioBase(nuevoPrecio, matera.variantes);
+  } else {
+    const variantesExplicitas = parsearVariantes(cuerpo.variantes);
+    if (variantesExplicitas) {
+      matera.variantes = variantesExplicitas;
+    }
+  }
 
-    const ahora = Date.now();
-    const nuevaMatera: Matera = {
-      id: `mat-${ahora}`,
-      storeId: ID_TIENDA_PRINCIPAL,
-      sku: `STL-${ahora.toString().slice(-5)}`,
-      nombre: nombre.trim(),
-      descripcion: descripcion?.trim() || 'Pieza arquitectónica personalizada en concreto UHPC.',
-      precio: precioNumero,
-      color: color || '#A7A7A2',
-      categoria: categoria || 'Personalizados STL',
-      acabado: acabado || 'Sellado Mate Suizo',
-      dimensiones: dimensiones || '25 × 25 × 30 cm',
-      pesoKg: pesoKg ? parseFloat(pesoKg) : 6.5,
-      bajoPedido: bajoPedido !== 'false',
-      tiempoFabricacionDias: tiempoFabricacionDias ? parseInt(tiempoFabricacionDias, 10) : 10,
-      stock: 5,
-      isActive: true,
-      deletedAt: null,
-      archivo: archivoStl.filename,
-      archivoUrl: `/uploads/${archivoStl.filename}`,
-      imagen: archivoFoto?.filename,
-      imagenUrl: archivoFoto ? `/uploads/${archivoFoto.filename}` : undefined,
-      creadoEn: new Date(ahora).toISOString(),
-    };
+  // Gestión de fotos existentes + nuevas fotos múltiples
+  const { archivos: fotosPrevias, urls: urlsPrevias } = normalizarListaFotos(matera);
+  const conservarSolicitadas =
+    cuerpo.imagenesConservar !== undefined ? parsearArregloStrings(cuerpo.imagenesConservar) : null;
 
-    const materas = leerMateras();
-    materas.push(nuevaMatera);
-    guardarMateras(materas);
+  let archivosConservados = [...fotosPrevias];
+  let urlsConservadas = [...urlsPrevias];
 
-    res.status(201).json({ mensaje: 'Matera registrada correctamente.', matera: nuevaMatera });
-  });
+  if (conservarSolicitadas !== null) {
+    const setConservar = new Set(conservarSolicitadas);
+    const siguientesArchivos: string[] = [];
+    const siguientesUrls: string[] = [];
+
+    urlsPrevias.forEach((url, idx) => {
+      const nombreArchivo = fotosPrevias[idx];
+      if (setConservar.has(url)) {
+        if (nombreArchivo) siguientesArchivos.push(nombreArchivo);
+        siguientesUrls.push(url);
+      } else if (nombreArchivo) {
+        eliminarArchivoSubidoSiEsUpload(nombreArchivo, url);
+      }
+    });
+
+    archivosConservados = siguientesArchivos;
+    urlsConservadas = siguientesUrls;
+  }
+
+  const cupoDisponible = Math.max(0, MAX_FOTOS_MATERA - urlsConservadas.length);
+  const fotosAceptadas = archivosFotos.slice(0, cupoDisponible);
+  const fotosExcedentes = archivosFotos.slice(cupoDisponible);
+  for (const extra of fotosExcedentes) {
+    eliminarArchivoPorRuta(extra.path);
+  }
+
+  const imagenesFinales = [...archivosConservados, ...fotosAceptadas.map((f) => f.filename)];
+  const urlsFinales = [...urlsConservadas, ...fotosAceptadas.map((f) => `/uploads/${f.filename}`)];
+
+  matera.imagenes = imagenesFinales;
+  matera.imagenesUrls = urlsFinales;
+  matera.imagen = imagenesFinales[0];
+  matera.imagenUrl = urlsFinales[0];
+
+  // Gestión de archivo .STL
+  if (archivoStl) {
+    eliminarArchivoSubidoSiEsUpload(matera.archivo, matera.archivoUrl);
+    matera.archivo = archivoStl.filename;
+    matera.archivoUrl = `/uploads/${archivoStl.filename}`;
+    matera.geometryType = 'stl';
+  } else if (cuerpo.eliminarStl === true || cuerpo.eliminarStl === 'true') {
+    eliminarArchivoSubidoSiEsUpload(matera.archivo, matera.archivoUrl);
+    matera.archivo = undefined;
+    matera.archivoUrl = undefined;
+    if (matera.geometryType === 'stl') {
+      matera.geometryType = 'cylinder';
+    }
+  }
+
+  guardarMateras(materas);
+  res.json({ mensaje: 'Matera actualizada.', matera });
 });
 
-materasRutas.patch('/materas/:id', verificarToken, (req, res) => {
+materasRutas.delete('/materas', verificarToken, (_req, res) => {
+  const materas = leerMateras();
+  const restantes: Matera[] = [];
+  let totalEliminadas = 0;
+
+  for (const matera of materas) {
+    if (matera.esBaseCatalogo) {
+      restantes.push(matera);
+      continue;
+    }
+
+    totalEliminadas += 1;
+    eliminarArchivoSubidoSiEsUpload(matera.archivo, matera.archivoUrl);
+    const { archivos, urls } = normalizarListaFotos(matera);
+    archivos.forEach((img, idx) => eliminarArchivoSubidoSiEsUpload(img, urls[idx]));
+  }
+
+  guardarMateras(restantes);
+  res.json({ mensaje: `Se eliminaron ${totalEliminadas} modelos personalizados.`, deletedCount: totalEliminadas });
+});
+
+materasRutas.delete('/materas/:id', verificarToken, (req, res) => {
   const { id } = req.params;
-  const { color, nombre, descripcion, precio, isActive } = (req.body || {}) as Partial<Matera>;
   const materas = leerMateras();
   const indice = materas.findIndex((m) => m.id === id && !m.deletedAt);
 
@@ -119,46 +386,25 @@ materasRutas.patch('/materas/:id', verificarToken, (req, res) => {
     return;
   }
 
-  if (color !== undefined) materas[indice].color = color;
-  if (nombre !== undefined) materas[indice].nombre = nombre.trim();
-  if (descripcion !== undefined) materas[indice].descripcion = descripcion.trim();
-  if (precio !== undefined && !Number.isNaN(Number(precio)) && Number(precio) >= 0) {
-    materas[indice].precio = Math.round(Number(precio));
+  const matera = materas[indice];
+  eliminarArchivoSubidoSiEsUpload(matera.archivo, matera.archivoUrl);
+  const { archivos, urls } = normalizarListaFotos(matera);
+  archivos.forEach((img, idx) => eliminarArchivoSubidoSiEsUpload(img, urls[idx]));
+  if (matera.imagen) eliminarArchivoSubido(matera.imagen);
+
+  if (matera.esBaseCatalogo) {
+    matera.deletedAt = new Date().toISOString();
+    matera.isActive = false;
+    matera.archivo = undefined;
+    matera.archivoUrl = undefined;
+    matera.imagen = undefined;
+    matera.imagenUrl = undefined;
+    matera.imagenes = [];
+    matera.imagenesUrls = [];
+  } else {
+    materas.splice(indice, 1);
   }
-  if (isActive !== undefined) materas[indice].isActive = Boolean(isActive);
 
   guardarMateras(materas);
-  res.json({ mensaje: 'Matera actualizada.', matera: materas[indice] });
-});
-
-materasRutas.delete('/materas', verificarToken, (_req, res) => {
-  const materas = leerMateras();
-  const totalEliminadas = materas.length;
-
-  for (const matera of materas) {
-    eliminarArchivoSubido(matera.archivo);
-    eliminarArchivoSubido(matera.imagen);
-  }
-
-  guardarMateras([]);
-  res.json({ mensaje: `Se eliminaron ${totalEliminadas} modelos STL.`, deletedCount: totalEliminadas });
-});
-
-materasRutas.delete('/materas/:id', verificarToken, (req, res) => {
-  const { id } = req.params;
-  const materas = leerMateras();
-  const indice = materas.findIndex((m) => m.id === id);
-
-  if (indice === -1) {
-    res.status(404).json({ error: 'Matera no encontrada.' });
-    return;
-  }
-
-  const [eliminada] = materas.splice(indice, 1);
-  guardarMateras(materas);
-
-  eliminarArchivoSubido(eliminada.archivo);
-  eliminarArchivoSubido(eliminada.imagen);
-
-  res.json({ mensaje: `Matera "${eliminada.nombre}" eliminada correctamente.` });
+  res.json({ mensaje: `Matera "${matera.nombre}" eliminada correctamente.` });
 });

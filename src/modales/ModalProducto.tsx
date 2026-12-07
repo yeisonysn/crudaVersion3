@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
+  ChevronLeft,
+  ChevronRight,
   Image as ImageIcon,
   MessageSquare,
   Minus,
@@ -39,8 +41,15 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
   const [acabado, setAcabado] = useState<OpcionAcabadoColor>(ACABADOS_COLORES[0]);
   const [cantidad, setCantidad] = useState<number>(1);
   const [modoVista, setModoVista] = useState<'render' | '3d'>('render');
+  const [indiceFotoActiva, setIndiceFotoActiva] = useState<number>(0);
   const [fondoId, setFondoId] = useState<string>('grid-dark');
   const [urlFondoPropio, setUrlFondoPropio] = useState<string | null>(null);
+
+  const fotos = useMemo(() => {
+    if (!producto) return [];
+    if (producto.imageUrls && producto.imageUrls.length > 0) return producto.imageUrls;
+    return producto.imageUrl ? [producto.imageUrl] : [];
+  }, [producto]);
 
   useEffect(() => {
     const dialogo = dialogoRef.current;
@@ -53,7 +62,10 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
         ACABADOS_COLORES[0];
       setAcabado(acabadoInicial);
       setCantidad(1);
-      setModoVista('render');
+      setIndiceFotoActiva(0);
+      const tieneFotos =
+        (producto.imageUrls && producto.imageUrls.length > 0) || Boolean(producto.imageUrl);
+      setModoVista(producto.stlUrl && !tieneFotos ? '3d' : 'render');
       if (!dialogo.open) {
         dialogo.showModal();
       }
@@ -150,7 +162,13 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
                   }`}
                 >
                   <ImageIcon className="w-3 h-3" />
-                  <span>{producto.imageUrl ? 'Foto de Presentación' : 'Plano Arquitectónico'}</span>
+                  <span>
+                    {fotos.length > 1
+                      ? `Fotos (${fotos.length})`
+                      : fotos.length === 1
+                        ? 'Foto de Presentación'
+                        : 'Plano Arquitectónico'}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -173,14 +191,39 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
 
             <div className="flex-1 relative flex items-center justify-center overflow-hidden min-h-[300px] sm:min-h-[360px]">
               {modoVista === 'render' ? (
-                producto.imageUrl ? (
+                fotos.length > 0 ? (
                   <div className="relative w-full h-full flex items-center justify-center bg-[#0F1112]">
                     <img
-                      src={producto.imageUrl}
-                      alt={producto.name}
+                      src={fotos[indiceFotoActiva] || fotos[0]}
+                      alt={`${producto.name} — vista ${indiceFotoActiva + 1}`}
                       className="w-full h-full object-cover max-h-[460px]"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#111313]/75 via-transparent to-transparent pointer-events-none" />
+                    {fotos.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setIndiceFotoActiva((prev) => (prev - 1 + fotos.length) % fotos.length)
+                          }
+                          aria-label="Foto anterior"
+                          className="absolute left-3 top-1/2 -translate-y-1/2 p-2 bg-[#111313]/80 hover:bg-[#B6A17E] text-[#F1F0EB] hover:text-[#111313] border border-[#2E3335] transition-colors"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIndiceFotoActiva((prev) => (prev + 1) % fotos.length)}
+                          aria-label="Siguiente foto"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 p-2 bg-[#111313]/80 hover:bg-[#B6A17E] text-[#F1F0EB] hover:text-[#111313] border border-[#2E3335] transition-colors"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                        <span className="absolute bottom-4 left-4 px-2.5 py-1 bg-[#111313]/85 border border-[#2E3335] font-mono text-[10px] text-[#F1F0EB]">
+                          Foto {indiceFotoActiva + 1} / {fotos.length}
+                        </span>
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() => setModoVista('3d')}
@@ -282,43 +325,69 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
               )}
             </div>
 
-            <div className="p-3 bg-[#111313] border-t border-[#242829] grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => setModoVista('render')}
-                className={`flex items-center gap-3 p-2 border text-left transition-all ${
-                  modoVista === 'render'
-                    ? 'border-[#B6A17E] bg-[#1B1F20]'
-                    : 'border-[#242829] bg-[#151819] hover:border-[#3E4345] opacity-80 hover:opacity-100'
-                }`}
-              >
-                <div className="w-11 h-11 shrink-0 overflow-hidden border border-[#2E3335] bg-[#1E2223] flex items-center justify-center">
-                  {producto.imageUrl ? (
-                    <img src={producto.imageUrl} alt="" className="w-full h-full object-cover" />
-                  ) : (
+            <div className="p-3 bg-[#111313] border-t border-[#242829] flex flex-wrap gap-2">
+              {fotos.length > 0 ? (
+                fotos.map((fotoUrl, idx) => (
+                  <button
+                    key={`${fotoUrl}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      setModoVista('render');
+                      setIndiceFotoActiva(idx);
+                    }}
+                    className={`flex items-center gap-2.5 p-2 border text-left transition-all ${
+                      modoVista === 'render' && indiceFotoActiva === idx
+                        ? 'border-[#B6A17E] bg-[#1B1F20]'
+                        : 'border-[#242829] bg-[#151819] hover:border-[#3E4345] opacity-80 hover:opacity-100'
+                    }`}
+                  >
+                    <div className="w-10 h-10 shrink-0 overflow-hidden border border-[#2E3335] bg-[#1E2223]">
+                      <img src={fotoUrl} alt={`Miniatura ${idx + 1}`} className="w-full h-full object-cover" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="block font-mono text-[10px] uppercase tracking-wider text-[#F1F0EB]">
+                        Foto {idx + 1}
+                      </span>
+                      <span className="block font-mono text-[9px] text-[#A7A7A2]">
+                        {idx === 0 ? 'Principal' : 'Galería'}
+                      </span>
+                    </div>
+                  </button>
+                ))
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setModoVista('render')}
+                  className={`flex-1 min-w-[140px] flex items-center gap-3 p-2 border text-left transition-all ${
+                    modoVista === 'render'
+                      ? 'border-[#B6A17E] bg-[#1B1F20]'
+                      : 'border-[#242829] bg-[#151819] hover:border-[#3E4345] opacity-80 hover:opacity-100'
+                  }`}
+                >
+                  <div className="w-10 h-10 shrink-0 overflow-hidden border border-[#2E3335] bg-[#1E2223] flex items-center justify-center">
                     <ImageIcon className="w-4 h-4 text-[#B6A17E]" />
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <span className="block font-mono text-[10px] uppercase tracking-wider text-[#F1F0EB] truncate">
-                    {producto.imageUrl ? 'Presentación' : 'Plano 2D'}
-                  </span>
-                  <span className="block font-mono text-[9px] text-[#A7A7A2] truncate">
-                    {producto.imageUrl ? 'Fotografía de estudio' : 'Vista arquitectónica'}
-                  </span>
-                </div>
-              </button>
+                  </div>
+                  <div className="min-w-0">
+                    <span className="block font-mono text-[10px] uppercase tracking-wider text-[#F1F0EB] truncate">
+                      Plano 2D
+                    </span>
+                    <span className="block font-mono text-[9px] text-[#A7A7A2] truncate">
+                      Vista arquitectónica
+                    </span>
+                  </div>
+                </button>
+              )}
 
               <button
                 type="button"
                 onClick={() => setModoVista('3d')}
-                className={`flex items-center gap-3 p-2 border text-left transition-all ${
+                className={`flex-1 min-w-[140px] flex items-center gap-3 p-2 border text-left transition-all ${
                   modoVista === '3d'
                     ? 'border-[#B6A17E] bg-[#1B1F20]'
                     : 'border-[#242829] bg-[#151819] hover:border-[#3E4345] opacity-80 hover:opacity-100'
                 }`}
               >
-                <div className="w-11 h-11 shrink-0 border border-[#2E3335] bg-[#1E2223] flex items-center justify-center">
+                <div className="w-10 h-10 shrink-0 border border-[#2E3335] bg-[#1E2223] flex items-center justify-center">
                   <Box className="w-4 h-4 text-[#B6A17E]" />
                 </div>
                 <div className="min-w-0">
@@ -356,6 +425,32 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
               </div>
 
               <p className="font-sans text-[13px] sm:text-sm text-[#5C5C57] leading-[1.65]">{producto.description}</p>
+
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
+                <span
+                  className={`px-2 py-0.5 border ${
+                    producto.inStock
+                      ? 'border-emerald-700/30 bg-emerald-50 text-emerald-800'
+                      : 'border-[#8C7A5E]/40 bg-[#FAF8F5] text-[#8C7A5E]'
+                  }`}
+                >
+                  {producto.inStock
+                    ? `En stock · despacho en ${producto.leadTimeDays} días hábiles`
+                    : `Bajo pedido · fabricación en ${producto.leadTimeDays} días hábiles`}
+                </span>
+                <span className="px-2 py-0.5 border border-[#EAE5DC] bg-[#FAF8F5] text-[#5C5C57]">
+                  {producto.indoorOutdoor}
+                </span>
+              </div>
+
+              {producto.architecturalNotes && (
+                <div className="p-2.5 bg-[#FAF8F5] border-l-2 border-[#B6A17E] text-[11px] text-[#5C5C57] leading-relaxed">
+                  <span className="block font-mono text-[9px] uppercase tracking-wider text-[#8C7A5E] mb-0.5">
+                    Notas de Taller
+                  </span>
+                  {producto.architecturalNotes}
+                </div>
+              )}
 
               <div>
                 <span className="block font-mono text-[10px] uppercase tracking-wider text-[#111313] mb-2 font-bold">

@@ -1,11 +1,16 @@
+import type { OpcionVarianteProducto, TipoGeometria } from '../../compartido/catalogo.js';
 import type { EstadoPedido } from '../../compartido/constantes.js';
 
 export interface Matera {
   id: string;
   storeId?: string;
   sku?: string;
+  referencia?: string;
+  slug?: string;
   nombre: string;
+  subtitulo?: string;
   descripcion: string;
+  notasArquitectonicas?: string;
   precio: number;
   color?: string;
   categoria?: string;
@@ -17,10 +22,15 @@ export interface Matera {
   stock?: number;
   isActive?: boolean;
   deletedAt?: string | null;
-  archivo: string;
-  archivoUrl: string;
+  geometryType?: TipoGeometria;
+  esBaseCatalogo?: boolean;
+  variantes?: OpcionVarianteProducto[];
+  archivo?: string;
+  archivoUrl?: string;
   imagen?: string;
   imagenUrl?: string;
+  imagenes?: string[];
+  imagenesUrls?: string[];
   creadoEn: string;
 }
 

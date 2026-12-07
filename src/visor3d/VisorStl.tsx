@@ -11,6 +11,8 @@ export interface PropiedadesVisorStl {
   color?: string;
   className?: string;
   autoRotate?: boolean;
+  interactive?: boolean;
+  lazyMount?: boolean;
 }
 
 export const VisorStl: React.FC<PropiedadesVisorStl> = ({
@@ -19,6 +21,8 @@ export const VisorStl: React.FC<PropiedadesVisorStl> = ({
   color = '#A7A7A2',
   className = '',
   autoRotate = true,
+  interactive = true,
+  lazyMount = false,
 }) => {
   const contenedorRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -26,8 +30,10 @@ export const VisorStl: React.FC<PropiedadesVisorStl> = ({
   const controlesRef = useRef<OrbitControls | null>(null);
   const colorActualRef = useRef<string>(color);
   const autoRotarRef = useRef<boolean>(autoRotate);
+  const interactiveRef = useRef<boolean>(interactive);
   const visibleRef = useRef<boolean>(true);
 
+  const [cercaViewport, setCercaViewport] = useState<boolean>(!lazyMount);
   const [cargando, setCargando] = useState<boolean>(Boolean(url && geometryType === 'stl'));
   const [errorWebgl, setErrorWebgl] = useState<string | null>(null);
 
@@ -45,6 +51,36 @@ export const VisorStl: React.FC<PropiedadesVisorStl> = ({
   }, [autoRotate]);
 
   useEffect(() => {
+    interactiveRef.current = interactive;
+    if (controlesRef.current) {
+      controlesRef.current.enabled = interactive;
+      controlesRef.current.enableRotate = interactive;
+      controlesRef.current.enableZoom = interactive;
+      controlesRef.current.enablePan = interactive;
+      controlesRef.current.autoRotateSpeed = interactive ? 1.6 : 1.8;
+    }
+  }, [interactive]);
+
+  useEffect(() => {
+    if (!lazyMount) {
+      setCercaViewport(true);
+      return;
+    }
+    const contenedor = contenedorRef.current;
+    if (!contenedor) return;
+
+    const obs = new IntersectionObserver(
+      ([entrada]) => {
+        setCercaViewport(entrada.isIntersecting);
+      },
+      { rootMargin: '250px' }
+    );
+    obs.observe(contenedor);
+    return () => obs.disconnect();
+  }, [lazyMount]);
+
+  useEffect(() => {
+    if (!cercaViewport) return;
     const canvas = canvasRef.current;
     const contenedor = contenedorRef.current;
     if (!canvas || !contenedor) return;
@@ -84,8 +120,12 @@ export const VisorStl: React.FC<PropiedadesVisorStl> = ({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
+    controls.enabled = interactiveRef.current;
+    controls.enableRotate = interactiveRef.current;
+    controls.enableZoom = interactiveRef.current;
+    controls.enablePan = interactiveRef.current;
     controls.autoRotate = autoRotarRef.current;
-    controls.autoRotateSpeed = 1.6;
+    controls.autoRotateSpeed = interactiveRef.current ? 1.6 : 1.8;
     controls.maxDistance = 5;
     controls.minDistance = 0.8;
     controlesRef.current = controls;
@@ -179,7 +219,7 @@ export const VisorStl: React.FC<PropiedadesVisorStl> = ({
       scene.clear();
       renderer.dispose();
     };
-  }, [url, geometryType]);
+  }, [url, geometryType, cercaViewport]);
 
   if (errorWebgl) {
     return (
@@ -193,18 +233,30 @@ export const VisorStl: React.FC<PropiedadesVisorStl> = ({
 
   return (
     <div ref={contenedorRef} className={`relative w-full h-full overflow-hidden ${className}`}>
-      {cargando && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#161818]/60 backdrop-blur-sm pointer-events-none">
-          <span className="font-mono text-[10px] uppercase tracking-widest text-[#B6A17E] px-3 py-1.5 bg-[#111313]/90 border border-[#B6A17E]/40">
-            Cargando Geometría 3D...
+      {!cercaViewport ? (
+        <div className="w-full h-full flex items-center justify-center bg-[#161818]">
+          <span className="font-mono text-[10px] uppercase tracking-widest text-[#B6A17E]/70">
+            Modelo 3D STL
           </span>
         </div>
+      ) : (
+        <>
+          {cargando && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#161818]/60 backdrop-blur-sm pointer-events-none">
+              <span className="font-mono text-[10px] uppercase tracking-widest text-[#B6A17E] px-3 py-1.5 bg-[#111313]/90 border border-[#B6A17E]/40">
+                Cargando Geometría 3D...
+              </span>
+            </div>
+          )}
+          <canvas
+            ref={canvasRef}
+            className={`block w-full h-full select-none ${
+              interactive ? 'cursor-grab active:cursor-grabbing' : 'pointer-events-none'
+            }`}
+            style={{ touchAction: interactive ? 'none' : 'auto' }}
+          />
+        </>
       )}
-      <canvas
-        ref={canvasRef}
-        className="block w-full h-full cursor-grab active:cursor-grabbing select-none"
-        style={{ touchAction: 'none' }}
-      />
     </div>
   );
 };

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Clock3, X, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock3, LogOut, Package, Plus, ShieldCheck, X, XCircle } from 'lucide-react';
 import type { ProductoCatalogo } from '../compartido/catalogo';
 import { TELEFONO_WHATSAPP } from '../compartido/constantes';
 import { DrawerChatIa } from './chat/DrawerChatIa';
@@ -9,6 +9,7 @@ import { usarCatalogoStl } from './hooks/usarCatalogoStl';
 import { usarToast } from './hooks/usarToast';
 import { ModalAdmin } from './modales/ModalAdmin';
 import { ModalCarrito } from './modales/ModalCarrito';
+import { ModalLegal, type TipoDocumentoLegal } from './modales/ModalLegal';
 import { ModalProducto } from './modales/ModalProducto';
 import { ModalRastreo } from './modales/ModalRastreo';
 import { CatalogoSeccion } from './secciones/CatalogoSeccion';
@@ -28,12 +29,13 @@ export function App() {
   const { mensajeToast, mostrarToast } = usarToast();
   const {
     materasStl,
+    cargadoDesdeServidor,
     urlStlSeleccionado,
     setUrlStlSeleccionado,
     todosLosProductos,
     agregarMateraLocal,
+    actualizarMateraLocal,
     eliminarMateraLocal,
-    vaciarMaterasLocal,
   } = usarCatalogoStl();
 
   const {
@@ -48,13 +50,23 @@ export function App() {
     actualizarCantidad,
     eliminarDelCarrito,
     vaciarCarrito,
+    sincronizarConCatalogo,
   } = usarCarrito(mostrarToast);
 
   const [productoActivo, setProductoActivo] = useState<ProductoCatalogo | null>(null);
   const [carritoAbierto, setCarritoAbierto] = useState<boolean>(false);
   const [rastreoAbierto, setRastreoAbierto] = useState<boolean>(false);
   const [adminAbierto, setAdminAbierto] = useState<boolean>(false);
+  const [adminToken, setAdminToken] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem('cruda_admin_token') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [abrirCreacionDesdeBarra, setAbrirCreacionDesdeBarra] = useState<number>(0);
   const [chatIaAbierto, setChatIaAbierto] = useState<boolean>(false);
+  const [documentoLegal, setDocumentoLegal] = useState<TipoDocumentoLegal | null>(null);
   const [retornoWompi, setRetornoWompi] = useState<{
     cargando: boolean;
     resultado?: ResultadoVerificacionWompi;
@@ -99,6 +111,39 @@ export function App() {
     };
   }, [vaciarCarrito, mostrarToast]);
 
+  useEffect(() => {
+    if (!cargadoDesdeServidor) return;
+    sincronizarConCatalogo(todosLosProductos);
+  }, [cargadoDesdeServidor, todosLosProductos, sincronizarConCatalogo]);
+
+  const irAColeccion = useCallback(() => {
+    document.getElementById('coleccion')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
+
+  const manejarIniciarSesionAdmin = useCallback(
+    (token: string) => {
+      setAdminToken(token);
+      try {
+        sessionStorage.setItem('cruda_admin_token', token);
+      } catch {
+        // Ignorar en navegación privada
+      }
+      setAdminAbierto(false);
+      setTimeout(irAColeccion, 80);
+    },
+    [irAColeccion]
+  );
+
+  const manejarCerrarSesionAdmin = useCallback(() => {
+    setAdminToken('');
+    try {
+      sessionStorage.removeItem('cruda_admin_token');
+    } catch {
+      // Ignorar
+    }
+    mostrarToast('Sesión de administrador cerrada.');
+  }, [mostrarToast]);
+
   const manejarAgregarDesdeLab = useCallback(
     (item: ArticuloPersonalizadoLab) => {
       agregarAlCarrito({
@@ -127,11 +172,56 @@ export function App() {
           alAbrirCarrito={() => setCarritoAbierto(true)}
         />
 
+        {adminToken && (
+          <div className="sticky top-[72px] z-30 bg-[#181B1C]/95 backdrop-blur-md border-b border-[#B6A17E]/50 text-[#F1F0EB]">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 font-mono text-[11px]">
+                <ShieldCheck className="w-4 h-4 text-[#B6A17E] shrink-0" />
+                <span className="text-[#B6A17E] uppercase tracking-wider font-semibold">Modo Admin Activo</span>
+                <span className="hidden md:inline text-[#A7A7A2]">
+                  · Crea, edita precios/fotos/STL o elimina materas directo en el catálogo
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 font-mono text-[10px] uppercase">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAbrirCreacionDesdeBarra((n) => n + 1);
+                    irAColeccion();
+                  }}
+                  className="px-3 py-1.5 bg-[#B6A17E] hover:bg-[#C7B390] text-[#111313] font-bold inline-flex items-center gap-1 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Nueva Matera</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdminAbierto(true)}
+                  className="px-3 py-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#F1F0EB] inline-flex items-center gap-1 transition-colors"
+                >
+                  <Package className="w-3.5 h-3.5 text-[#B6A17E]" />
+                  <span>Pedidos</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={manejarCerrarSesionAdmin}
+                  className="px-2.5 py-1.5 border border-[#2A2E30] hover:border-red-500/60 text-[#A7A7A2] hover:text-red-300 inline-flex items-center gap-1 transition-colors"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Salir</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <main className="flex-1">
           <PortadaHero />
 
           <Laboratorio3D
             stlMateras={materasStl}
+            productosCatalogo={todosLosProductos}
             selectedStlUrl={urlStlSeleccionado}
             onSelectStlUrl={setUrlStlSeleccionado}
             onAddCustomToCart={manejarAgregarDesdeLab}
@@ -141,6 +231,17 @@ export function App() {
           <CatalogoSeccion
             productos={todosLosProductos}
             alSeleccionarProducto={setProductoActivo}
+            modoAdmin={Boolean(adminToken)}
+            adminToken={adminToken}
+            abrirCreacionDesdeBarra={abrirCreacionDesdeBarra}
+            alAgregarMatera={agregarMateraLocal}
+            alActualizarMatera={actualizarMateraLocal}
+            alEliminarMatera={eliminarMateraLocal}
+            alTokenExpirado={() => {
+              manejarCerrarSesionAdmin();
+              setAdminAbierto(true);
+            }}
+            notificar={mostrarToast}
           />
 
           <FabricacionSeccion />
@@ -150,7 +251,9 @@ export function App() {
 
         <PiePagina
           alAbrirRastreo={() => setRastreoAbierto(true)}
-          alAbrirAdmin={() => setAdminAbierto(true)}
+          alAbrirAdmin={() => (adminToken ? irAColeccion() : setAdminAbierto(true))}
+          alAbrirLegal={setDocumentoLegal}
+          modoAdminActivo={Boolean(adminToken)}
         />
 
         <ModalProducto
@@ -171,7 +274,13 @@ export function App() {
           alActualizarCantidad={actualizarCantidad}
           alEliminarItem={eliminarDelCarrito}
           alVaciarCarrito={vaciarCarrito}
+          alAbrirLegal={setDocumentoLegal}
           notificar={mostrarToast}
+        />
+
+        <ModalLegal
+          documento={documentoLegal}
+          alCerrar={() => setDocumentoLegal(null)}
         />
 
         <ModalRastreo
@@ -182,12 +291,9 @@ export function App() {
         <ModalAdmin
           abierto={adminAbierto}
           alCerrar={() => setAdminAbierto(false)}
-          materasStl={materasStl}
-          todosLosProductos={todosLosProductos}
-          alAgregarMatera={agregarMateraLocal}
-          alEliminarMatera={eliminarMateraLocal}
-          alVaciarMateras={vaciarMaterasLocal}
-          alAbrirProducto={setProductoActivo}
+          token={adminToken}
+          alIniciarSesion={manejarIniciarSesionAdmin}
+          alCerrarSesion={manejarCerrarSesionAdmin}
           notificar={mostrarToast}
         />
 

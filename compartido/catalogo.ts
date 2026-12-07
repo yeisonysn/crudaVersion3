@@ -45,6 +45,7 @@ export interface ProductoCatalogo {
   geometryType: TipoGeometria;
   stlUrl?: string;
   imageUrl?: string;
+  imageUrls?: string[];
   defaultColorHex: string;
   variants: OpcionVarianteProducto[];
   drainageIncluded: boolean;
@@ -293,6 +294,25 @@ export function calcularPrecioStlPorEscala(precioBase: number, talla: TallaProdu
   const escalado = Math.round((baseValida * MULTIPLICADORES_ESCALA[talla].multiplier) / 1000) * 1000;
   const recargo = nombreAcabado ? obtenerRecargoAcabado(nombreAcabado) : 0;
   return escalado + recargo;
+}
+
+export function construirVariantesDesdePrecioBase(
+  precioBase: number,
+  variantesBase?: OpcionVarianteProducto[]
+): OpcionVarianteProducto[] {
+  const baseValida = precioBase > 0 ? precioBase : 185000;
+  const tallas: readonly TallaProducto[] = ['S', 'M', 'L'];
+  return tallas.map((size) => {
+    const previa = variantesBase?.find((v) => v.size === size);
+    return {
+      size,
+      label: previa?.label || `Escala ${size}`,
+      dimensions: previa?.dimensions || MULTIPLICADORES_ESCALA[size].dimensions,
+      weightKg: previa?.weightKg ?? parseFloat(MULTIPLICADORES_ESCALA[size].weight),
+      priceCop: calcularPrecioStlPorEscala(baseValida, size),
+      skuSuffix: size,
+    };
+  });
 }
 
 export function obtenerTarifaEnvio(zonaSolicitada?: string): TarifaEnvio {

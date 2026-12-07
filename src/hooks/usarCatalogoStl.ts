@@ -1,21 +1,97 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   COLECCION_PERMANENTE,
-  calcularPrecioStlPorEscala,
+  construirVariantesDesdePrecioBase,
+  type ColeccionProducto,
   type ProductoCatalogo,
 } from '../../compartido/catalogo';
 import { obtenerMateras } from '../servicios/materasServicio';
 import type { MateraStlServidor } from '../tipos/tienda';
 
+const COLECCIONES_VALIDAS = new Set<ColeccionProducto>([
+  'Serie Monolítica',
+  'Serie Facetada',
+  'Terrazo Andino',
+  'Serie Biomórfica',
+  'Personalizados STL',
+]);
+
+function mapearMateraAProducto(m: MateraStlServidor): ProductoCatalogo {
+  const precioBase = m.precio > 0 ? m.precio : 185000;
+  const tieneStl = Boolean(m.archivoUrl);
+  const geometryType = m.geometryType || (tieneStl ? 'stl' : 'cylinder');
+  const reference =
+    m.referencia ||
+    m.sku ||
+    (tieneStl ? `STL-${m.id.slice(-4).toUpperCase()}` : m.id.toUpperCase());
+
+  const imageUrls =
+    Array.isArray(m.imagenesUrls) && m.imagenesUrls.length > 0
+      ? m.imagenesUrls
+      : m.imagenUrl
+        ? [m.imagenUrl]
+        : [];
+
+  const coleccion: ColeccionProducto =
+    m.categoria && COLECCIONES_VALIDAS.has(m.categoria as ColeccionProducto)
+      ? (m.categoria as ColeccionProducto)
+      : tieneStl
+        ? 'Personalizados STL'
+        : 'Serie Monolítica';
+
+  const variantes =
+    Array.isArray(m.variantes) && m.variantes.length > 0
+      ? m.variantes
+      : construirVariantesDesdePrecioBase(precioBase);
+
+  return {
+    id: m.id,
+    reference,
+    slug: m.slug || `matera-${m.id}`,
+    name: m.nombre,
+    subtitle:
+      m.subtitulo ||
+      (tieneStl
+        ? 'Modelo tridimensional interactivo en concreto UHPC'
+        : 'Pieza arquitectónica vaciada en concreto UHPC'),
+    collection: coleccion,
+    description:
+      m.descripcion ||
+      'Pieza escultórica moldeada en concreto UHPC de ultra-alto desempeño con sellado hidrófugo mate.',
+    architecturalNotes:
+      m.notasArquitectonicas ||
+      'Matriz parametrizada fabricada bajo tolerancia de 0.5 mm en concreto UHPC sellado.',
+    basePriceCop: precioBase,
+    inStock: m.bajoPedido === false || (m.stock ?? 0) > 0,
+    stockCount: m.stock ?? 5,
+    madeToOrder: m.bajoPedido ?? tieneStl,
+    leadTimeDays: m.tiempoFabricacionDias ?? (tieneStl ? 10 : 5),
+    geometryType,
+    stlUrl: m.archivoUrl || undefined,
+    imageUrl: imageUrls[0],
+    imageUrls,
+    defaultColorHex: m.color || '#A7A7A2',
+    drainageIncluded: true,
+    indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
+    variants: variantes,
+  };
+}
+
 export function usarCatalogoStl() {
-  const [materasStl, setMaterasStl] = useState<MateraStlServidor[]>([]);
+  const [materasServidor, setMaterasServidor] = useState<MateraStlServidor[]>([]);
+  const [cargadoDesdeServidor, setCargadoDesdeServidor] = useState<boolean>(false);
   const [urlStlSeleccionado, setUrlStlSeleccionado] = useState<string>('');
 
   const recargarMateras = useCallback(async () => {
     try {
       const datos = await obtenerMateras();
-      setMaterasStl(datos);
-      setUrlStlSeleccionado((actual) => (actual || datos.length === 0 ? actual : datos[0].archivoUrl));
+      setMaterasServidor(datos);
+      setCargadoDesdeServidor(true);
+      const stls = datos.filter((m) => Boolean(m.archivoUrl));
+      setUrlStlSeleccionado((actual) => {
+        if (actual && stls.some((s) => s.archivoUrl === actual)) return actual;
+        return stls[0]?.archivoUrl || '';
+      });
     } catch (e) {
       console.warn('Backend API no disponible en este momento:', e);
     }
@@ -25,82 +101,62 @@ export function usarCatalogoStl() {
     recargarMateras();
   }, [recargarMateras]);
 
+  const materasStl = useMemo(
+    () => materasServidor.filter((m) => Boolean(m.archivoUrl)),
+    [materasServidor]
+  );
+
   const agregarMateraLocal = useCallback((matera: MateraStlServidor) => {
-    setMaterasStl((prev) => [...prev, matera]);
-    setUrlStlSeleccionado(matera.archivoUrl);
+    setMaterasServidor((prev) => [...prev, matera]);
+    if (matera.archivoUrl) {
+      setUrlStlSeleccionado(matera.archivoUrl);
+    }
+  }, []);
+
+  const actualizarMateraLocal = useCallback((matera: MateraStlServidor) => {
+    setMaterasServidor((prev) => prev.map((m) => (m.id === matera.id ? matera : m)));
+    if (matera.archivoUrl) {
+      setUrlStlSeleccionado((actual) => actual || matera.archivoUrl || '');
+    }
   }, []);
 
   const eliminarMateraLocal = useCallback((id: string) => {
-    setMaterasStl((prev) => prev.filter((m) => m.id !== id));
+    setMaterasServidor((prev) => {
+      const eliminada = prev.find((m) => m.id === id);
+      const restantes = prev.filter((m) => m.id !== id);
+      if (eliminada?.archivoUrl) {
+        setUrlStlSeleccionado((actual) => {
+          if (actual !== eliminada.archivoUrl) return actual;
+          const siguienteStl = restantes.find((m) => Boolean(m.archivoUrl));
+          return siguienteStl?.archivoUrl || '';
+        });
+      }
+      return restantes;
+    });
   }, []);
 
   const vaciarMaterasLocal = useCallback(() => {
-    setMaterasStl([]);
+    setMaterasServidor((prev) => prev.filter((m) => m.esBaseCatalogo));
     setUrlStlSeleccionado('');
   }, []);
 
   const todosLosProductos: ProductoCatalogo[] = useMemo(() => {
-    const productosStl: ProductoCatalogo[] = materasStl.map((stl) => {
-      const precioBase = stl.precio > 0 ? stl.precio : 185000;
-      return {
-        id: stl.id,
-        reference: `STL-${stl.id.slice(-4).toUpperCase()}`,
-        slug: `matera-stl-${stl.id}`,
-        name: stl.nombre,
-        subtitle: 'Modelo tridimensional personalizado cargado en servidor',
-        collection: 'Personalizados STL',
-        description: stl.descripcion || 'Pieza escultórica moldeada a partir de modelo geométrico STL exclusivo.',
-        architecturalNotes: 'Matriz parametrizada fabricada bajo tolerancia de 0.5 mm en concreto UHPC sellado.',
-        basePriceCop: precioBase,
-        inStock: false,
-        stockCount: 0,
-        madeToOrder: true,
-        leadTimeDays: 10,
-        geometryType: 'stl',
-        stlUrl: stl.archivoUrl,
-        imageUrl: stl.imagenUrl,
-        defaultColorHex: stl.color || '#A7A7A2',
-        drainageIncluded: true,
-        indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
-        variants: [
-          {
-            size: 'S',
-            label: 'Escala S',
-            dimensions: 'Ø 18 × H 20 cm',
-            weightKg: 3.5,
-            priceCop: calcularPrecioStlPorEscala(precioBase, 'S'),
-            skuSuffix: 'S',
-          },
-          {
-            size: 'M',
-            label: 'Escala M',
-            dimensions: 'Ø 26 × H 30 cm',
-            weightKg: 8.2,
-            priceCop: calcularPrecioStlPorEscala(precioBase, 'M'),
-            skuSuffix: 'M',
-          },
-          {
-            size: 'L',
-            label: 'Escala L',
-            dimensions: 'Ø 34 × H 40 cm',
-            weightKg: 14.5,
-            priceCop: calcularPrecioStlPorEscala(precioBase, 'L'),
-            skuSuffix: 'L',
-          },
-        ],
-      };
-    });
-
-    return [...COLECCION_PERMANENTE, ...productosStl];
-  }, [materasStl]);
+    if (!cargadoDesdeServidor && materasServidor.length === 0) {
+      return [...COLECCION_PERMANENTE];
+    }
+    return materasServidor.map(mapearMateraAProducto);
+  }, [cargadoDesdeServidor, materasServidor]);
 
   return {
     materasStl,
+    materasServidor,
+    cargadoDesdeServidor,
     urlStlSeleccionado,
     setUrlStlSeleccionado,
     todosLosProductos,
     recargarMateras,
     agregarMateraLocal,
+    actualizarMateraLocal,
     eliminarMateraLocal,
     vaciarMaterasLocal,
   };

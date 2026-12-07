@@ -1,5 +1,5 @@
-import React from 'react';
-import { MessageSquare, ShoppingBag, Sparkles } from 'lucide-react';
+import React, { useState } from 'react';
+import { Menu, MessageSquare, ShoppingBag, Sparkles, X } from 'lucide-react';
 import {
   FACEBOOK_NOMBRE,
   FACEBOOK_URL,
@@ -20,6 +20,8 @@ export const Encabezado: React.FC<PropiedadesEncabezado> = ({
   alAbrirChatIa,
   alAbrirCarrito,
 }) => {
+  const [menuMovilAbierto, setMenuMovilAbierto] = useState<boolean>(false);
+
   return (
     <header className="sticky top-0 z-40 bg-[#111313]/90 backdrop-blur-md border-b border-[#292B2B]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between">
@@ -107,8 +109,88 @@ export const Encabezado: React.FC<PropiedadesEncabezado> = ({
               </span>
             )}
           </button>
+
+          <button
+            type="button"
+            onClick={() => setMenuMovilAbierto((prev) => !prev)}
+            aria-expanded={menuMovilAbierto}
+            aria-label={menuMovilAbierto ? 'Cerrar menú de navegación' : 'Abrir menú de navegación'}
+            className="md:hidden p-2 border border-[#292B2B] hover:border-[#B6A17E] bg-[#141718] text-[#F1F0EB] transition-colors"
+          >
+            {menuMovilAbierto ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          </button>
         </div>
       </div>
+
+      {menuMovilAbierto && (
+        <div className="md:hidden border-t border-[#292B2B] bg-[#141718] px-4 py-4 space-y-4">
+          <nav className="flex flex-col space-y-2.5 font-sans text-xs font-medium uppercase tracking-[0.12em] text-[#A7A7A2]">
+            <a
+              href="#visualizador-3d"
+              onClick={() => setMenuMovilAbierto(false)}
+              className="py-1.5 text-[#B6A17E] hover:text-white flex items-center gap-2 transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Explorar 3D</span>
+            </a>
+            <a
+              href="#coleccion"
+              onClick={() => setMenuMovilAbierto(false)}
+              className="py-1.5 hover:text-white transition-colors"
+            >
+              Catálogo
+            </a>
+            <a
+              href="#fabricacion"
+              onClick={() => setMenuMovilAbierto(false)}
+              className="py-1.5 hover:text-white transition-colors"
+            >
+              Fabricación
+            </a>
+            <a
+              href="#contacto"
+              onClick={() => setMenuMovilAbierto(false)}
+              className="py-1.5 hover:text-white transition-colors"
+            >
+              Contacto
+            </a>
+          </nav>
+
+          <div className="pt-3 border-t border-[#292B2B] flex items-center justify-between gap-3">
+            <a
+              href={construirEnlaceWhatsapp('Hola CRUDA, deseo información sobre sus materas de concreto.')}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setMenuMovilAbierto(false)}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-3 py-2 border border-[#25D366]/50 bg-[#25D366]/10 text-[#F1F0EB] font-sans text-[11px] font-medium uppercase tracking-[0.1em]"
+            >
+              <MessageSquare className="w-3.5 h-3.5 text-[#25D366]" />
+              <span>WhatsApp</span>
+            </a>
+
+            <div className="flex items-center gap-2">
+              <a
+                href={INSTAGRAM_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Instagram oficial ${INSTAGRAM_HANDLE}`}
+                className="w-9 h-9 border border-[#292B2B] hover:border-[#B6A17E] bg-[#111313] text-[#A7A7A2] hover:text-[#B6A17E] flex items-center justify-center transition-colors"
+              >
+                <IconoInstagram className="w-4 h-4" />
+              </a>
+              <a
+                href={FACEBOOK_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Facebook oficial ${FACEBOOK_NOMBRE}`}
+                className="w-9 h-9 border border-[#292B2B] hover:border-[#B6A17E] bg-[#111313] text-[#A7A7A2] hover:text-[#B6A17E] flex items-center justify-center transition-colors"
+              >
+                <IconoFacebook className="w-4 h-4" />
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 };

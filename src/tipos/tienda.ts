@@ -1,16 +1,38 @@
 import type { EstadoPedido } from '../../compartido/constantes';
-import type { TallaProducto, ZonaEnvioId } from '../../compartido/catalogo';
+import type {
+  ColeccionProducto,
+  OpcionVarianteProducto,
+  TallaProducto,
+  TipoGeometria,
+  ZonaEnvioId,
+} from '../../compartido/catalogo';
 
 export interface MateraStlServidor {
   id: string;
+  sku?: string;
+  referencia?: string;
+  slug?: string;
   nombre: string;
+  subtitulo?: string;
   descripcion?: string;
+  notasArquitectonicas?: string;
   precio: number;
   color?: string;
-  archivo: string;
-  archivoUrl: string;
+  categoria?: ColeccionProducto | string;
+  dimensiones?: string;
+  pesoKg?: number;
+  bajoPedido?: boolean;
+  tiempoFabricacionDias?: number;
+  stock?: number;
+  geometryType?: TipoGeometria;
+  esBaseCatalogo?: boolean;
+  variantes?: OpcionVarianteProducto[];
+  archivo?: string;
+  archivoUrl?: string;
   imagen?: string;
   imagenUrl?: string;
+  imagenes?: string[];
+  imagenesUrls?: string[];
   creadoEn?: string;
 }
 

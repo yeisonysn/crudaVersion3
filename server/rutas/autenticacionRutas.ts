@@ -1,7 +1,8 @@
+import crypto from 'crypto';
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { ID_TIENDA_PRINCIPAL } from '../../compartido/constantes.js';
-import { CLAVE_ADMIN, SECRETO_JWT, USUARIO_ADMIN } from '../configuracion/entorno.js';
+import { ADMIN_CONFIGURADO, CLAVE_ADMIN, SECRETO_JWT, USUARIO_ADMIN } from '../configuracion/entorno.js';
 import { crearLimitadorPeticiones } from '../middlewares/limitePeticiones.js';
 
 export const autenticacionRutas = Router();
@@ -12,11 +13,31 @@ const limitadorLogin = crearLimitadorPeticiones({
   mensaje: 'Demasiados intentos de acceso. Espera unos minutos e intenta nuevamente.',
 });
 
-autenticacionRutas.post('/admin/login', limitadorLogin, (req, res) => {
-  const { username, password } = (req.body || {}) as { username?: string; password?: string };
-  const usuarioValido = !username || username.trim().toLowerCase() === USUARIO_ADMIN.toLowerCase();
+function compararSeguro(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const hashB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
 
-  if (!usuarioValido || !password || password !== CLAVE_ADMIN) {
+autenticacionRutas.post('/admin/login', limitadorLogin, (req, res) => {
+  if (!ADMIN_CONFIGURADO) {
+    res.status(503).json({
+      error:
+        'Acceso administrativo deshabilitado: configura ADMIN_USER, ADMIN_PASSWORD y JWT_SECRET seguros en las variables de entorno.',
+    });
+    return;
+  }
+
+  const { username, password } = (req.body || {}) as { username?: unknown; password?: unknown };
+  if (typeof username !== 'string' || !username.trim() || typeof password !== 'string' || !password) {
+    res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
+    return;
+  }
+
+  const usuarioValido = username.trim().toLowerCase() === USUARIO_ADMIN.toLowerCase();
+  const claveValida = compararSeguro(password, CLAVE_ADMIN);
+
+  if (!usuarioValido || !claveValida) {
     res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
     return;
   }

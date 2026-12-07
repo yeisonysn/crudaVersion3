@@ -4,7 +4,6 @@ import {
   calcularCostoEnvio,
   calcularIvaIncluido,
   calcularPrecioStlPorEscala,
-  obtenerPrecioBaseCatalogo,
   obtenerRecargoAcabado,
   type TallaProducto,
 } from '../../compartido/catalogo.js';
@@ -121,47 +120,53 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
     return;
   }
 
-  const materasStlRegistradas = leerMateras();
+  const catalogoActivo = leerMateras().filter((m) => !m.deletedAt && m.isActive !== false);
 
   let subtotal = 0;
-  const itemsValidados: ItemPedidoRegistro[] = items.map((item) => {
+  const itemsValidados: ItemPedidoRegistro[] = [];
+
+  for (const item of items) {
     const cantidad = Math.max(1, Math.min(50, Math.round(Number(item.quantity) || 1)));
     const talla = (['S', 'M', 'L'].includes(String(item.size)) ? String(item.size) : 'M') as TallaProducto;
-    const sku = String(item.sku || 'CR-001');
+    const sku = String(item.sku || '').trim();
+    const skuUpper = sku.toUpperCase();
     const acabado = String(item.finish || 'Gris Cemento Puro');
     const recargoAcabado = obtenerRecargoAcabado(acabado);
 
-    const precioCatalogo = obtenerPrecioBaseCatalogo(sku, talla);
-    let precioUnitarioVerificado = 0;
+    const productoServidor = catalogoActivo.find((m) => {
+      if (item.productId && m.id === item.productId) return true;
+      const ref = (m.referencia || m.sku || '').toUpperCase();
+      if (!ref) return false;
+      return skuUpper === ref || skuUpper.startsWith(`${ref}-`);
+    });
 
-    if (precioCatalogo !== null) {
-      precioUnitarioVerificado = precioCatalogo + recargoAcabado;
-    } else {
-      const stlCoincidente = materasStlRegistradas.find(
-        (m) => m.id === item.productId || item.name?.toLowerCase().includes(m.nombre.toLowerCase())
-      );
-      if (stlCoincidente && stlCoincidente.precio > 0) {
-        precioUnitarioVerificado = calcularPrecioStlPorEscala(stlCoincidente.precio, talla, acabado);
-      } else {
-        const precioCliente = Math.round(Number(item.unitPrice) || 185000);
-        precioUnitarioVerificado = Math.max(115000, precioCliente);
-      }
+    if (!productoServidor || !Number.isFinite(productoServidor.precio) || productoServidor.precio <= 0) {
+      res.status(400).json({
+        error: `El producto "${item.name || sku || 'seleccionado'}" ya no está disponible en el catálogo. Actualiza tu carrito antes de pagar.`,
+      });
+      return;
     }
 
+    const variante = productoServidor.variantes?.find((v) => v.size === talla);
+    const precioBaseTalla = variante
+      ? variante.priceCop
+      : calcularPrecioStlPorEscala(productoServidor.precio, talla);
+    const precioUnitarioVerificado = precioBaseTalla + recargoAcabado;
+
     subtotal += precioUnitarioVerificado * cantidad;
-    return {
-      productId: String(item.productId || 'cr-001'),
-      sku,
-      name: String(item.name || 'Matera CRUDA'),
+    itemsValidados.push({
+      productId: productoServidor.id,
+      sku: sku || productoServidor.referencia || productoServidor.sku || productoServidor.id,
+      name: productoServidor.nombre,
       size: talla,
       finish: acabado,
-      colorHex: String(item.colorHex || '#A7A7A2'),
+      colorHex: String(item.colorHex || productoServidor.color || '#A7A7A2'),
       unitPrice: precioUnitarioVerificado,
       quantity: cantidad,
-      isCustomStl: Boolean(item.isCustomStl),
-      leadTimeDays: Number(item.leadTimeDays) || 5,
-    };
-  });
+      isCustomStl: Boolean(productoServidor.archivoUrl || productoServidor.geometryType === 'stl'),
+      leadTimeDays: productoServidor.tiempoFabricacionDias || Number(item.leadTimeDays) || 5,
+    });
+  }
 
   const { tarifa, costo: costoEnvio } = calcularCostoEnvio(subtotal, shippingZone || shippingMethod);
   const total = subtotal + costoEnvio;

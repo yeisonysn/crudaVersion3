@@ -1,6 +1,8 @@
 import express from 'express';
 import cors from 'cors';
 import {
+  ADMIN_CONFIGURADO,
+  ADMIN_TIENE_CREDENCIALES_DEBILES,
   ARCHIVO_MATERAS,
   DIRECTORIO_UPLOADS,
   DIRECTORIO_UPLOADS_ESTATICO,
@@ -50,6 +52,15 @@ if (!ES_VERCEL) {
     console.log(`\n  🪴  CRUDA API → http://localhost:${PUERTO}`);
     console.log(`  📂  Uploads  → ${DIRECTORIO_UPLOADS}`);
     console.log(`  📋  Datos    → ${ARCHIVO_MATERAS}\n`);
+    if (!ADMIN_CONFIGURADO) {
+      console.warn(
+        '  ⚠️  Modo Admin deshabilitado: define ADMIN_USER, ADMIN_PASSWORD y JWT_SECRET en .env.'
+      );
+    } else if (ADMIN_TIENE_CREDENCIALES_DEBILES) {
+      console.warn(
+        '  ⚠️  Credenciales admin débiles/de ejemplo en .env. Cámbialas antes de desplegar a producción.'
+      );
+    }
   });
 }
 

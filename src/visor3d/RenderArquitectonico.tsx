@@ -9,6 +9,9 @@ interface PropiedadesRender {
   referenceCode?: string;
   dimensionsLabel?: string;
   showTechnicalLines?: boolean;
+  interactive?: boolean;
+  lazyMount?: boolean;
+  hideCornerBadges?: boolean;
   className?: string;
 }
 
@@ -19,18 +22,30 @@ export const RenderArquitectonico: React.FC<PropiedadesRender> = ({
   referenceCode = 'CR-001',
   dimensionsLabel = 'Ø 28 × H 32 cm',
   showTechnicalLines = true,
+  interactive = true,
+  lazyMount = false,
+  hideCornerBadges = false,
   className = '',
 }) => {
   if (geometryType === 'stl' && stlUrl) {
     return (
       <div className={`relative w-full h-full bg-[#161818] overflow-hidden ${className}`}>
         <div className="absolute inset-0 arch-grid-lines opacity-20 pointer-events-none" />
-        <VisorStl url={stlUrl} color={colorHex} className="w-full h-full" />
-        <div className="absolute top-3 left-3 pointer-events-none flex items-center gap-2">
-          <span className="px-2 py-0.5 bg-[#111313]/85 border border-[#B6A17E]/50 text-[#B6A17E] font-mono text-[10px] tracking-widest uppercase">
-            3D STL INTERACTIVO
-          </span>
-        </div>
+        <VisorStl
+          url={stlUrl}
+          color={colorHex}
+          autoRotate={true}
+          interactive={interactive}
+          lazyMount={lazyMount}
+          className="w-full h-full"
+        />
+        {!hideCornerBadges && (
+          <div className="absolute top-2.5 right-2.5 pointer-events-none flex items-center gap-2">
+            <span className="px-2 py-0.5 bg-[#111313]/85 border border-[#B6A17E]/50 text-[#B6A17E] font-mono text-[9px] tracking-widest uppercase">
+              3D STL INTERACTIVO
+            </span>
+          </div>
+        )}
         {showTechnicalLines && (
           <div className="absolute bottom-3 right-3 pointer-events-none font-mono text-[10px] text-[#A7A7A2] bg-[#111313]/80 px-2 py-0.5 border border-[#292B2B]">
             Arrastra para rotar 360°

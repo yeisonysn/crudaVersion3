@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Clock3, Lock, MessageSquare, Minus, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
+import { CheckCircle2, Clock3, Lock, MessageSquare, Minus, Plus, ShieldCheck, Trash2, Truck, X } from 'lucide-react';
 import { ZONAS_ENVIO, type ZonaEnvioId } from '../../compartido/catalogo';
+import { UMBRAL_ENVIO_GRATIS_COP } from '../../compartido/constantes';
 import { crearPedido } from '../servicios/pedidosServicio';
-import { abrirCheckoutWidgetWompi, verificarPagoWompi } from '../servicios/wompiServicio';
+import { abrirCheckoutWidgetWompi, obtenerEstadoWompi, verificarPagoWompi } from '../servicios/wompiServicio';
 import type { FormularioCliente, ItemCarrito, RespuestaPedido } from '../tipos/tienda';
 import { obtenerMensajeError } from '../utilidades/errores';
 import {
@@ -11,6 +12,7 @@ import {
   crearMensajeCarritoWhatsapp,
   formatearPrecioCop,
 } from '../utilidades/formato';
+import type { TipoDocumentoLegal } from './ModalLegal';
 
 interface PropiedadesModalCarrito {
   abierto: boolean;
@@ -24,6 +26,7 @@ interface PropiedadesModalCarrito {
   alActualizarCantidad: (cartItemId: string, delta: number) => void;
   alEliminarItem: (cartItemId: string) => void;
   alVaciarCarrito: () => void;
+  alAbrirLegal: (doc: TipoDocumentoLegal) => void;
   notificar: (mensaje: string) => void;
 }
 
@@ -34,8 +37,8 @@ const CLIENTE_INICIAL: FormularioCliente = {
   city: 'Bogotá D.C.',
   address: '',
   notes: '',
-  acceptedPrivacyPolicy: true,
-  acceptedTerms: true,
+  acceptedPrivacyPolicy: false,
+  acceptedTerms: false,
 };
 
 export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
@@ -50,6 +53,7 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
   alActualizarCantidad,
   alEliminarItem,
   alVaciarCarrito,
+  alAbrirLegal,
   notificar,
 }) => {
   const dialogoRef = useRef<HTMLDialogElement>(null);
@@ -67,6 +71,11 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
     transactionId?: string;
     paymentMethodType?: string;
   } | null>(null);
+  const [estadoWompiServidor, setEstadoWompiServidor] = useState<{
+    configured: boolean;
+    sandbox: boolean;
+    eventsConfigured: boolean;
+  } | null>(null);
 
   useEffect(() => {
     const dialogo = dialogoRef.current;
@@ -76,10 +85,19 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
       setErrorCheckout(null);
       setEstadoPagoWompi(null);
       if (!dialogo.open) dialogo.showModal();
+      if (!estadoWompiServidor) {
+        obtenerEstadoWompi()
+          .then(setEstadoWompiServidor)
+          .catch(() => {});
+      }
     } else if (dialogo.open) {
       dialogo.close();
     }
-  }, [abierto]);
+  }, [abierto, estadoWompiServidor]);
+
+  const faltaEnvioGratis = Math.max(0, UMBRAL_ENVIO_GRATIS_COP - subtotal);
+  const calificaEnvioGratisBogota = subtotal >= UMBRAL_ENVIO_GRATIS_COP;
+  const progresoEnvioGratis = Math.min(100, Math.round((subtotal / UMBRAL_ENVIO_GRATIS_COP) * 100));
 
   const manejarCierreDialogo = () => {
     if (ocultandoParaWompiRef.current) return;
@@ -294,6 +312,23 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
 
           {carrito.length > 0 && (
             <div className="pt-2 border-t border-[#EAE5DC] space-y-3">
+              <div className="p-2.5 bg-[#FAF8F5] border border-[#EAE5DC] space-y-1.5">
+                <div className="flex items-center gap-1.5 font-mono text-[10px] text-[#5C5C57]">
+                  <Truck className="w-3.5 h-3.5 text-[#8C7A5E] shrink-0" />
+                  <span>
+                    {calificaEnvioGratisBogota
+                      ? '¡Tu pedido califica para envío gratis en Bogotá D.C.!'
+                      : `Agrega $${formatearPrecioCop(faltaEnvioGratis)} COP más para obtener envío gratis en Bogotá D.C.`}
+                  </span>
+                </div>
+                <div className="w-full h-1 bg-[#EAE5DC] overflow-hidden">
+                  <div
+                    className="h-full bg-[#B6A17E] transition-all duration-300"
+                    style={{ width: `${progresoEnvioGratis}%` }}
+                  />
+                </div>
+              </div>
+
               <div className="flex justify-between font-serif text-lg font-bold text-[#111313]">
                 <span>Subtotal</span>
                 <span>${formatearPrecioCop(subtotal)} COP</span>
@@ -334,12 +369,25 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
               onChange={(e) => alCambiarZonaEnvio(e.target.value as ZonaEnvioId)}
               className="w-full bg-[#FAF8F5] border border-[#EAE5DC] p-2 text-xs font-mono"
             >
-              {ZONAS_ENVIO.map((z) => (
-                <option key={z.id} value={z.id}>
-                  {z.label} (+${formatearPrecioCop(z.cost)} COP)
-                </option>
-              ))}
+              {ZONAS_ENVIO.map((z) => {
+                const etiquetaCosto =
+                  z.id === 'PICKUP'
+                    ? '(Sin costo)'
+                    : z.id === 'BOGOTA' && calificaEnvioGratisBogota
+                      ? '(Gratis)'
+                      : `(+$${formatearPrecioCop(z.cost)} COP)`;
+                return (
+                  <option key={z.id} value={z.id}>
+                    {z.label} {etiquetaCosto}
+                  </option>
+                );
+              })}
             </select>
+            <p className="mt-1 font-mono text-[10px] text-[#8C7A5E]">
+              {calificaEnvioGratisBogota
+                ? 'Envío gratuito habilitado para Bogotá D.C. y Sabana.'
+                : `Envío gratis en Bogotá D.C. desde $${formatearPrecioCop(UMBRAL_ENVIO_GRATIS_COP)} COP.`}
+            </p>
           </div>
 
           <div>
@@ -399,27 +447,53 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
             />
           </div>
 
-          <div className="space-y-1.5 pt-1 text-[11px] text-[#5C5C57]">
-            <label className="flex items-center gap-2 cursor-pointer">
+          <div className="space-y-2 pt-1 text-[11px] text-[#5C5C57]">
+            <div className="flex items-start gap-2">
               <input
+                id="cruda-checkout-privacidad"
                 type="checkbox"
                 required
                 checked={cliente.acceptedPrivacyPolicy}
                 onChange={(e) => setCliente({ ...cliente, acceptedPrivacyPolicy: e.target.checked })}
-                className="accent-[#111313]"
+                className="accent-[#111313] mt-0.5 shrink-0"
               />
-              <span>Acepto la Política de Tratamiento de Datos (Ley 1581/2012) *</span>
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer">
+              <span>
+                <label htmlFor="cruda-checkout-privacidad" className="cursor-pointer">
+                  Acepto la{' '}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => alAbrirLegal('privacidad')}
+                  className="underline font-medium text-[#111313] hover:text-[#8C7A5E]"
+                >
+                  Política de Tratamiento de Datos (Ley 1581/2012)
+                </button>{' '}
+                *
+              </span>
+            </div>
+            <div className="flex items-start gap-2">
               <input
+                id="cruda-checkout-terminos"
                 type="checkbox"
                 required
                 checked={cliente.acceptedTerms}
                 onChange={(e) => setCliente({ ...cliente, acceptedTerms: e.target.checked })}
-                className="accent-[#111313]"
+                className="accent-[#111313] mt-0.5 shrink-0"
               />
-              <span>Acepto los Términos y Condiciones Comerciales *</span>
-            </label>
+              <span>
+                <label htmlFor="cruda-checkout-terminos" className="cursor-pointer">
+                  Acepto los{' '}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => alAbrirLegal('terminos')}
+                  className="underline font-medium text-[#111313] hover:text-[#8C7A5E]"
+                >
+                  Términos y Condiciones Comerciales
+                </button>{' '}
+                *
+              </span>
+            </div>
           </div>
 
           {errorCheckout && (
@@ -430,7 +504,13 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
 
           <div className="p-2.5 bg-[#FAF8F5] border border-[#EAE5DC] flex items-center gap-2 text-[11px] font-mono text-[#5C5C57]">
             <ShieldCheck className="w-4 h-4 text-[#B6A17E] shrink-0" />
-            <span>Pago protegido con Wompi · Tarjetas, PSE, Nequi y Bancolombia</span>
+            <span>
+              {estadoWompiServidor && !estadoWompiServidor.configured
+                ? 'Pasarela en línea pendiente: registra tu orden y coordina el pago directo por WhatsApp.'
+                : estadoWompiServidor?.configured && estadoWompiServidor.sandbox
+                  ? 'Wompi en modo pruebas (Sandbox) · Tarjetas de prueba, PSE y Nequi'
+                  : 'Pago protegido con Wompi · Tarjetas, PSE, Nequi y Bancolombia'}
+            </span>
           </div>
 
           <div className="pt-2 border-t border-[#EAE5DC] space-y-1">
@@ -463,8 +543,14 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
                 {verificandoPago
                   ? 'Verificando pago...'
                   : enviando
-                  ? 'Abriendo Wompi...'
-                  : 'Pagar con Wompi'}
+                    ? estadoWompiServidor && !estadoWompiServidor.configured
+                      ? 'Registrando pedido...'
+                      : 'Abriendo Wompi...'
+                    : estadoWompiServidor && !estadoWompiServidor.configured
+                      ? 'Registrar Pedido'
+                      : estadoWompiServidor?.configured && estadoWompiServidor.sandbox
+                        ? 'Pagar con Wompi (Pruebas)'
+                        : 'Pagar con Wompi'}
               </span>
             </button>
           </div>
@@ -500,8 +586,8 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
             {estadoPagoWompi?.status === 'APPROVED'
               ? `Total pagado: $${formatearPrecioCop(pedidoCreado.total)} COP. Ya recibimos la confirmación y tu pieza entra a programación de taller.`
               : estadoPagoWompi?.status === 'PENDING'
-              ? `Total: $${formatearPrecioCop(pedidoCreado.total)} COP. Tu pago (${estadoPagoWompi.paymentMethodType || 'PSE/Nequi'}) está en validación bancaria; te notificaremos apenas se apruebe.`
-              : `Total del pedido: $${formatearPrecioCop(pedidoCreado.total)} COP. Finaliza el pago directamente con nuestro taller por WhatsApp.`}
+                ? `Total: $${formatearPrecioCop(pedidoCreado.total)} COP. Tu pago (${estadoPagoWompi.paymentMethodType || 'PSE/Nequi'}) está en validación bancaria; te notificaremos apenas se apruebe.`
+                : `Total del pedido: $${formatearPrecioCop(pedidoCreado.total)} COP. Finaliza el pago directamente con nuestro taller por WhatsApp.`}
           </p>
           {estadoPagoWompi?.status === 'UNCONFIGURED' && (
             <a

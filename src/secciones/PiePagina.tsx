@@ -7,13 +7,21 @@ import {
   INSTAGRAM_URL,
 } from '../../compartido/constantes';
 import { IconoFacebook, IconoInstagram } from '../componentes/IconosRedes';
+import type { TipoDocumentoLegal } from '../modales/ModalLegal';
 
 interface PropiedadesPiePagina {
   alAbrirRastreo: () => void;
   alAbrirAdmin: () => void;
+  alAbrirLegal: (doc: TipoDocumentoLegal) => void;
+  modoAdminActivo?: boolean;
 }
 
-export const PiePagina: React.FC<PropiedadesPiePagina> = ({ alAbrirRastreo, alAbrirAdmin }) => {
+export const PiePagina: React.FC<PropiedadesPiePagina> = ({
+  alAbrirRastreo,
+  alAbrirAdmin,
+  alAbrirLegal,
+  modoAdminActivo = false,
+}) => {
   return (
     <footer className="border-t border-[#292B2B] bg-[#16191A] py-12 text-[#A7A7A2] font-sans text-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
@@ -68,10 +76,26 @@ export const PiePagina: React.FC<PropiedadesPiePagina> = ({ alAbrirRastreo, alAb
           </button>
           <button
             type="button"
-            onClick={alAbrirAdmin}
+            onClick={() => alAbrirLegal('privacidad')}
             className="text-[#A7A7A2] hover:text-[#F1F0EB] hover:underline transition-colors"
           >
-            Modo Admin
+            Política de Datos
+          </button>
+          <button
+            type="button"
+            onClick={() => alAbrirLegal('terminos')}
+            className="text-[#A7A7A2] hover:text-[#F1F0EB] hover:underline transition-colors"
+          >
+            Términos
+          </button>
+          <button
+            type="button"
+            onClick={alAbrirAdmin}
+            className={`hover:underline transition-colors ${
+              modoAdminActivo ? 'text-[#B6A17E]' : 'text-[#A7A7A2] hover:text-[#F1F0EB]'
+            }`}
+          >
+            {modoAdminActivo ? 'Modo Admin (Activo)' : 'Modo Admin'}
           </button>
         </div>
 

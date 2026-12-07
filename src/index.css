@@ -101,6 +101,34 @@
     transform: translateY(-1px);
     animation: brandGlowFacebook 2.6s ease-in-out infinite;
   }
+
+  .brand-card-instagram {
+    transition: border-color 350ms ease, box-shadow 350ms ease, transform 350ms ease;
+    box-shadow:
+      0 0 0 1px rgba(225, 48, 108, 0.06),
+      0 10px 28px -14px rgba(225, 48, 108, 0.10);
+  }
+
+  .brand-card-instagram:hover,
+  .brand-card-instagram:focus-visible {
+    border-color: rgba(225, 48, 108, 0.52);
+    transform: translateY(-2px);
+    animation: brandCardGlowInstagram 3.2s ease-in-out infinite;
+  }
+
+  .brand-card-facebook {
+    transition: border-color 350ms ease, box-shadow 350ms ease, transform 350ms ease;
+    box-shadow:
+      0 0 0 1px rgba(24, 119, 242, 0.06),
+      0 10px 28px -14px rgba(24, 119, 242, 0.10);
+  }
+
+  .brand-card-facebook:hover,
+  .brand-card-facebook:focus-visible {
+    border-color: rgba(24, 119, 242, 0.56);
+    transform: translateY(-2px);
+    animation: brandCardGlowFacebook 3.2s ease-in-out infinite;
+  }
 }
 
 @keyframes brandGlowInstagram {
@@ -135,6 +163,42 @@
   }
 }
 
+@keyframes brandCardGlowInstagram {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgba(225, 48, 108, 0.18),
+      0 14px 32px -12px rgba(225, 48, 108, 0.22),
+      0 0 26px -6px rgba(253, 89, 73, 0.12),
+      inset 0 0 26px -14px rgba(225, 48, 108, 0.20);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(214, 36, 159, 0.28),
+      0 16px 36px -10px rgba(214, 36, 159, 0.24),
+      0 0 32px -4px rgba(131, 58, 180, 0.16),
+      inset 0 0 28px -12px rgba(253, 89, 73, 0.24);
+  }
+}
+
+@keyframes brandCardGlowFacebook {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgba(24, 119, 242, 0.18),
+      0 14px 32px -12px rgba(24, 119, 242, 0.22),
+      0 0 26px -6px rgba(24, 119, 242, 0.10),
+      inset 0 0 26px -14px rgba(24, 119, 242, 0.20);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(24, 119, 242, 0.30),
+      0 16px 36px -10px rgba(24, 119, 242, 0.28),
+      0 0 32px -4px rgba(24, 119, 242, 0.15),
+      inset 0 0 28px -12px rgba(24, 119, 242, 0.28);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .brand-glow-instagram:hover,
   .group:hover .brand-glow-instagram,
@@ -152,5 +216,23 @@
     box-shadow:
       0 0 0 1px rgba(24, 119, 242, 0.28),
       0 0 12px 1px rgba(24, 119, 242, 0.22);
+  }
+
+  .brand-card-instagram:hover,
+  .brand-card-instagram:focus-visible {
+    animation: none;
+    box-shadow:
+      0 0 0 1px rgba(225, 48, 108, 0.18),
+      0 14px 32px -12px rgba(225, 48, 108, 0.22),
+      inset 0 0 26px -14px rgba(225, 48, 108, 0.20);
+  }
+
+  .brand-card-facebook:hover,
+  .brand-card-facebook:focus-visible {
+    animation: none;
+    box-shadow:
+      0 0 0 1px rgba(24, 119, 242, 0.18),
+      0 14px 32px -12px rgba(24, 119, 242, 0.22),
+      inset 0 0 26px -14px rgba(24, 119, 242, 0.20);
   }
 }

@@ -89,14 +89,30 @@ export const RedesSeccion: React.FC = () => {
               href={href}
               target="_blank"
               rel="noopener noreferrer"
-              className="group relative flex flex-col justify-between p-7 sm:p-8 bg-[#181B1C] border border-[#2A2E30] hover:border-[#B6A17E]/70 transition-all duration-300 overflow-hidden"
+              className={`group relative flex flex-col justify-between p-7 sm:p-8 bg-[#181B1C] border border-[#2A2E30] overflow-hidden ${
+                red === 'instagram' ? 'brand-card-instagram' : 'brand-card-facebook'
+              }`}
             >
               <span
-                className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#B6A17E] to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+                className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] opacity-0 group-hover:opacity-100 transition-opacity duration-300 ${
+                  red === 'instagram'
+                    ? 'bg-gradient-to-r from-[#FD5949]/0 via-[#D6249F]/85 to-[#285AEB]/0'
+                    : 'bg-gradient-to-r from-transparent via-[#1877F2]/90 to-transparent'
+                }`}
+                aria-hidden="true"
+              />
+              <span
+                className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+                style={{
+                  background:
+                    red === 'instagram'
+                      ? 'radial-gradient(circle at 92% 14%, rgba(225, 48, 108, 0.08), transparent 55%)'
+                      : 'radial-gradient(circle at 92% 14%, rgba(24, 119, 242, 0.09), transparent 55%)',
+                }}
                 aria-hidden="true"
               />
 
-              <div>
+              <div className="relative z-10">
                 <div className="flex items-center justify-between gap-4 mb-6">
                   <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#A7A7A2]">
                     {indice}
@@ -121,7 +137,7 @@ export const RedesSeccion: React.FC = () => {
                 </p>
               </div>
 
-              <div className="border-t border-[#26292B] pt-5 mt-8 flex items-center justify-between gap-4">
+              <div className="relative z-10 border-t border-[#26292B] pt-5 mt-8 flex items-center justify-between gap-4">
                 <span className="font-mono text-[11px] text-[#A7A7A2] tracking-[0.04em]">
                   {meta}
                 </span>

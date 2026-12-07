@@ -1,9 +1,12 @@
 import { Router } from 'express';
 import {
+  WOMPI_API_BASE,
   WOMPI_CONFIGURADO,
   WOMPI_ENTORNO_DESAJUSTADO,
   WOMPI_ES_SANDBOX,
   WOMPI_EVENTS_SECRET,
+  WOMPI_INTEGRITY_SECRET,
+  WOMPI_PUBLIC_KEY,
   WOMPI_PUBLIC_KEY_VALIDA,
 } from '../configuracion/entorno.js';
 import { crearLimitadorPeticiones } from '../middlewares/limitePeticiones.js';
@@ -23,13 +26,87 @@ const limitadorVerificacionWompi = crearLimitadorPeticiones({
   mensaje: 'Demasiadas consultas de verificación de pago. Intenta nuevamente en unos minutos.',
 });
 
-wompiRutas.get('/payments/wompi/status', (_req, res) => {
-  res.json({
+function clasificarPrefijoPublicKey(valor: string): 'pub_prod_' | 'pub_test_' | 'pub_other' | 'invalid' {
+  if (valor.startsWith('pub_prod_')) return 'pub_prod_';
+  if (valor.startsWith('pub_test_')) return 'pub_test_';
+  if (valor.startsWith('pub_')) return 'pub_other';
+  return 'invalid';
+}
+
+function clasificarPrefijoIntegridad(valor: string): 'prod_integrity_' | 'test_integrity_' | 'other' | 'missing' {
+  if (!valor) return 'missing';
+  if (valor.startsWith('prod_integrity_')) return 'prod_integrity_';
+  if (valor.startsWith('test_integrity_')) return 'test_integrity_';
+  return 'other';
+}
+
+async function consultarDiagnosticoWompi(ruta: string): Promise<{
+  status: number;
+  data: Record<string, unknown> | null;
+  error: string | null;
+}> {
+  try {
+    const respuesta = await fetch(`${WOMPI_API_BASE}${ruta}`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(6000),
+    });
+    const cuerpo = (await respuesta.json().catch(() => null)) as {
+      data?: Record<string, unknown>;
+      error?: { type?: string; reason?: string; messages?: unknown };
+    } | null;
+    const detalleError = cuerpo?.error
+      ? [cuerpo.error.type, cuerpo.error.reason].filter(Boolean).join(': ') || JSON.stringify(cuerpo.error)
+      : respuesta.ok
+        ? null
+        : `HTTP ${respuesta.status}`;
+    return {
+      status: respuesta.status,
+      data: cuerpo?.data ?? null,
+      error: detalleError,
+    };
+  } catch (err: unknown) {
+    return {
+      status: 0,
+      data: null,
+      error: obtenerMensajeError(err, 'Error de red consultando Wompi'),
+    };
+  }
+}
+
+wompiRutas.get('/payments/wompi/status', async (req, res) => {
+  const base = {
     configured: WOMPI_CONFIGURADO,
     sandbox: WOMPI_ES_SANDBOX,
     eventsConfigured: Boolean(WOMPI_EVENTS_SECRET),
     keyValid: WOMPI_PUBLIC_KEY_VALIDA,
     envMismatch: WOMPI_ENTORNO_DESAJUSTADO,
+  };
+
+  if (req.query.probe !== '1' || !WOMPI_PUBLIC_KEY) {
+    res.json(base);
+    return;
+  }
+
+  const keyEncoded = encodeURIComponent(WOMPI_PUBLIC_KEY);
+  const [featureFlag, merchant] = await Promise.all([
+    consultarDiagnosticoWompi(`/feature_flags/${keyEncoded}?feature=complete_api_access`),
+    consultarDiagnosticoWompi(`/merchants/${keyEncoded}`),
+  ]);
+
+  res.json({
+    ...base,
+    probe: {
+      publicKeyPrefix: clasificarPrefijoPublicKey(WOMPI_PUBLIC_KEY),
+      publicKeyLength: WOMPI_PUBLIC_KEY.length,
+      integrityPrefix: clasificarPrefijoIntegridad(WOMPI_INTEGRITY_SECRET),
+      featureFlagStatus: featureFlag.status,
+      featureFlagActive: typeof featureFlag.data?.active === 'boolean' ? featureFlag.data.active : null,
+      featureFlagError: featureFlag.error,
+      merchantStatus: merchant.status,
+      merchantActive: typeof merchant.data?.active === 'boolean' ? merchant.data.active : null,
+      merchantError: merchant.error,
+    },
   });
 });
 

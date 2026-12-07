@@ -3,7 +3,12 @@ import { CheckCircle2, Clock3, Lock, MessageSquare, Minus, Plus, ShieldCheck, Tr
 import { ZONAS_ENVIO, type ZonaEnvioId } from '../../compartido/catalogo';
 import { UMBRAL_ENVIO_GRATIS_COP } from '../../compartido/constantes';
 import { crearPedido } from '../servicios/pedidosServicio';
-import { abrirCheckoutWidgetWompi, obtenerEstadoWompi, verificarPagoWompi } from '../servicios/wompiServicio';
+import {
+  abrirCheckoutWidgetWompi,
+  construirUrlWebCheckoutWompi,
+  obtenerEstadoWompi,
+  verificarPagoWompi,
+} from '../servicios/wompiServicio';
 import type { FormularioCliente, ItemCarrito, RespuestaPedido } from '../tipos/tienda';
 import { obtenerMensajeError } from '../utilidades/errores';
 import {
@@ -65,6 +70,7 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
   const [enviando, setEnviando] = useState<boolean>(false);
   const [verificandoPago, setVerificandoPago] = useState<boolean>(false);
   const [errorCheckout, setErrorCheckout] = useState<string | null>(null);
+  const [urlFallbackWompi, setUrlFallbackWompi] = useState<string | null>(null);
   const [pedidoCreado, setPedidoCreado] = useState<RespuestaPedido | null>(null);
   const [estadoPagoWompi, setEstadoPagoWompi] = useState<{
     status: 'APPROVED' | 'PENDING' | 'UNCONFIGURED';
@@ -75,6 +81,8 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
     configured: boolean;
     sandbox: boolean;
     eventsConfigured: boolean;
+    keyValid?: boolean;
+    envMismatch?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -83,16 +91,19 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
     if (abierto) {
       setPaso('cart');
       setErrorCheckout(null);
+      setUrlFallbackWompi(null);
       setEstadoPagoWompi(null);
       if (!dialogo.open) dialogo.showModal();
-      if (!estadoWompiServidor) {
-        obtenerEstadoWompi()
-          .then(setEstadoWompiServidor)
-          .catch(() => { });
-      }
     } else if (dialogo.open) {
       dialogo.close();
     }
+  }, [abierto]);
+
+  useEffect(() => {
+    if (!abierto || estadoWompiServidor) return;
+    obtenerEstadoWompi()
+      .then(setEstadoWompiServidor)
+      .catch(() => {});
   }, [abierto, estadoWompiServidor]);
 
   const faltaEnvioGratis = Math.max(0, UMBRAL_ENVIO_GRATIS_COP - subtotal);
@@ -173,24 +184,33 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
         return;
       }
 
-      const dialogo = dialogoRef.current;
-      if (dialogo?.open) {
-        ocultandoParaWompiRef.current = true;
-        dialogo.close();
-      }
+      const urlDirecta = construirUrlWebCheckoutWompi(wompiCheckout, clienteLimpio);
+      setUrlFallbackWompi(urlDirecta);
 
+      const dialogo = dialogoRef.current;
       let resultadoWidget;
       try {
-        resultadoWidget = await abrirCheckoutWidgetWompi(wompiCheckout, {
-          fullName: clienteLimpio.fullName,
-          email: clienteLimpio.email,
-          phone: clienteLimpio.phone,
-        });
+        resultadoWidget = await abrirCheckoutWidgetWompi(
+          wompiCheckout,
+          {
+            fullName: clienteLimpio.fullName,
+            email: clienteLimpio.email,
+            phone: clienteLimpio.phone,
+          },
+          () => {
+            if (dialogo?.open) {
+              ocultandoParaWompiRef.current = true;
+              dialogo.close();
+            }
+          }
+        );
       } finally {
-        ocultandoParaWompiRef.current = false;
-        if (dialogo && !dialogo.open) {
+        if (dialogo && !dialogo.open && abierto) {
           dialogo.showModal();
         }
+        window.setTimeout(() => {
+          ocultandoParaWompiRef.current = false;
+        }, 50);
       }
 
       const txId = resultadoWidget?.transaction?.id;
@@ -497,8 +517,18 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
           </div>
 
           {errorCheckout && (
-            <div className="p-2.5 bg-red-50 border border-red-300 text-red-700 font-mono text-[11px]">
-              {errorCheckout}
+            <div className="p-2.5 bg-red-50 border border-red-300 text-red-700 font-mono text-[11px] space-y-2">
+              <p>{errorCheckout}</p>
+              {urlFallbackWompi && (
+                <a
+                  href={urlFallbackWompi}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-block underline font-bold text-[#111313] hover:text-[#8C7A5E]"
+                >
+                  Abrir pago en Wompi (pestaña directa)
+                </a>
+              )}
             </div>
           )}
 

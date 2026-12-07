@@ -88,7 +88,7 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
       if (!estadoWompiServidor) {
         obtenerEstadoWompi()
           .then(setEstadoWompiServidor)
-          .catch(() => {});
+          .catch(() => { });
       }
     } else if (dialogo.open) {
       dialogo.close();

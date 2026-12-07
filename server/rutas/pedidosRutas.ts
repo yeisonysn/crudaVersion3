@@ -213,7 +213,12 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
   guardarPedidos(pedidos);
 
   const wompiCheckout = crearConfiguracionCheckoutWompi(nuevoPedido, originCliente);
-  const resultadoCorreo = await enviarCorreosPedidoCreado(nuevoPedido);
+  const resultadoCorreo = await Promise.race([
+    enviarCorreosPedidoCreado(nuevoPedido).catch(() => ({ sent: false })),
+    new Promise<{ sent: boolean }>((resolve) => {
+      setTimeout(() => resolve({ sent: false }), 3000);
+    }),
+  ]);
   res.status(201).json({ order: nuevoPedido, wompiCheckout, emailNotified: resultadoCorreo.sent });
 });
 

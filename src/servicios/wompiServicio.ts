@@ -44,6 +44,7 @@ declare global {
 }
 
 const URL_WIDGET_WOMPI = 'https://checkout.wompi.co/widget.js';
+const URL_WEB_CHECKOUT_WOMPI = 'https://checkout.wompi.co/p/';
 let promesaCargaScript: Promise<ConstructorWidgetWompi> | null = null;
 
 export function cargarScriptWompi(): Promise<ConstructorWidgetWompi> {
@@ -63,8 +64,22 @@ export function cargarScriptWompi(): Promise<ConstructorWidgetWompi> {
     const existente = document.querySelector<HTMLScriptElement>(
       `script[src="${URL_WIDGET_WOMPI}"]`
     );
+    if (existente) {
+      existente.remove();
+    }
+
+    let finalizado = false;
+    const temporizador = window.setTimeout(() => {
+      if (finalizado) return;
+      finalizado = true;
+      promesaCargaScript = null;
+      reject(new Error('Tiempo de espera agotado al cargar Wompi. Intenta nuevamente o usa el enlace directo.'));
+    }, 12000);
 
     const completar = () => {
+      if (finalizado) return;
+      finalizado = true;
+      window.clearTimeout(temporizador);
       if (window.WidgetCheckout) {
         resolve(window.WidgetCheckout);
       } else {
@@ -74,15 +89,12 @@ export function cargarScriptWompi(): Promise<ConstructorWidgetWompi> {
     };
 
     const fallar = () => {
+      if (finalizado) return;
+      finalizado = true;
+      window.clearTimeout(temporizador);
       promesaCargaScript = null;
-      reject(new Error('No fue posible cargar la pasarela de pagos Wompi. Revisa tu conexión.'));
+      reject(new Error('No fue posible cargar la pasarela de pagos Wompi. Revisa tu conexión o bloqueadores.'));
     };
-
-    if (existente) {
-      existente.addEventListener('load', completar, { once: true });
-      existente.addEventListener('error', fallar, { once: true });
-      return;
-    }
 
     const script = document.createElement('script');
     script.src = URL_WIDGET_WOMPI;
@@ -103,34 +115,119 @@ export function sanitizarTelefonoColombiano(telefono: string): string {
   return digitos.slice(-10);
 }
 
+export function construirUrlWebCheckoutWompi(
+  config: ConfiguracionCheckoutWompi,
+  datosCliente?: { fullName?: string; email?: string; phone?: string }
+): string {
+  const pares: Array<[string, string]> = [
+    ['public-key', config.publicKey.trim()],
+    ['currency', config.currency],
+    ['amount-in-cents', String(Math.round(config.amountInCents))],
+    ['reference', config.reference.trim()],
+    ['signature:integrity', config.integritySignature.trim()],
+  ];
+
+  if (config.redirectUrl?.trim()) {
+    pares.push(['redirect-url', config.redirectUrl.trim()]);
+  }
+  if (datosCliente?.email?.trim()) {
+    pares.push(['customer-data:email', datosCliente.email.trim()]);
+  }
+  if (datosCliente?.fullName?.trim()) {
+    pares.push(['customer-data:full-name', datosCliente.fullName.trim()]);
+  }
+  if (datosCliente?.phone) {
+    const telefonoLimpio = sanitizarTelefonoColombiano(datosCliente.phone);
+    if (telefonoLimpio.length === 10) {
+      pares.push(['customer-data:phone-number', telefonoLimpio]);
+      pares.push(['customer-data:phone-number-prefix', '+57']);
+    }
+  }
+
+  const query = pares.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  return `${URL_WEB_CHECKOUT_WOMPI}?${query}`;
+}
+
 export async function abrirCheckoutWidgetWompi(
   config: ConfiguracionCheckoutWompi,
-  datosCliente: { fullName: string; email: string; phone: string }
+  datosCliente: { fullName: string; email: string; phone: string },
+  alAntesDeAbrir?: () => void
 ): Promise<ResultadoWidgetWompi> {
+  if (!config.publicKey || !config.publicKey.trim().startsWith('pub_')) {
+    throw new Error('La llave pública de Wompi no es válida (debe iniciar por "pub_").');
+  }
+  if (!Number.isInteger(config.amountInCents) || config.amountInCents <= 0) {
+    throw new Error('El monto de pago en centavos para Wompi es inválido.');
+  }
+  if (!config.reference?.trim() || !config.integritySignature?.trim()) {
+    throw new Error('Faltan la referencia o la firma de integridad para abrir Wompi.');
+  }
+
   const WidgetCheckout = await cargarScriptWompi();
   const telefonoLimpio = sanitizarTelefonoColombiano(datosCliente.phone);
 
-  const widget = new WidgetCheckout({
-    currency: config.currency,
-    amountInCents: config.amountInCents,
-    reference: config.reference,
-    publicKey: config.publicKey,
-    redirectUrl: config.redirectUrl,
-    signature: {
-      integrity: config.integritySignature,
-    },
-    customerData: {
-      email: datosCliente.email,
-      fullName: datosCliente.fullName,
-      ...(telefonoLimpio.length === 10
-        ? { phoneNumber: telefonoLimpio, phoneNumberPrefix: '+57' }
-        : {}),
-    },
-  });
+  let widget: InstanciaWidgetWompi;
+  try {
+    widget = new WidgetCheckout({
+      currency: config.currency,
+      amountInCents: config.amountInCents,
+      reference: config.reference.trim(),
+      publicKey: config.publicKey.trim(),
+      redirectUrl: config.redirectUrl,
+      signature: {
+        integrity: config.integritySignature.trim(),
+      },
+      customerData: {
+        email: datosCliente.email,
+        fullName: datosCliente.fullName,
+        ...(telefonoLimpio.length === 10
+          ? { phoneNumber: telefonoLimpio, phoneNumberPrefix: '+57' }
+          : {}),
+      },
+    });
+  } catch (err: unknown) {
+    const mensaje =
+      err instanceof Error ? err.message : typeof err === 'string' ? err : 'No se pudo inicializar Wompi.';
+    throw new Error(mensaje);
+  }
+
+  alAntesDeAbrir?.();
+  window.scrollTo({ top: 0, behavior: 'auto' });
 
   return new Promise<ResultadoWidgetWompi>((resolve) => {
+    let resuelto = false;
+    let observador: MutationObserver | null = null;
+    let timerCierre: number | null = null;
+
+    const finalizar = (resultado: ResultadoWidgetWompi) => {
+      if (resuelto) return;
+      resuelto = true;
+      if (timerCierre !== null) window.clearTimeout(timerCierre);
+      observador?.disconnect();
+      resolve(resultado);
+    };
+
+    const modales = document.querySelectorAll<HTMLElement>('.waybox-modal');
+    const modalWompi = modales[modales.length - 1];
+    if (modalWompi) {
+      observador = new MutationObserver(() => {
+        const cerrado =
+          modalWompi.hasAttribute('hidden') ||
+          modalWompi.classList.contains('waybox-modal-final-close');
+        if (cerrado && timerCierre === null) {
+          timerCierre = window.setTimeout(() => {
+            finalizar({});
+          }, 250);
+        }
+      });
+      observador.observe(modalWompi, {
+        attributes: true,
+        attributeFilter: ['class', 'hidden'],
+      });
+    }
+
     widget.open((resultado) => {
-      resolve(resultado || {});
+      finalizar(resultado || {});
     });
   });
 }
@@ -146,8 +243,14 @@ export async function obtenerEstadoWompi(): Promise<{
   configured: boolean;
   sandbox: boolean;
   eventsConfigured: boolean;
+  keyValid?: boolean;
+  envMismatch?: boolean;
 }> {
-  return peticionApi<{ configured: boolean; sandbox: boolean; eventsConfigured: boolean }>(
-    '/payments/wompi/status'
-  );
+  return peticionApi<{
+    configured: boolean;
+    sandbox: boolean;
+    eventsConfigured: boolean;
+    keyValid?: boolean;
+    envMismatch?: boolean;
+  }>('/payments/wompi/status');
 }

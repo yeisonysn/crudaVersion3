@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import {
   WOMPI_CONFIGURADO,
+  WOMPI_ENTORNO_DESAJUSTADO,
   WOMPI_ES_SANDBOX,
   WOMPI_EVENTS_SECRET,
+  WOMPI_PUBLIC_KEY_VALIDA,
 } from '../configuracion/entorno.js';
 import { crearLimitadorPeticiones } from '../middlewares/limitePeticiones.js';
 import { obtenerMensajeError } from '../middlewares/manejoErrores.js';
@@ -26,6 +28,8 @@ wompiRutas.get('/payments/wompi/status', (_req, res) => {
     configured: WOMPI_CONFIGURADO,
     sandbox: WOMPI_ES_SANDBOX,
     eventsConfigured: Boolean(WOMPI_EVENTS_SECRET),
+    keyValid: WOMPI_PUBLIC_KEY_VALIDA,
+    envMismatch: WOMPI_ENTORNO_DESAJUSTADO,
   });
 });
 

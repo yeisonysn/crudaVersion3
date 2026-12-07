@@ -56,15 +56,23 @@ export const ORIGENES_PERMITIDOS = (process.env.CORS_ORIGINS || '')
   .map((o) => o.trim())
   .filter(Boolean);
 
-export const WOMPI_PUBLIC_KEY = (process.env.WOMPI_PUBLIC_KEY || '').trim();
-export const WOMPI_PRIVATE_KEY = (process.env.WOMPI_PRIVATE_KEY || '').trim();
-export const WOMPI_INTEGRITY_SECRET = (process.env.WOMPI_INTEGRITY_SECRET || '').trim();
-export const WOMPI_EVENTS_SECRET = (process.env.WOMPI_EVENTS_SECRET || '').trim();
+const limpiarEnv = (valor?: string): string => (valor || '').trim().replace(/^['"]|['"]$/g, '');
+
+export const WOMPI_PUBLIC_KEY = limpiarEnv(process.env.WOMPI_PUBLIC_KEY);
+export const WOMPI_PRIVATE_KEY = limpiarEnv(process.env.WOMPI_PRIVATE_KEY);
+export const WOMPI_INTEGRITY_SECRET = limpiarEnv(process.env.WOMPI_INTEGRITY_SECRET);
+export const WOMPI_EVENTS_SECRET = limpiarEnv(process.env.WOMPI_EVENTS_SECRET);
+export const WOMPI_PUBLIC_KEY_VALIDA = WOMPI_PUBLIC_KEY.startsWith('pub_');
 export const WOMPI_ES_SANDBOX = WOMPI_PUBLIC_KEY.startsWith('pub_test_');
+export const WOMPI_ENTORNO_DESAJUSTADO =
+  (WOMPI_PUBLIC_KEY.startsWith('pub_test_') && WOMPI_INTEGRITY_SECRET.startsWith('prod_')) ||
+  (WOMPI_PUBLIC_KEY.startsWith('pub_prod_') && WOMPI_INTEGRITY_SECRET.startsWith('test_'));
 export const WOMPI_API_BASE = WOMPI_ES_SANDBOX
   ? 'https://sandbox.wompi.co/v1'
   : 'https://production.wompi.co/v1';
-export const WOMPI_CONFIGURADO = Boolean(WOMPI_PUBLIC_KEY && WOMPI_INTEGRITY_SECRET);
+export const WOMPI_CONFIGURADO = Boolean(
+  WOMPI_PUBLIC_KEY_VALIDA && WOMPI_INTEGRITY_SECRET && !WOMPI_ENTORNO_DESAJUSTADO
+);
 
 export const URL_PUBLICA_SITIO = (
   process.env.PUBLIC_SITE_URL ||

@@ -53,7 +53,7 @@ function mapearMateraAProducto(m: MateraStlServidor): ProductoCatalogo {
       m.subtitulo ||
       (tieneStl
         ? 'Modelo tridimensional interactivo en concreto UHPC'
-        : 'Pieza arquitectónica vaciada en concreto UHPC'),
+        : 'Matera vaciada en concreto UHPC'),
     collection: coleccion,
     description:
       m.descripcion ||

@@ -44,6 +44,8 @@ export function asegurarCatalogoBaseEnMateras(): Matera[] {
   for (const p of COLECCION_PERMANENTE) {
     if (!existentesPorId.has(p.id)) {
       const varPrincipal = p.variants[1] || p.variants[0];
+      const urlsIniciales =
+        p.imageUrls && p.imageUrls.length > 0 ? [...p.imageUrls] : p.imageUrl ? [p.imageUrl] : [];
       faltantes.push({
         id: p.id,
         storeId: ID_TIENDA_PRINCIPAL,
@@ -67,8 +69,10 @@ export function asegurarCatalogoBaseEnMateras(): Matera[] {
         geometryType: p.geometryType,
         esBaseCatalogo: true,
         variantes: p.variants.map((v) => ({ ...v })),
-        imagenes: [],
-        imagenesUrls: [],
+        imagen: urlsIniciales[0]?.replace(/^\//, ''),
+        imagenUrl: urlsIniciales[0],
+        imagenes: urlsIniciales.map((u) => u.replace(/^\//, '')),
+        imagenesUrls: urlsIniciales,
         creadoEn: '2026-10-01T00:00:00.000Z',
       });
     }

@@ -15,7 +15,6 @@ import { ModalRastreo } from './modales/ModalRastreo';
 import { CatalogoSeccion } from './secciones/CatalogoSeccion';
 import { ContactoSeccion } from './secciones/ContactoSeccion';
 import { Encabezado } from './secciones/Encabezado';
-import { FabricacionSeccion } from './secciones/FabricacionSeccion';
 import { PiePagina } from './secciones/PiePagina';
 import { PortadaHero } from './secciones/PortadaHero';
 import { RedesSeccion } from './secciones/RedesSeccion';
@@ -244,7 +243,6 @@ export function App() {
             notificar={mostrarToast}
           />
 
-          <FabricacionSeccion />
           <RedesSeccion />
           <ContactoSeccion />
         </main>

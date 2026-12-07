@@ -54,7 +54,7 @@ export const ContactoSeccion: React.FC = () => {
             </div>
 
             <p className="font-sans text-[15px] text-[#A7A7A2] font-normal leading-[1.68]">
-              ¿Buscas una cotización para un proyecto de arquitectura, medidas especiales o deseas consultar disponibilidad inmediata? Escríbenos directamente a nuestra línea de WhatsApp.
+              ¿Buscas asesoría para elegir tus materas, medidas especiales o deseas consultar disponibilidad inmediata? Escríbenos directamente a nuestra línea de WhatsApp.
             </p>
 
             <div className="border border-[#25D366]/40 bg-[#25D366]/10 p-6 space-y-4">

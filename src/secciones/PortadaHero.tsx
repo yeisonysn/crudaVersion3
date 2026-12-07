@@ -16,7 +16,7 @@ export const PortadaHero: React.FC = () => {
       <img
         ref={imagenFondoRef}
         src="/hero-materas.jpg"
-        alt="Colección de materas arquitectónicas en concreto pigmentado CRUDA"
+        alt="Colección de materas en concreto pigmentado CRUDA"
         className="absolute inset-0 w-full h-full object-cover object-right opacity-90 will-change-transform origin-[70%_50%]"
       />
       <div
@@ -31,11 +31,11 @@ export const PortadaHero: React.FC = () => {
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24 w-full">
         <div className="max-w-2xl space-y-6">
           <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 backdrop-blur-sm border border-white/20 text-[#D5DFE5] font-mono text-[10px] uppercase tracking-[0.2em]">
-            <span>Concreto UHPC &amp; Manufactura de Diseño</span>
+            <span>Concreto UHPC &amp; Diseño de Materas</span>
           </div>
 
           <h1 className="font-serif text-[44px] sm:text-6xl lg:text-[74px] leading-[0.98] tracking-[-0.025em] font-normal text-white">
-            Objetos de concreto para <em className="italic">habitar el espacio.</em>
+            Materas de concreto para <em className="italic">habitar el espacio.</em>
           </h1>
 
           <p className="font-sans text-[15px] sm:text-[17px] text-[#D5DFE5] max-w-xl font-normal leading-[1.65] tracking-[-0.005em]">

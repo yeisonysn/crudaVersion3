@@ -7,6 +7,16 @@
     "color": "#A7A7A2",
     "archivo": "matera-cruda.stl",
     "archivoUrl": "/matera-cruda.stl",
+    "imagen": "demo-matera-estudio.jpg",
+    "imagenUrl": "/demo-matera-estudio.jpg",
+    "imagenes": [
+      "demo-matera-estudio.jpg",
+      "demo-matera-ambiente.jpg"
+    ],
+    "imagenesUrls": [
+      "/demo-matera-estudio.jpg",
+      "/demo-matera-ambiente.jpg"
+    ],
     "creadoEn": "2026-11-01T20:49:30.811Z"
   }
 ]

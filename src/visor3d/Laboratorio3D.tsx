@@ -120,7 +120,7 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
   const descripcionModelo =
     esStl && stlActivo?.descripcion
       ? stlActivo.descripcion
-      : 'Pieza arquitectónica vaciada en concreto UHPC pigmentado en masa, con sellado hidrófugo mate y drenaje integrado.';
+      : 'Matera vaciada en concreto UHPC pigmentado en masa, con sellado hidrófugo mate y drenaje integrado.';
 
   const productoProceduralCatalogo =
     productosCatalogo?.find(
@@ -254,7 +254,7 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
 
             <div className="pt-1">
               <span className="block font-mono text-[10px] uppercase tracking-widest text-[#9AA8B2] mb-2">
-                Escala de fabricación
+                Tamaño / Escala
               </span>
               <div className="grid grid-cols-3 gap-2">
                 {(['S', 'M', 'L'] as const).map((sz) => (

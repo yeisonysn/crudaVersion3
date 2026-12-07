@@ -39,7 +39,7 @@ const TARJETAS_REDES: readonly TarjetaRed[] = [
     plataforma: 'Facebook Oficial',
     titulo: FACEBOOK_NOMBRE,
     descripcion:
-      'Lanzamientos de colección, visitas a taller en Bogotá, entregas especiales y alianzas con arquitectos e interioristas.',
+      'Lanzamientos de colección, visitas a taller en Bogotá, entregas especiales y novedades de nuestras materas.',
     meta: 'Proyectos · Catálogo & Eventos',
     accion: 'Visitar página',
     href: FACEBOOK_URL,
@@ -78,7 +78,7 @@ export const RedesSeccion: React.FC = () => {
           </div>
 
           <p className="max-w-md font-sans text-[14px] text-[#A7A7A2] leading-[1.68]">
-            Desmoldes de concreto UHPC, piezas recién salidas del taller en Bogotá y proyectos arquitectónicos en evolución.
+            Desmoldes de concreto UHPC, materas recién salidas del taller en Bogotá y nuevas piezas en evolución.
           </p>
         </div>
 

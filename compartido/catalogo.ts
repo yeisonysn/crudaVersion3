@@ -77,7 +77,7 @@ export const ACABADOS_COLORES: readonly OpcionAcabadoColor[] = [
     id: 'cemento-natural',
     name: 'Gris Cemento Puro',
     hex: '#A7A7A2',
-    textureDesc: 'Poro arquitectónico controlado, sellado nanométrico mate',
+    textureDesc: 'Poro mineral controlado, sellado nanométrico mate',
     surchargeCop: 0,
   },
   {
@@ -117,6 +117,11 @@ export const ACABADOS_COLORES: readonly OpcionAcabadoColor[] = [
   },
 ];
 
+const FOTOS_PRUEBA_CATALOGO: readonly string[] = [
+  '/demo-matera-estudio.jpg',
+  '/demo-matera-ambiente.jpg',
+];
+
 export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
   {
     id: 'cr-001',
@@ -135,6 +140,8 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     madeToOrder: false,
     leadTimeDays: 3,
     geometryType: 'cylinder',
+    imageUrl: FOTOS_PRUEBA_CATALOGO[0],
+    imageUrls: [...FOTOS_PRUEBA_CATALOGO],
     defaultColorHex: '#A7A7A2',
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
@@ -161,12 +168,14 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     madeToOrder: false,
     leadTimeDays: 4,
     geometryType: 'octagon',
+    imageUrl: FOTOS_PRUEBA_CATALOGO[0],
+    imageUrls: [...FOTOS_PRUEBA_CATALOGO],
     defaultColorHex: '#292B2B',
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
       { size: 'S', label: 'Escala S — Consola', dimensions: 'Ø 20 × H 22 cm', weightKg: 4.1, priceCop: 175000, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Arquitectónica', dimensions: 'Ø 32 × H 36 cm', weightKg: 9.6, priceCop: 235000, skuSuffix: 'M' },
+      { size: 'M', label: 'Escala M — Interior / Piso', dimensions: 'Ø 32 × H 36 cm', weightKg: 9.6, priceCop: 235000, skuSuffix: 'M' },
       { size: 'L', label: 'Escala L — Galería', dimensions: 'Ø 46 × H 54 cm', weightKg: 22.0, priceCop: 365000, skuSuffix: 'L' },
     ],
   },
@@ -187,6 +196,8 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     madeToOrder: true,
     leadTimeDays: 8,
     geometryType: 'cone',
+    imageUrl: FOTOS_PRUEBA_CATALOGO[0],
+    imageUrls: [...FOTOS_PRUEBA_CATALOGO],
     defaultColorHex: '#D5C8B5',
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
@@ -213,6 +224,8 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     madeToOrder: false,
     leadTimeDays: 5,
     geometryType: 'organic',
+    imageUrl: FOTOS_PRUEBA_CATALOGO[0],
+    imageUrls: [...FOTOS_PRUEBA_CATALOGO],
     defaultColorHex: '#E6E4DD',
     drainageIncluded: true,
     indoorOutdoor: 'Interior & Exterior Cubierto',
@@ -227,10 +240,10 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     reference: 'CR-005',
     slug: 'monolito-rectangular-cr-005',
     name: 'Monolito Horizontal Jardinera',
-    subtitle: 'Bloque arquitectónico lineal para división de espacios y terrazas',
+    subtitle: 'Jardinera lineal de concreto para balcones y terrazas',
     collection: 'Serie Monolítica',
     description:
-      'Volumen prismático de proporción 3:1 diseñado para perfilar perímetros arquitectónicos, balcones, oficinas contemporáneas y accesos corporativos.',
+      'Volumen prismático de proporción 3:1 diseñado para vestir balcones, salas, terrazas y espacios contemporáneos.',
     architecturalNotes:
       'Incluye doble perforación de drenaje con tapón removible y cámara interna de aligeramiento estructural.',
     basePriceCop: 380000,
@@ -239,6 +252,8 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     madeToOrder: true,
     leadTimeDays: 10,
     geometryType: 'monolith',
+    imageUrl: FOTOS_PRUEBA_CATALOGO[0],
+    imageUrls: [...FOTOS_PRUEBA_CATALOGO],
     defaultColorHex: '#596153',
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
@@ -256,7 +271,7 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     subtitle: 'Doble volumen geométrico en ensamble monolítico',
     collection: 'Serie Facetada',
     description:
-      'Inspirada en la arquitectura cívica latinoamericana de los años 60. Combina una base cúbica retraída que genera un efecto de levitación sobre el piso con un cáliz cilíndrico de pared gruesa.',
+      'Inspirada en las líneas geométricas brutalistas de los años 60. Combina una base cúbica retraída que genera un efecto de levitación sobre el piso con un cáliz cilíndrico de pared gruesa.',
     architecturalNotes:
       'Centro de gravedad bajo para máxima estabilidad ante viento en terrazas de gran altura.',
     basePriceCop: 320000,
@@ -265,6 +280,8 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     madeToOrder: false,
     leadTimeDays: 6,
     geometryType: 'vessel',
+    imageUrl: FOTOS_PRUEBA_CATALOGO[0],
+    imageUrls: [...FOTOS_PRUEBA_CATALOGO],
     defaultColorHex: '#B6A17E',
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',

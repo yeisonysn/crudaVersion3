@@ -37,9 +37,6 @@ export const PiePagina: React.FC<PropiedadesPiePagina> = ({
           <a href="#coleccion" className="hover:text-[#F1F0EB] transition-colors">
             Catálogo
           </a>
-          <a href="#fabricacion" className="hover:text-[#F1F0EB] transition-colors">
-            Fabricación
-          </a>
           <a href="#contacto" className="hover:text-[#F1F0EB] transition-colors">
             Contacto
           </a>

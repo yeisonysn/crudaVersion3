@@ -30,7 +30,7 @@ export const Encabezado: React.FC<PropiedadesEncabezado> = ({
             CRUDA
           </span>
           <span className="hidden sm:inline-block font-mono text-[10px] uppercase tracking-[0.18em] text-[#A7A7A2] pl-3.5 border-l border-[#292B2B]">
-            Objetos en Concreto
+            Materas en Concreto
           </span>
         </a>
 
@@ -44,9 +44,6 @@ export const Encabezado: React.FC<PropiedadesEncabezado> = ({
           </a>
           <a href="#coleccion" className="hover:text-white transition-colors">
             Catálogo
-          </a>
-          <a href="#fabricacion" className="hover:text-white transition-colors">
-            Fabricación
           </a>
           <a href="#contacto" className="hover:text-white transition-colors">
             Contacto
@@ -139,13 +136,6 @@ export const Encabezado: React.FC<PropiedadesEncabezado> = ({
               className="py-1.5 hover:text-white transition-colors"
             >
               Catálogo
-            </a>
-            <a
-              href="#fabricacion"
-              onClick={() => setMenuMovilAbierto(false)}
-              className="py-1.5 hover:text-white transition-colors"
-            >
-              Fabricación
             </a>
             <a
               href="#contacto"

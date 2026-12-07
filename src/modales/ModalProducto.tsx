@@ -167,7 +167,7 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
                       ? `Fotos (${fotos.length})`
                       : fotos.length === 1
                         ? 'Foto de Presentación'
-                        : 'Plano Arquitectónico'}
+                        : 'Vista de Producto'}
                   </span>
                 </button>
                 <button
@@ -372,7 +372,7 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
                       Plano 2D
                     </span>
                     <span className="block font-mono text-[9px] text-[#A7A7A2] truncate">
-                      Vista arquitectónica
+                      Vista de diseño
                     </span>
                   </div>
                 </button>

@@ -84,7 +84,7 @@ export const RenderArquitectonico: React.FC<PropiedadesRender> = ({
         viewBox="0 0 320 320"
         className="w-4/5 h-4/5 max-w-[260px] max-h-[260px] drop-shadow-[0_24px_28px_rgba(17,19,19,0.22)] transition-transform duration-500 group-hover:scale-105"
         role="img"
-        aria-label={`Representación arquitectónica de ${referenceCode}`}
+        aria-label={`Representación visual de ${referenceCode}`}
       >
         <defs>
           <linearGradient id={`bodyGrad-${referenceCode}`} x1="0%" y1="0%" x2="100%" y2="20%">

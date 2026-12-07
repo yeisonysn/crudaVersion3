@@ -226,7 +226,7 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     referencia,
     slug: `matera-${ahora}`,
     nombre: nombre.trim(),
-    descripcion: descripcion?.trim() || 'Pieza arquitectónica personalizada en concreto UHPC.',
+    descripcion: descripcion?.trim() || 'Matera personalizada en concreto UHPC.',
     precio: precioNumero,
     color: color || '#A7A7A2',
     categoria: categoria?.trim() || (archivoStl ? 'Personalizados STL' : 'Serie Monolítica'),

@@ -135,7 +135,7 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
   const precioProceduralBase =
     varianteProceduralActiva?.priceCop ??
     obtenerPrecioBaseCatalogo(modeloProcedural.codigo, escalaSeleccionada) ??
-    185000;
+    45000;
 
   const dimensionesActivas =
     !esStl && varianteProceduralActiva

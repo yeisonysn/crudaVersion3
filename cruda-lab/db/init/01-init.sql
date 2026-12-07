@@ -189,9 +189,9 @@ GRANT USAGE ON SEQUENCE clientes_id_seq, cotizaciones_id_seq, auditoria_cotizaci
 -- DATOS SEMILLA (IDs 1-3 del laboratorio + Catálogo Arquitectónico CRUDA)
 -- =============================================================================
 INSERT INTO productos (sku, nombre, dimensiones, material, precio_unitario, stock_disponible, url_stl) VALUES
-('LAB-HEX-S', 'Matera Hexagonal S',           '12 x 12 x 10 cm', 'Concreto gris pulido',      45000,  25, 'file:///files/stl/hexagonal_s.stl'),
-('LAB-TRI-M', 'Matera Prisma Triangular M',   '18 x 16 x 15 cm', 'Concreto gris natural',     78000,  12, 'file:///files/stl/prisma_triangular_m.stl'),
-('LAB-DOD-L', 'Matera Facetada Dodecaedro L', '25 x 25 x 22 cm', 'Concreto negro pigmentado', 120000, 6,  'file:///files/stl/dodecaedro_l.stl'),
-('CR-001-M',  'Cilindro Puro Bisel 45° (M)',  'Ø 28 x H 32 cm',  'Concreto UHPC Gris Puro',   185000, 12, 'file:///files/stl/cr001_cilindro.stl'),
-('CR-002-M',  'Prisma Facetado Octogonal (M)','Ø 32 x H 36 cm',  'Concreto UHPC Grafito',     235000, 7,  'file:///files/stl/cr002_octagono.stl'),
-('CR-003-M',  'Cono Invertido Terrazo (M)',   'Ø 35 x H 40 cm',  'Terrazo Cuarzo Andino',     290000, 4,  'file:///files/stl/cr003_cono.stl');
+('LAB-HEX-S', 'Matera Hexagonal S',           '12 x 12 x 10 cm', 'Concreto gris pulido',      10000,  25, 'file:///files/stl/hexagonal_s.stl'),
+('LAB-TRI-M', 'Matera Prisma Triangular M',   '18 x 16 x 15 cm', 'Concreto gris natural',     45000,  12, 'file:///files/stl/prisma_triangular_m.stl'),
+('LAB-DOD-L', 'Matera Facetada Dodecaedro L', '25 x 25 x 22 cm', 'Concreto negro pigmentado', 70000,  6,  'file:///files/stl/dodecaedro_l.stl'),
+('CR-001-M',  'Cilindro Puro Bisel 45° (M)',  'Ø 28 x H 32 cm',  'Concreto UHPC Gris Puro',   35000,  12, 'file:///files/stl/cr001_cilindro.stl'),
+('CR-002-M',  'Prisma Facetado Octogonal (M)','Ø 32 x H 36 cm',  'Concreto UHPC Grafito',     40000,  7,  'file:///files/stl/cr002_octagono.stl'),
+('CR-003-M',  'Cono Invertido Terrazo (M)',   'Ø 35 x H 40 cm',  'Terrazo Cuarzo Andino',     48000,  4,  'file:///files/stl/cr003_cono.stl');

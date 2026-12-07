@@ -3,7 +3,7 @@
     "id": "mat-cruda-stl-01",
     "nombre": "Monolito Piramidal Truncado (STL)",
     "descripcion": "Modelo tridimensional facetado en concreto UHPC con cavidad interior para drenaje.",
-    "precio": 215000,
+    "precio": 45000,
     "color": "#A7A7A2",
     "archivo": "matera-cruda.stl",
     "archivoUrl": "/matera-cruda.stl",

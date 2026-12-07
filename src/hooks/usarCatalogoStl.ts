@@ -17,7 +17,7 @@ const COLECCIONES_VALIDAS = new Set<ColeccionProducto>([
 ]);
 
 function mapearMateraAProducto(m: MateraStlServidor): ProductoCatalogo {
-  const precioBase = m.precio > 0 ? m.precio : 185000;
+  const precioBase = m.precio > 0 ? m.precio : 45000;
   const tieneStl = Boolean(m.archivoUrl);
   const geometryType = m.geometryType || (tieneStl ? 'stl' : 'cylinder');
   const reference =

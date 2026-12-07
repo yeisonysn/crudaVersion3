@@ -60,9 +60,9 @@ export interface TarifaEnvio {
 }
 
 export const MULTIPLICADORES_ESCALA: Record<TallaProducto, { dimensions: string; weight: string; multiplier: number }> = {
-  S: { dimensions: 'Ø 18 × H 20 cm', weight: '3.5 kg', multiplier: 0.8 },
+  S: { dimensions: 'Ø 18 × H 20 cm', weight: '3.5 kg', multiplier: 0.22 },
   M: { dimensions: 'Ø 26 × H 30 cm', weight: '8.2 kg', multiplier: 1.0 },
-  L: { dimensions: 'Ø 34 × H 40 cm', weight: '14.5 kg', multiplier: 1.45 },
+  L: { dimensions: 'Ø 34 × H 40 cm', weight: '14.5 kg', multiplier: 1.55 },
 };
 
 export const ZONAS_ENVIO: readonly TarifaEnvio[] = [
@@ -134,7 +134,7 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
       'Contenedor monolítico vaciado en concreto de ultra-alto desempeño (UHPC). Su borde superior presenta un bisel continuo a 45° que proyecta un anillo de sombra nítida bajo iluminación cenital.',
     architecturalNotes:
       'Espesor de pared constante de 18 mm. Base elevada 6 mm con apoyos de neopreno de alta densidad para proteger pisos de madera o mármol.',
-    basePriceCop: 185000,
+    basePriceCop: 35000,
     inStock: true,
     stockCount: 12,
     madeToOrder: false,
@@ -146,9 +146,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
-      { size: 'S', label: 'Escala S — Mesa / Estudio', dimensions: 'Ø 18 × H 20 cm', weightKg: 3.4, priceCop: 145000, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Piso / Rincón', dimensions: 'Ø 28 × H 32 cm', weightKg: 7.8, priceCop: 185000, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Monumental', dimensions: 'Ø 42 × H 48 cm', weightKg: 18.5, priceCop: 310000, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Mesa / Estudio', dimensions: 'Ø 18 × H 20 cm', weightKg: 3.4, priceCop: 8000, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Piso / Rincón', dimensions: 'Ø 28 × H 32 cm', weightKg: 7.8, priceCop: 35000, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Monumental', dimensions: 'Ø 42 × H 48 cm', weightKg: 18.5, priceCop: 60000, skuSuffix: 'L' },
     ],
   },
   {
@@ -162,7 +162,7 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
       'Ocho caras planas convergen en aristas tensas logradas mediante moldes elastoméricos de grado industrial. Cada plano captura un gradiente distinto de luz natural a lo largo del día.',
     architecturalNotes:
       'Reforzado con microfibra alcalirresistente (AR-Glass). Ideal para cactus columnares, euphorbias y especies de porte escultórico.',
-    basePriceCop: 235000,
+    basePriceCop: 40000,
     inStock: true,
     stockCount: 7,
     madeToOrder: false,
@@ -174,9 +174,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
-      { size: 'S', label: 'Escala S — Consola', dimensions: 'Ø 20 × H 22 cm', weightKg: 4.1, priceCop: 175000, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Interior / Piso', dimensions: 'Ø 32 × H 36 cm', weightKg: 9.6, priceCop: 235000, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Galería', dimensions: 'Ø 46 × H 54 cm', weightKg: 22.0, priceCop: 365000, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Consola', dimensions: 'Ø 20 × H 22 cm', weightKg: 4.1, priceCop: 9000, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Interior / Piso', dimensions: 'Ø 32 × H 36 cm', weightKg: 9.6, priceCop: 40000, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Galería', dimensions: 'Ø 46 × H 54 cm', weightKg: 22.0, priceCop: 65000, skuSuffix: 'L' },
     ],
   },
   {
@@ -190,7 +190,7 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
       'Silueta troncocónica de estabilidad visual imponente. Tras 14 días de fraguado inicial, la superficie se desbasta manualmente con discos diamantados hasta grano 3000 para revelar la granulometría de cuarzos andinos.',
     architecturalNotes:
       'Cada pieza presenta un patrón geológico irrepetible. Sellado hidrofóbico y oleofóbico de grado museográfico.',
-    basePriceCop: 290000,
+    basePriceCop: 48000,
     inStock: false,
     stockCount: 0,
     madeToOrder: true,
@@ -202,9 +202,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
-      { size: 'S', label: 'Escala S — Sobremesa', dimensions: 'Ø 22 × H 24 cm', weightKg: 5.2, priceCop: 220000, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Sala / Lobby', dimensions: 'Ø 35 × H 40 cm', weightKg: 11.4, priceCop: 290000, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Atrio', dimensions: 'Ø 50 × H 58 cm', weightKg: 26.5, priceCop: 440000, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Sobremesa', dimensions: 'Ø 22 × H 24 cm', weightKg: 5.2, priceCop: 11000, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Sala / Lobby', dimensions: 'Ø 35 × H 40 cm', weightKg: 11.4, priceCop: 48000, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Atrio', dimensions: 'Ø 50 × H 58 cm', weightKg: 26.5, priceCop: 72000, skuSuffix: 'L' },
     ],
   },
   {
@@ -218,7 +218,7 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
       'Diálogo entre la rigidez pétrea del concreto y la fluidez orgánica del barro cocido tradicional. Sus acanaladuras verticales estilizan la silueta y acentúan la textura mineral táctil.',
     architecturalNotes:
       'Curado húmedo prolongado de 28 días para garantizar cero fisuración por retracción hidráulica en las nervaduras.',
-    basePriceCop: 260000,
+    basePriceCop: 42000,
     inStock: true,
     stockCount: 5,
     madeToOrder: false,
@@ -230,9 +230,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Interior & Exterior Cubierto',
     variants: [
-      { size: 'S', label: 'Escala S — Íntima', dimensions: 'Ø 20 × H 25 cm', weightKg: 4.5, priceCop: 195000, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Estándar', dimensions: 'Ø 34 × H 38 cm', weightKg: 10.2, priceCop: 260000, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Escultórica', dimensions: 'Ø 48 × H 52 cm', weightKg: 21.0, priceCop: 390000, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Íntima', dimensions: 'Ø 20 × H 25 cm', weightKg: 4.5, priceCop: 10000, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Estándar', dimensions: 'Ø 34 × H 38 cm', weightKg: 10.2, priceCop: 42000, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Escultórica', dimensions: 'Ø 48 × H 52 cm', weightKg: 21.0, priceCop: 68000, skuSuffix: 'L' },
     ],
   },
   {
@@ -246,7 +246,7 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
       'Volumen prismático de proporción 3:1 diseñado para vestir balcones, salas, terrazas y espacios contemporáneos.',
     architecturalNotes:
       'Incluye doble perforación de drenaje con tapón removible y cámara interna de aligeramiento estructural.',
-    basePriceCop: 380000,
+    basePriceCop: 55000,
     inStock: false,
     stockCount: 0,
     madeToOrder: true,
@@ -258,9 +258,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
-      { size: 'S', label: 'Escala S — Balcón 60 cm', dimensions: '60 × 22 × H 24 cm', weightKg: 14.0, priceCop: 295000, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Terraza 80 cm', dimensions: '80 × 28 × H 32 cm', weightKg: 24.5, priceCop: 380000, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Paisajismo 110 cm', dimensions: '110 × 35 × H 40 cm', weightKg: 42.0, priceCop: 540000, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Balcón 60 cm', dimensions: '60 × 22 × H 24 cm', weightKg: 14.0, priceCop: 12000, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Terraza 80 cm', dimensions: '80 × 28 × H 32 cm', weightKg: 24.5, priceCop: 55000, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Paisajismo 110 cm', dimensions: '110 × 35 × H 40 cm', weightKg: 42.0, priceCop: 80000, skuSuffix: 'L' },
     ],
   },
   {
@@ -274,7 +274,7 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
       'Inspirada en las líneas geométricas brutalistas de los años 60. Combina una base cúbica retraída que genera un efecto de levitación sobre el piso con un cáliz cilíndrico de pared gruesa.',
     architecturalNotes:
       'Centro de gravedad bajo para máxima estabilidad ante viento en terrazas de gran altura.',
-    basePriceCop: 320000,
+    basePriceCop: 50000,
     inStock: true,
     stockCount: 4,
     madeToOrder: false,
@@ -286,9 +286,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
-      { size: 'S', label: 'Escala S — Galería', dimensions: 'Ø 24 × H 28 cm', weightKg: 6.8, priceCop: 245000, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Pórtico', dimensions: 'Ø 36 × H 44 cm', weightKg: 14.2, priceCop: 320000, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Museo', dimensions: 'Ø 52 × H 62 cm', weightKg: 31.0, priceCop: 495000, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Galería', dimensions: 'Ø 24 × H 28 cm', weightKg: 6.8, priceCop: 11000, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Pórtico', dimensions: 'Ø 36 × H 44 cm', weightKg: 14.2, priceCop: 50000, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Museo', dimensions: 'Ø 52 × H 62 cm', weightKg: 31.0, priceCop: 76000, skuSuffix: 'L' },
     ],
   },
 ];
@@ -307,7 +307,7 @@ export function obtenerRecargoAcabado(nombreAcabado: string): number {
 }
 
 export function calcularPrecioStlPorEscala(precioBase: number, talla: TallaProducto, nombreAcabado?: string): number {
-  const baseValida = precioBase > 0 ? precioBase : 185000;
+  const baseValida = precioBase > 0 ? precioBase : 45000;
   const escalado = Math.round((baseValida * MULTIPLICADORES_ESCALA[talla].multiplier) / 1000) * 1000;
   const recargo = nombreAcabado ? obtenerRecargoAcabado(nombreAcabado) : 0;
   return escalado + recargo;
@@ -317,7 +317,7 @@ export function construirVariantesDesdePrecioBase(
   precioBase: number,
   variantesBase?: OpcionVarianteProducto[]
 ): OpcionVarianteProducto[] {
-  const baseValida = precioBase > 0 ? precioBase : 185000;
+  const baseValida = precioBase > 0 ? precioBase : 45000;
   const tallas: readonly TallaProducto[] = ['S', 'M', 'L'];
   return tallas.map((size) => {
     const previa = variantesBase?.find((v) => v.size === size);

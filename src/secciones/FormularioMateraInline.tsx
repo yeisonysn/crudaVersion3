@@ -63,7 +63,7 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
   const fotosRef = useRef<ItemFotoFormulario[]>([]);
 
   const [nombre, setNombre] = useState<string>(productoInicial?.name || '');
-  const [precio, setPrecio] = useState<string>(String(productoInicial?.basePriceCop ?? 185000));
+  const [precio, setPrecio] = useState<string>(String(productoInicial?.basePriceCop ?? 45000));
   const [categoria, setCategoria] = useState<ColeccionProducto>(
     productoInicial?.collection || 'Personalizados STL'
   );

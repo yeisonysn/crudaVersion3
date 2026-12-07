@@ -61,9 +61,9 @@ export const Encabezado: React.FC<PropiedadesEncabezado> = ({
               rel="noopener noreferrer"
               aria-label={`Instagram oficial ${INSTAGRAM_HANDLE}`}
               title={`Instagram ${INSTAGRAM_HANDLE}`}
-              className="w-8 h-8 border border-[#292B2B] hover:border-[#B6A17E] bg-[#141718] text-[#A7A7A2] hover:text-[#B6A17E] flex items-center justify-center transition-colors"
+              className="group w-8 h-8 border border-[#292B2B] bg-[#141718] flex items-center justify-center brand-glow-instagram"
             >
-              <IconoInstagram className="w-3.5 h-3.5" />
+              <IconoInstagram className="w-4 h-4 transition-transform duration-300 group-hover:scale-105" />
             </a>
             <a
               href={FACEBOOK_URL}
@@ -71,9 +71,9 @@ export const Encabezado: React.FC<PropiedadesEncabezado> = ({
               rel="noopener noreferrer"
               aria-label={`Facebook oficial ${FACEBOOK_NOMBRE}`}
               title={`Facebook ${FACEBOOK_NOMBRE}`}
-              className="w-8 h-8 border border-[#292B2B] hover:border-[#B6A17E] bg-[#141718] text-[#A7A7A2] hover:text-[#B6A17E] flex items-center justify-center transition-colors"
+              className="group w-8 h-8 border border-[#292B2B] bg-[#141718] flex items-center justify-center brand-glow-facebook"
             >
-              <IconoFacebook className="w-3.5 h-3.5" />
+              <IconoFacebook className="w-4 h-4 transition-transform duration-300 group-hover:scale-105" />
             </a>
           </div>
 
@@ -174,18 +174,18 @@ export const Encabezado: React.FC<PropiedadesEncabezado> = ({
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`Instagram oficial ${INSTAGRAM_HANDLE}`}
-                className="w-9 h-9 border border-[#292B2B] hover:border-[#B6A17E] bg-[#111313] text-[#A7A7A2] hover:text-[#B6A17E] flex items-center justify-center transition-colors"
+                className="group w-9 h-9 border border-[#292B2B] bg-[#111313] flex items-center justify-center brand-glow-instagram"
               >
-                <IconoInstagram className="w-4 h-4" />
+                <IconoInstagram className="w-[18px] h-[18px] transition-transform duration-300 group-hover:scale-105" />
               </a>
               <a
                 href={FACEBOOK_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`Facebook oficial ${FACEBOOK_NOMBRE}`}
-                className="w-9 h-9 border border-[#292B2B] hover:border-[#B6A17E] bg-[#111313] text-[#A7A7A2] hover:text-[#B6A17E] flex items-center justify-center transition-colors"
+                className="group w-9 h-9 border border-[#292B2B] bg-[#111313] flex items-center justify-center brand-glow-facebook"
               >
-                <IconoFacebook className="w-4 h-4" />
+                <IconoFacebook className="w-[18px] h-[18px] transition-transform duration-300 group-hover:scale-105" />
               </a>
             </div>
           </div>

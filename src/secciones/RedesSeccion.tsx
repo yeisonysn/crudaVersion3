@@ -9,6 +9,7 @@ import {
 import { IconoFacebook, IconoInstagram } from '../componentes/IconosRedes';
 
 interface TarjetaRed {
+  red: 'instagram' | 'facebook';
   indice: string;
   plataforma: string;
   titulo: string;
@@ -21,6 +22,7 @@ interface TarjetaRed {
 
 const TARJETAS_REDES: readonly TarjetaRed[] = [
   {
+    red: 'instagram',
     indice: '01 · Bitácora Visual',
     plataforma: 'Instagram Oficial',
     titulo: INSTAGRAM_HANDLE,
@@ -32,6 +34,7 @@ const TARJETAS_REDES: readonly TarjetaRed[] = [
     Icono: IconoInstagram,
   },
   {
+    red: 'facebook',
     indice: '02 · Comunidad & Proyectos',
     plataforma: 'Facebook Oficial',
     titulo: FACEBOOK_NOMBRE,
@@ -80,7 +83,7 @@ export const RedesSeccion: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {TARJETAS_REDES.map(({ indice, plataforma, titulo, descripcion, meta, accion, href, Icono }) => (
+          {TARJETAS_REDES.map(({ red, indice, plataforma, titulo, descripcion, meta, accion, href, Icono }) => (
             <a
               key={plataforma}
               href={href}
@@ -98,8 +101,12 @@ export const RedesSeccion: React.FC = () => {
                   <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#A7A7A2]">
                     {indice}
                   </span>
-                  <div className="w-11 h-11 bg-[#111313] border border-[#2E3335] group-hover:border-[#B6A17E] text-[#B6A17E] flex items-center justify-center transition-colors">
-                    <Icono className="w-5 h-5" />
+                  <div
+                    className={`w-11 h-11 bg-[#111313] border border-[#2E3335] flex items-center justify-center ${
+                      red === 'instagram' ? 'brand-glow-instagram' : 'brand-glow-facebook'
+                    }`}
+                  >
+                    <Icono className="w-6 h-6 transition-transform duration-300 group-hover:scale-105" />
                   </div>
                 </div>
 

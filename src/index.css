@@ -75,4 +75,82 @@
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
+
+  .brand-glow-instagram {
+    transition: border-color 300ms ease, box-shadow 300ms ease, transform 300ms ease;
+    box-shadow: 0 0 0 1px rgba(225, 48, 108, 0.08);
+  }
+
+  .brand-glow-instagram:hover,
+  .group:hover .brand-glow-instagram,
+  .brand-glow-instagram:focus-visible {
+    border-color: rgba(225, 48, 108, 0.6);
+    transform: translateY(-1px);
+    animation: brandGlowInstagram 2.6s ease-in-out infinite;
+  }
+
+  .brand-glow-facebook {
+    transition: border-color 300ms ease, box-shadow 300ms ease, transform 300ms ease;
+    box-shadow: 0 0 0 1px rgba(24, 119, 242, 0.08);
+  }
+
+  .brand-glow-facebook:hover,
+  .group:hover .brand-glow-facebook,
+  .brand-glow-facebook:focus-visible {
+    border-color: rgba(24, 119, 242, 0.65);
+    transform: translateY(-1px);
+    animation: brandGlowFacebook 2.6s ease-in-out infinite;
+  }
+}
+
+@keyframes brandGlowInstagram {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgba(225, 48, 108, 0.28),
+      0 0 12px 1px rgba(225, 48, 108, 0.22),
+      0 0 20px 2px rgba(253, 89, 73, 0.12);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(253, 89, 73, 0.36),
+      0 0 16px 2px rgba(214, 36, 159, 0.30),
+      0 0 24px 3px rgba(131, 58, 180, 0.16);
+  }
+}
+
+@keyframes brandGlowFacebook {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgba(24, 119, 242, 0.28),
+      0 0 12px 1px rgba(24, 119, 242, 0.22),
+      0 0 20px 2px rgba(24, 119, 242, 0.10);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(24, 119, 242, 0.42),
+      0 0 16px 2px rgba(24, 119, 242, 0.34),
+      0 0 24px 3px rgba(24, 119, 242, 0.16);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-glow-instagram:hover,
+  .group:hover .brand-glow-instagram,
+  .brand-glow-instagram:focus-visible {
+    animation: none;
+    box-shadow:
+      0 0 0 1px rgba(225, 48, 108, 0.28),
+      0 0 12px 1px rgba(225, 48, 108, 0.22);
+  }
+
+  .brand-glow-facebook:hover,
+  .group:hover .brand-glow-facebook,
+  .brand-glow-facebook:focus-visible {
+    animation: none;
+    box-shadow:
+      0 0 0 1px rgba(24, 119, 242, 0.28),
+      0 0 12px 1px rgba(24, 119, 242, 0.22);
+  }
 }

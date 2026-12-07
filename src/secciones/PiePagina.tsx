@@ -53,18 +53,22 @@ export const PiePagina: React.FC<PropiedadesPiePagina> = ({
             href={INSTAGRAM_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-[#F1F0EB] hover:text-[#B6A17E] lowercase tracking-normal font-mono transition-colors"
+            className="group inline-flex items-center gap-2 text-[#F1F0EB] hover:text-[#B6A17E] lowercase tracking-normal font-mono transition-colors"
           >
-            <IconoInstagram className="w-3.5 h-3.5 text-[#B6A17E]" />
+            <span className="w-6 h-6 bg-[#111313] border border-[#292B2B] flex items-center justify-center brand-glow-instagram">
+              <IconoInstagram className="w-3.5 h-3.5 transition-transform duration-300 group-hover:scale-105" />
+            </span>
             <span>{INSTAGRAM_HANDLE}</span>
           </a>
           <a
             href={FACEBOOK_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-[#F1F0EB] hover:text-[#B6A17E] normal-case tracking-normal font-mono transition-colors"
+            className="group inline-flex items-center gap-2 text-[#F1F0EB] hover:text-[#B6A17E] normal-case tracking-normal font-mono transition-colors"
           >
-            <IconoFacebook className="w-3.5 h-3.5 text-[#B6A17E]" />
+            <span className="w-6 h-6 bg-[#111313] border border-[#292B2B] flex items-center justify-center brand-glow-facebook">
+              <IconoFacebook className="w-3.5 h-3.5 transition-transform duration-300 group-hover:scale-105" />
+            </span>
             <span>{FACEBOOK_NOMBRE}</span>
           </a>
           <button

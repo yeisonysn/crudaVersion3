@@ -19,7 +19,6 @@ import type { Matera } from '../tipos/modelos.js';
 
 export const materasRutas = Router();
 
-const MAX_FOTOS_MATERA = 8;
 const GEOMETRIAS_VALIDAS = new Set<TipoGeometria>([
   'cylinder',
   'octagon',
@@ -38,7 +37,7 @@ type ArchivosSubidosMatera = {
 
 const middlewareArchivosMatera = subirArchivosMatera.fields([
   { name: 'stl', maxCount: 1 },
-  { name: 'fotos', maxCount: MAX_FOTOS_MATERA },
+  { name: 'fotos' },
   { name: 'foto', maxCount: 1 },
 ]);
 
@@ -51,7 +50,7 @@ function ejecutarSubidaArchivos(req: express.Request, res: express.Response): Pr
           return;
         }
         if (err.code === 'LIMIT_UNEXPECTED_FILE') {
-          reject(new Error(`Máximo ${MAX_FOTOS_MATERA} fotos y 1 archivo .STL por matera.`));
+          reject(new Error('Campo de archivo no permitido o más de 1 archivo .STL.'));
           return;
         }
         reject(new Error(`Error al subir archivo: ${err.message}`));
@@ -117,6 +116,36 @@ function parsearArregloStrings(valor: unknown): string[] | null {
   return null;
 }
 
+type ElementoOrdenImagen =
+  | { tipo: 'existente'; url: string }
+  | { tipo: 'nueva'; indice: number };
+
+function parsearOrdenImagenes(valor: unknown): ElementoOrdenImagen[] | null {
+  let candidato: unknown = valor;
+  if (typeof valor === 'string') {
+    const limpio = valor.trim();
+    if (!limpio) return null;
+    try {
+      candidato = JSON.parse(limpio);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(candidato)) return null;
+
+  const resultado: ElementoOrdenImagen[] = [];
+  for (const item of candidato) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    if (obj.tipo === 'existente' && typeof obj.url === 'string' && obj.url.trim()) {
+      resultado.push({ tipo: 'existente', url: obj.url });
+    } else if (obj.tipo === 'nueva' && typeof obj.indice === 'number' && Number.isInteger(obj.indice) && obj.indice >= 0) {
+      resultado.push({ tipo: 'nueva', indice: obj.indice });
+    }
+  }
+  return resultado;
+}
+
 function parsearVariantes(valor: unknown): OpcionVarianteProducto[] | null {
   if (Array.isArray(valor)) return valor as OpcionVarianteProducto[];
   if (typeof valor === 'string' && valor.trim()) {
@@ -145,11 +174,6 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
   }
 
   const { archivoStl, archivosFotos } = obtenerArchivosPlanos(archivos);
-  if (archivosFotos.length > MAX_FOTOS_MATERA) {
-    limpiarArchivosSubidos(archivoStl, archivosFotos);
-    res.status(400).json({ error: `Puedes adjuntar máximo ${MAX_FOTOS_MATERA} fotos por matera.` });
-    return;
-  }
 
   const {
     nombre,
@@ -294,42 +318,85 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
     }
   }
 
-  // Gestión de fotos existentes + nuevas fotos múltiples
+  // Gestión de fotos existentes + nuevas fotos múltiples (sin límite y respetando orden)
   const { archivos: fotosPrevias, urls: urlsPrevias } = normalizarListaFotos(matera);
+  const mapaPrevias = new Map<string, string>();
+  const setUrlsPreviasValidas = new Set<string>(urlsPrevias);
+  urlsPrevias.forEach((url, idx) => {
+    const nombreArchivo = fotosPrevias[idx];
+    if (nombreArchivo) {
+      mapaPrevias.set(url, nombreArchivo);
+    }
+  });
+
+  const ordenSolicitado =
+    cuerpo.ordenImagenes !== undefined ? parsearOrdenImagenes(cuerpo.ordenImagenes) : null;
   const conservarSolicitadas =
     cuerpo.imagenesConservar !== undefined ? parsearArregloStrings(cuerpo.imagenesConservar) : null;
 
-  let archivosConservados = [...fotosPrevias];
-  let urlsConservadas = [...urlsPrevias];
+  const imagenesFinales: string[] = [];
+  const urlsFinales: string[] = [];
 
-  if (conservarSolicitadas !== null) {
-    const setConservar = new Set(conservarSolicitadas);
-    const siguientesArchivos: string[] = [];
-    const siguientesUrls: string[] = [];
+  if (ordenSolicitado !== null) {
+    const urlsConservadasSet = new Set<string>();
+    const indicesNuevosUsados = new Set<number>();
 
-    urlsPrevias.forEach((url, idx) => {
-      const nombreArchivo = fotosPrevias[idx];
-      if (setConservar.has(url)) {
-        if (nombreArchivo) siguientesArchivos.push(nombreArchivo);
-        siguientesUrls.push(url);
-      } else if (nombreArchivo) {
-        eliminarArchivoSubidoSiEsUpload(nombreArchivo, url);
+    for (const item of ordenSolicitado) {
+      if (item.tipo === 'existente') {
+        if (setUrlsPreviasValidas.has(item.url) && !urlsConservadasSet.has(item.url)) {
+          urlsConservadasSet.add(item.url);
+          urlsFinales.push(item.url);
+          const nombreArchivo = mapaPrevias.get(item.url);
+          if (nombreArchivo) imagenesFinales.push(nombreArchivo);
+        }
+      } else if (item.indice < archivosFotos.length && !indicesNuevosUsados.has(item.indice)) {
+        indicesNuevosUsados.add(item.indice);
+        const archivo = archivosFotos[item.indice];
+        imagenesFinales.push(archivo.filename);
+        urlsFinales.push(`/uploads/${archivo.filename}`);
+      }
+    }
+
+    archivosFotos.forEach((archivo, idx) => {
+      if (!indicesNuevosUsados.has(idx)) {
+        imagenesFinales.push(archivo.filename);
+        urlsFinales.push(`/uploads/${archivo.filename}`);
       }
     });
 
-    archivosConservados = siguientesArchivos;
-    urlsConservadas = siguientesUrls;
-  }
+    urlsPrevias.forEach((url, idx) => {
+      if (!urlsConservadasSet.has(url)) {
+        const nombreArchivo = fotosPrevias[idx];
+        if (nombreArchivo) eliminarArchivoSubidoSiEsUpload(nombreArchivo, url);
+      }
+    });
+  } else if (conservarSolicitadas !== null) {
+    const urlsConservadasSet = new Set<string>();
 
-  const cupoDisponible = Math.max(0, MAX_FOTOS_MATERA - urlsConservadas.length);
-  const fotosAceptadas = archivosFotos.slice(0, cupoDisponible);
-  const fotosExcedentes = archivosFotos.slice(cupoDisponible);
-  for (const extra of fotosExcedentes) {
-    eliminarArchivoPorRuta(extra.path);
-  }
+    for (const url of conservarSolicitadas) {
+      if (setUrlsPreviasValidas.has(url) && !urlsConservadasSet.has(url)) {
+        urlsConservadasSet.add(url);
+        urlsFinales.push(url);
+        const nombreArchivo = mapaPrevias.get(url);
+        if (nombreArchivo) imagenesFinales.push(nombreArchivo);
+      }
+    }
 
-  const imagenesFinales = [...archivosConservados, ...fotosAceptadas.map((f) => f.filename)];
-  const urlsFinales = [...urlsConservadas, ...fotosAceptadas.map((f) => `/uploads/${f.filename}`)];
+    urlsPrevias.forEach((url, idx) => {
+      if (!urlsConservadasSet.has(url)) {
+        const nombreArchivo = fotosPrevias[idx];
+        if (nombreArchivo) eliminarArchivoSubidoSiEsUpload(nombreArchivo, url);
+      }
+    });
+
+    for (const archivo of archivosFotos) {
+      imagenesFinales.push(archivo.filename);
+      urlsFinales.push(`/uploads/${archivo.filename}`);
+    }
+  } else {
+    imagenesFinales.push(...fotosPrevias, ...archivosFotos.map((f) => f.filename));
+    urlsFinales.push(...urlsPrevias, ...archivosFotos.map((f) => `/uploads/${f.filename}`));
+  }
 
   matera.imagenes = imagenesFinales;
   matera.imagenesUrls = urlsFinales;

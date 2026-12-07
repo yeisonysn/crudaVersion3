@@ -12,7 +12,10 @@ export interface PropiedadesVisorStl {
   className?: string;
   autoRotate?: boolean;
   interactive?: boolean;
+  enableZoom?: boolean;
+  enablePan?: boolean;
   lazyMount?: boolean;
+  rootMargin?: string;
 }
 
 export const VisorStl: React.FC<PropiedadesVisorStl> = ({
@@ -22,8 +25,19 @@ export const VisorStl: React.FC<PropiedadesVisorStl> = ({
   className = '',
   autoRotate = true,
   interactive = true,
+  enableZoom,
+  enablePan,
   lazyMount = false,
+  rootMargin = '150px',
 }) => {
+  const zoomHabilitado = enableZoom ?? interactive;
+  const panHabilitado = enablePan ?? interactive;
+  const touchActionActual = !interactive
+    ? 'auto'
+    : !zoomHabilitado && !panHabilitado
+      ? 'pan-y'
+      : 'none';
+
   const contenedorRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mallaRef = useRef<THREE.Mesh | null>(null);
@@ -31,6 +45,9 @@ export const VisorStl: React.FC<PropiedadesVisorStl> = ({
   const colorActualRef = useRef<string>(color);
   const autoRotarRef = useRef<boolean>(autoRotate);
   const interactiveRef = useRef<boolean>(interactive);
+  const enableZoomRef = useRef<boolean>(zoomHabilitado);
+  const enablePanRef = useRef<boolean>(panHabilitado);
+  const touchActionRef = useRef<string>(touchActionActual);
   const visibleRef = useRef<boolean>(true);
 
   const [cercaViewport, setCercaViewport] = useState<boolean>(!lazyMount);
@@ -52,14 +69,20 @@ export const VisorStl: React.FC<PropiedadesVisorStl> = ({
 
   useEffect(() => {
     interactiveRef.current = interactive;
+    enableZoomRef.current = zoomHabilitado;
+    enablePanRef.current = panHabilitado;
+    touchActionRef.current = touchActionActual;
     if (controlesRef.current) {
       controlesRef.current.enabled = interactive;
       controlesRef.current.enableRotate = interactive;
-      controlesRef.current.enableZoom = interactive;
-      controlesRef.current.enablePan = interactive;
+      controlesRef.current.enableZoom = zoomHabilitado;
+      controlesRef.current.enablePan = panHabilitado;
       controlesRef.current.autoRotateSpeed = interactive ? 1.6 : 1.8;
     }
-  }, [interactive]);
+    if (canvasRef.current) {
+      canvasRef.current.style.touchAction = touchActionActual;
+    }
+  }, [interactive, zoomHabilitado, panHabilitado, touchActionActual]);
 
   useEffect(() => {
     if (!lazyMount) {
@@ -73,11 +96,11 @@ export const VisorStl: React.FC<PropiedadesVisorStl> = ({
       ([entrada]) => {
         setCercaViewport(entrada.isIntersecting);
       },
-      { rootMargin: '250px' }
+      { rootMargin }
     );
     obs.observe(contenedor);
     return () => obs.disconnect();
-  }, [lazyMount]);
+  }, [lazyMount, rootMargin]);
 
   useEffect(() => {
     if (!cercaViewport) return;
@@ -122,12 +145,13 @@ export const VisorStl: React.FC<PropiedadesVisorStl> = ({
     controls.dampingFactor = 0.06;
     controls.enabled = interactiveRef.current;
     controls.enableRotate = interactiveRef.current;
-    controls.enableZoom = interactiveRef.current;
-    controls.enablePan = interactiveRef.current;
+    controls.enableZoom = enableZoomRef.current;
+    controls.enablePan = enablePanRef.current;
     controls.autoRotate = autoRotarRef.current;
     controls.autoRotateSpeed = interactiveRef.current ? 1.6 : 1.8;
     controls.maxDistance = 5;
     controls.minDistance = 0.8;
+    renderer.domElement.style.touchAction = touchActionRef.current;
     controlesRef.current = controls;
 
     let animId = 0;
@@ -253,7 +277,7 @@ export const VisorStl: React.FC<PropiedadesVisorStl> = ({
             className={`block w-full h-full select-none ${
               interactive ? 'cursor-grab active:cursor-grabbing' : 'pointer-events-none'
             }`}
-            style={{ touchAction: interactive ? 'none' : 'auto' }}
+            style={{ touchAction: touchActionActual }}
           />
         </>
       )}

@@ -1,5 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Check, Image as ImageIcon, Plus, RotateCw, Trash2, Upload, X } from 'lucide-react';
+import {
+  Box,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Image as ImageIcon,
+  Plus,
+  RotateCw,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import {
   ACABADOS_COLORES,
   calcularPrecioStlPorEscala,
@@ -21,11 +32,9 @@ interface PropiedadesFormularioMateraInline {
   notificar: (mensaje: string) => void;
 }
 
-interface FotoPendiente {
-  id: string;
-  file: File;
-  previewUrl: string;
-}
+type ItemFotoFormulario =
+  | { id: string; tipo: 'existente'; url: string }
+  | { id: string; tipo: 'nueva'; file: File; previewUrl: string };
 
 const COLECCIONES_DISPONIBLES: readonly ColeccionProducto[] = [
   'Personalizados STL',
@@ -34,8 +43,6 @@ const COLECCIONES_DISPONIBLES: readonly ColeccionProducto[] = [
   'Terrazo Andino',
   'Serie Biomórfica',
 ];
-
-const MAX_FOTOS = 8;
 
 function esErrorDeSesion(mensaje: string): boolean {
   const m = mensaje.toLowerCase();
@@ -53,7 +60,7 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
 }) => {
   const fotosInputRef = useRef<HTMLInputElement>(null);
   const stlInputRef = useRef<HTMLInputElement>(null);
-  const nuevasFotosRef = useRef<FotoPendiente[]>([]);
+  const fotosRef = useRef<ItemFotoFormulario[]>([]);
 
   const [nombre, setNombre] = useState<string>(productoInicial?.name || '');
   const [precio, setPrecio] = useState<string>(String(productoInicial?.basePriceCop ?? 185000));
@@ -66,29 +73,38 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
   const [archivoStl, setArchivoStl] = useState<File | null>(null);
   const [eliminarStl, setEliminarStl] = useState<boolean>(false);
 
-  const [fotosExistentes, setFotosExistentes] = useState<string[]>(() => {
+  const [fotos, setFotos] = useState<ItemFotoFormulario[]>(() => {
     if (!productoInicial) return [];
-    if (productoInicial.imageUrls && productoInicial.imageUrls.length > 0) {
-      return [...productoInicial.imageUrls];
-    }
-    return productoInicial.imageUrl ? [productoInicial.imageUrl] : [];
+    const urls =
+      productoInicial.imageUrls && productoInicial.imageUrls.length > 0
+        ? productoInicial.imageUrls
+        : productoInicial.imageUrl
+          ? [productoInicial.imageUrl]
+          : [];
+    return urls.map((url, idx) => ({
+      id: `existente-${idx}-${url}`,
+      tipo: 'existente' as const,
+      url,
+    }));
   });
-  const [nuevasFotos, setNuevasFotos] = useState<FotoPendiente[]>([]);
+  const [indiceArrastrado, setIndiceArrastrado] = useState<number | null>(null);
+  const [indiceSobre, setIndiceSobre] = useState<number | null>(null);
 
   const [guardando, setGuardando] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  nuevasFotosRef.current = nuevasFotos;
+  fotosRef.current = fotos;
 
   useEffect(() => {
     return () => {
-      for (const f of nuevasFotosRef.current) {
-        URL.revokeObjectURL(f.previewUrl);
+      for (const f of fotosRef.current) {
+        if (f.tipo === 'nueva') {
+          URL.revokeObjectURL(f.previewUrl);
+        }
       }
     };
   }, []);
 
-  const totalFotos = fotosExistentes.length + nuevasFotos.length;
   const precioNumerico = Math.max(0, Math.round(Number(precio) || 0));
 
   const manejarSeleccionFotos = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -96,36 +112,42 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
     e.target.value = '';
     if (lista.length === 0) return;
 
-    const cupo = Math.max(0, MAX_FOTOS - (fotosExistentes.length + nuevasFotos.length));
-    if (cupo === 0) {
-      setError(`Máximo ${MAX_FOTOS} fotos por matera.`);
-      return;
-    }
-
-    const aceptadas = lista.slice(0, cupo).map((file, idx) => ({
-      id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+    const agregadas: ItemFotoFormulario[] = lista.map((file, idx) => ({
+      id: `nueva-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
+      tipo: 'nueva',
       file,
       previewUrl: URL.createObjectURL(file),
     }));
 
-    if (lista.length > cupo) {
-      setError(`Solo se agregaron ${cupo} fotos (límite ${MAX_FOTOS}).`);
-    } else {
-      setError(null);
-    }
-
-    setNuevasFotos((prev) => [...prev, ...aceptadas]);
+    setError(null);
+    setFotos((prev) => [...prev, ...agregadas]);
   };
 
-  const quitarFotoExistente = (url: string) => {
-    setFotosExistentes((prev) => prev.filter((u) => u !== url));
-  };
-
-  const quitarNuevaFoto = (id: string) => {
-    setNuevasFotos((prev) => {
+  const quitarFoto = (id: string) => {
+    setFotos((prev) => {
       const objetivo = prev.find((f) => f.id === id);
-      if (objetivo) URL.revokeObjectURL(objetivo.previewUrl);
+      if (objetivo?.tipo === 'nueva') {
+        URL.revokeObjectURL(objetivo.previewUrl);
+      }
       return prev.filter((f) => f.id !== id);
+    });
+  };
+
+  const moverFoto = (desdeIndice: number, haciaIndice: number) => {
+    if (desdeIndice === haciaIndice) return;
+    setFotos((prev) => {
+      if (
+        desdeIndice < 0 ||
+        haciaIndice < 0 ||
+        desdeIndice >= prev.length ||
+        haciaIndice >= prev.length
+      ) {
+        return prev;
+      }
+      const copia = [...prev];
+      const [movida] = copia.splice(desdeIndice, 1);
+      copia.splice(haciaIndice, 0, movida);
+      return copia;
     });
   };
 
@@ -155,12 +177,24 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
         fd.append('stl', archivoStl);
       }
 
-      for (const item of nuevasFotos) {
-        fd.append('fotos', item.file);
+      const imagenesConservar: string[] = [];
+      const ordenImagenes: Array<{ tipo: 'existente'; url: string } | { tipo: 'nueva'; indice: number }> = [];
+      let indiceNueva = 0;
+
+      for (const item of fotos) {
+        if (item.tipo === 'existente') {
+          imagenesConservar.push(item.url);
+          ordenImagenes.push({ tipo: 'existente', url: item.url });
+        } else {
+          fd.append('fotos', item.file);
+          ordenImagenes.push({ tipo: 'nueva', indice: indiceNueva });
+          indiceNueva += 1;
+        }
       }
 
       if (modo === 'editar' && productoInicial) {
-        fd.append('imagenesConservar', JSON.stringify(fotosExistentes));
+        fd.append('imagenesConservar', JSON.stringify(imagenesConservar));
+        fd.append('ordenImagenes', JSON.stringify(ordenImagenes));
         if (eliminarStl && !archivoStl) {
           fd.append('eliminarStl', 'true');
         }
@@ -307,7 +341,7 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-[10px] uppercase tracking-wider text-[#B6A17E] flex items-center gap-1.5">
               <RotateCw className="w-3 h-3" />
-              <span>Modelo 3D .STL (Opcional · gira solo)</span>
+              <span>Modelo 3D .STL (1.ª vista · gira 360°)</span>
             </span>
             {modo === 'editar' && productoInicial?.stlUrl && !archivoStl && (
               <button
@@ -356,12 +390,12 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
           </div>
         </div>
 
-        {/* Múltiples Fotos Opcionales */}
+        {/* Múltiples Fotos Opcionales (Sin límite) */}
         <div className="p-2.5 bg-[#111313] border border-[#2A2E30] space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-[10px] uppercase tracking-wider text-[#F1F0EB] flex items-center gap-1.5">
               <ImageIcon className="w-3 h-3 text-[#B6A17E]" />
-              <span>Fotos Opcionales ({totalFotos}/{MAX_FOTOS})</span>
+              <span>Fotos del producto ({fotos.length})</span>
             </span>
 
             <input
@@ -374,48 +408,95 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
             />
             <button
               type="button"
-              disabled={totalFotos >= MAX_FOTOS}
               onClick={() => fotosInputRef.current?.click()}
-              className="px-2.5 py-1 border border-[#B6A17E]/50 hover:bg-[#B6A17E] text-[#B6A17E] hover:text-[#111313] disabled:opacity-40 font-mono text-[10px] uppercase flex items-center gap-1 transition-colors"
+              className="px-2.5 py-1 border border-[#B6A17E]/50 hover:bg-[#B6A17E] text-[#B6A17E] hover:text-[#111313] font-mono text-[10px] uppercase flex items-center gap-1 transition-colors"
             >
               <Plus className="w-3 h-3" />
               <span>Agregar fotos</span>
             </button>
           </div>
 
-          {totalFotos === 0 ? (
+          <p className="font-mono text-[9px] text-[#8C8C87]">
+            Sin límite · La vista 3D STL siempre va primero. Arrastra o usa ← → para reordenar.
+          </p>
+
+          {fotos.length === 0 ? (
             <p className="font-mono text-[10px] text-[#8C8C87]">
-              Opcional: selecciona una o varias fotos para la galería del producto.
+              Sin fotos adicionales (opcional). Se mostrará solo la vista 3D 360°.
             </p>
           ) : (
-            <div className="grid grid-cols-4 gap-2 pt-1">
-              {fotosExistentes.map((url, idx) => (
-                <div key={`${url}-${idx}`} className="relative aspect-square border border-[#2A2E30] bg-[#181B1C] overflow-hidden group">
-                  <img src={url} alt={`Foto guardada ${idx + 1}`} className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => quitarFotoExistente(url)}
-                    aria-label="Eliminar foto"
-                    className="absolute top-1 right-1 p-0.5 bg-black/80 text-white hover:bg-red-600 transition-colors"
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 pt-1 max-h-64 overflow-y-auto pr-1">
+              {fotos.map((item, idx) => {
+                const src = item.tipo === 'existente' ? item.url : item.previewUrl;
+                const alt = item.tipo === 'existente' ? `Foto ${idx + 1}` : item.file.name;
+                const esDestino = indiceSobre === idx && indiceArrastrado !== idx;
+                return (
+                  <div
+                    key={item.id}
+                    draggable
+                    onDragStart={() => setIndiceArrastrado(idx)}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      if (indiceSobre !== idx) setIndiceSobre(idx);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (indiceArrastrado !== null) {
+                        moverFoto(indiceArrastrado, idx);
+                      }
+                      setIndiceArrastrado(null);
+                      setIndiceSobre(null);
+                    }}
+                    onDragEnd={() => {
+                      setIndiceArrastrado(null);
+                      setIndiceSobre(null);
+                    }}
+                    className={`relative aspect-square border bg-[#181B1C] overflow-hidden cursor-grab active:cursor-grabbing transition-all ${
+                      esDestino
+                        ? 'border-[#B6A17E] ring-2 ring-[#B6A17E]'
+                        : item.tipo === 'nueva'
+                          ? 'border-[#B6A17E]/60'
+                          : 'border-[#2A2E30]'
+                    } ${indiceArrastrado === idx ? 'opacity-50' : 'opacity-100'}`}
                   >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                </div>
-              ))}
+                    <img src={src} alt={alt} draggable={false} className="w-full h-full object-cover" />
 
-              {nuevasFotos.map((item) => (
-                <div key={item.id} className="relative aspect-square border border-[#B6A17E]/60 bg-[#181B1C] overflow-hidden">
-                  <img src={item.previewUrl} alt={item.file.name} className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => quitarNuevaFoto(item.id)}
-                    aria-label="Quitar foto seleccionada"
-                    className="absolute top-1 right-1 p-0.5 bg-black/80 text-white hover:bg-red-600 transition-colors"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              ))}
+                    <span className="absolute top-1 left-1 px-1 py-0.5 bg-black/80 text-[#F1F0EB] font-mono text-[8px] leading-none">
+                      #{idx + 1}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => quitarFoto(item.id)}
+                      aria-label={`Eliminar foto ${idx + 1}`}
+                      className="absolute top-1 right-1 p-0.5 bg-black/80 text-white hover:bg-red-600 transition-colors"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+
+                    <div className="absolute bottom-1 inset-x-1 flex items-center justify-between gap-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moverFoto(idx, idx - 1)}
+                        aria-label={`Mover foto ${idx + 1} a la izquierda`}
+                        className="p-0.5 bg-black/80 text-[#F1F0EB] hover:bg-[#B6A17E] hover:text-[#111313] disabled:opacity-30 transition-colors"
+                      >
+                        <ChevronLeft className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === fotos.length - 1}
+                        onClick={() => moverFoto(idx, idx + 1)}
+                        aria-label={`Mover foto ${idx + 1} a la derecha`}
+                        className="p-0.5 bg-black/80 text-[#F1F0EB] hover:bg-[#B6A17E] hover:text-[#111313] disabled:opacity-30 transition-colors"
+                      >
+                        <ChevronRight className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

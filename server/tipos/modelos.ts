@@ -15,6 +15,7 @@ export interface Matera {
   descuentoActivo?: boolean;
   porcentajeDescuento?: number;
   color?: string;
+  coloresDisponibles?: string[];
   categoria?: string;
   acabado?: string;
   dimensiones?: string;

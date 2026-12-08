@@ -15,6 +15,8 @@ import {
 import {
   ACABADOS_COLORES,
   calcularPrecioConDescuento,
+  obtenerAcabadoInicial,
+  obtenerAcabadosDisponibles,
   obtenerPrimeraVarianteDisponible,
   obtenerStockVariante,
   obtenerVariantePrincipal,
@@ -32,6 +34,7 @@ import { VisorStl } from '../visor3d/VisorStl';
 interface PropiedadesModalProducto {
   producto: ProductoCatalogo | null;
   tallaInicial?: TallaProducto;
+  acabadoInicialId?: string;
   alCerrar: () => void;
   alAgregarAlCarrito: (item: Omit<ItemCarrito, 'cartItemId'>) => void;
 }
@@ -39,6 +42,7 @@ interface PropiedadesModalProducto {
 export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
   producto,
   tallaInicial,
+  acabadoInicialId,
   alCerrar,
   alAgregarAlCarrito,
 }) => {
@@ -59,6 +63,14 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
     return producto.imageUrl ? [producto.imageUrl] : [];
   }, [producto]);
 
+  const acabadosDisponibles = useMemo(
+    () =>
+      producto
+        ? obtenerAcabadosDisponibles(producto.availableColorIds, producto.defaultColorHex)
+        : [...ACABADOS_COLORES],
+    [producto]
+  );
+
   useEffect(() => {
     const dialogo = dialogoRef.current;
     if (!dialogo) return;
@@ -71,9 +83,13 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
             obtenerVariantePrincipal(producto.variants)?.size ||
             'UNICA';
       setTalla(tallaValida);
+      const disponibles = obtenerAcabadosDisponibles(
+        producto.availableColorIds,
+        producto.defaultColorHex
+      );
       const acabadoInicial =
-        ACABADOS_COLORES.find((f) => f.hex.toLowerCase() === producto.defaultColorHex.toLowerCase()) ||
-        ACABADOS_COLORES[0];
+        (acabadoInicialId && disponibles.find((f) => f.id === acabadoInicialId)) ||
+        obtenerAcabadoInicial(producto.availableColorIds, producto.defaultColorHex);
       setAcabado(acabadoInicial);
       setCantidad(1);
       setIndiceFotoActiva(0);
@@ -86,7 +102,7 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
     } else if (dialogo.open) {
       dialogo.close();
     }
-  }, [producto, tallaInicial]);
+  }, [producto, tallaInicial, acabadoInicialId]);
 
   useEffect(() => {
     return () => {
@@ -592,17 +608,19 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="font-mono text-[10px] uppercase tracking-wider text-[#111313] font-bold">
-                    Acabado: {acabado.name}
+                    {acabadosDisponibles.length === 1
+                      ? `Color único disponible: ${acabado.name}`
+                      : `Colores disponibles (${acabadosDisponibles.length}): ${acabado.name}`}
                   </span>
                 </div>
-                <div className="grid grid-cols-6 gap-2">
-                  {ACABADOS_COLORES.map((f) => (
+                <div className="flex flex-wrap gap-2">
+                  {acabadosDisponibles.map((f) => (
                     <button
                       key={f.id}
                       type="button"
                       onClick={() => setAcabado(f)}
-                      title={f.name}
-                      className={`h-8 border transition-transform ${
+                      title={`${f.name}${f.surchargeCop > 0 ? ` (+$${formatearPrecioCop(f.surchargeCop)})` : ''}`}
+                      className={`h-8 w-10 border transition-transform ${
                         acabado.id === f.id
                           ? 'border-[#111313] ring-2 ring-[#111313] scale-105'
                           : 'border-[#EAE5DC] opacity-80 hover:opacity-100'

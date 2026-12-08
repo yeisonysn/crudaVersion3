@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, CheckCircle2, Clock3, LogOut, Package, Plus, ShieldCheck, Tag, X, XCircle } from 'lucide-react';
 import {
-  ACABADOS_COLORES,
   calcularPrecioConDescuento,
   formatearEtiquetaTalla,
   obtenerStockVariante,
   tieneDescuentoActivo,
+  type OpcionAcabadoColor,
   type OpcionVarianteProducto,
   type ProductoCatalogo,
   type TallaProducto,
@@ -67,6 +67,7 @@ export function App() {
 
   const [productoActivoId, setProductoActivoId] = useState<string | null>(null);
   const [tallaInicialModal, setTallaInicialModal] = useState<TallaProducto | undefined>(undefined);
+  const [acabadoInicialModal, setAcabadoInicialModal] = useState<string | undefined>(undefined);
   const [carritoAbierto, setCarritoAbierto] = useState<boolean>(false);
   const [rastreoAbierto, setRastreoAbierto] = useState<boolean>(false);
   const [adminAbierto, setAdminAbierto] = useState<boolean>(false);
@@ -137,13 +138,17 @@ export function App() {
     sincronizarConCatalogo(todosLosProductos);
   }, [cargadoDesdeServidor, todosLosProductos, sincronizarConCatalogo]);
 
-  const abrirDetalleProducto = useCallback((prod: ProductoCatalogo, tallaInicial?: TallaProducto) => {
-    setProductoActivoId(prod.id);
-    setTallaInicialModal(tallaInicial);
-  }, []);
+  const abrirDetalleProducto = useCallback(
+    (prod: ProductoCatalogo, tallaInicial?: TallaProducto, acabadoInicialId?: string) => {
+      setProductoActivoId(prod.id);
+      setTallaInicialModal(tallaInicial);
+      setAcabadoInicialModal(acabadoInicialId);
+    },
+    []
+  );
 
   const manejarCompraRapida = useCallback(
-    (producto: ProductoCatalogo, variante: OpcionVarianteProducto) => {
+    (producto: ProductoCatalogo, variante: OpcionVarianteProducto, acabado: OpcionAcabadoColor) => {
       const stockVariante = obtenerStockVariante(variante, producto.stockCount);
       if (stockVariante <= 0) {
         mostrarToast(
@@ -151,21 +156,18 @@ export function App() {
         );
         return;
       }
-      const acabadoBase =
-        ACABADOS_COLORES.find((f) => f.hex.toLowerCase() === producto.defaultColorHex.toLowerCase()) ||
-        ACABADOS_COLORES[0];
       const descuentoActivo = tieneDescuentoActivo(producto.discountActive, producto.discountPercent);
       const pct = descuentoActivo ? producto.discountPercent || 0 : 0;
-      const precioOriginal = variante.priceCop + acabadoBase.surchargeCop;
+      const precioOriginal = variante.priceCop + acabado.surchargeCop;
       const precioFinal = calcularPrecioConDescuento(precioOriginal, descuentoActivo, pct);
 
       agregarAlCarrito({
         productId: producto.id,
-        sku: `${producto.reference}-${variante.size}-${acabadoBase.id}`,
+        sku: `${producto.reference}-${variante.size}-${acabado.id}`,
         name: producto.name,
         size: variante.size,
-        finish: acabadoBase.name,
-        colorHex: acabadoBase.hex,
+        finish: acabado.name,
+        colorHex: acabado.hex,
         unitPrice: precioFinal,
         originalUnitPrice: descuentoActivo ? precioOriginal : undefined,
         discountPercent: descuentoActivo ? pct : undefined,
@@ -368,9 +370,11 @@ export function App() {
         <ModalProducto
           producto={productoActivo}
           tallaInicial={tallaInicialModal}
+          acabadoInicialId={acabadoInicialModal}
           alCerrar={() => {
             setProductoActivoId(null);
             setTallaInicialModal(undefined);
+            setAcabadoInicialModal(undefined);
           }}
           alAgregarAlCarrito={agregarAlCarrito}
         />

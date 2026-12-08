@@ -15,6 +15,8 @@ import {
   MULTIPLICADORES_ESCALA,
   calcularPrecioConDescuento,
   calcularPrecioStlPorEscala,
+  obtenerAcabadoInicial,
+  obtenerAcabadosDisponibles,
   obtenerPrecioBaseCatalogo,
   obtenerPrimeraVarianteDisponible,
   obtenerRecargoAcabado,
@@ -147,6 +149,30 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
       setEscalaSeleccionada(preferida?.size || variantesDisponibles[0].size);
     }
   }, [variantesDisponibles, escalaSeleccionada]);
+
+  const acabadosDisponibles = obtenerAcabadosDisponibles(
+    productoCatalogoActivo?.availableColorIds ?? stlActivo?.coloresDisponibles,
+    productoCatalogoActivo?.defaultColorHex ?? stlActivo?.color
+  );
+
+  useEffect(() => {
+    if (
+      acabadosDisponibles.length > 0 &&
+      !acabadosDisponibles.some((c) => c.hex.toLowerCase() === colorActivo.toLowerCase())
+    ) {
+      const inicial = obtenerAcabadoInicial(
+        acabadosDisponibles.map((c) => c.id),
+        productoCatalogoActivo?.defaultColorHex ?? stlActivo?.color
+      );
+      setColorActivo(inicial.hex);
+      setAcabadoActivo(inicial.name);
+    }
+  }, [
+    acabadosDisponibles,
+    colorActivo,
+    productoCatalogoActivo?.defaultColorHex,
+    stlActivo?.color,
+  ]);
 
   const varianteCatalogoActiva =
     variantesDisponibles.find((v) => v.size === escalaSeleccionada) ||
@@ -505,11 +531,11 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
 
             <div className="pt-3 border-t border-white/15">
               <span className="block font-mono text-[10px] uppercase tracking-[0.2em] text-[#9AA8B2] mb-2.5">
-                Pigmento Mineral
+                Colores Disponibles ({acabadosDisponibles.length})
               </span>
 
               <div className="space-y-1.5">
-                {ACABADOS_COLORES.map((c) => {
+                {acabadosDisponibles.map((c) => {
                   const seleccionado = colorActivo.toLowerCase() === c.hex.toLowerCase();
                   return (
                     <button
@@ -543,20 +569,6 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
                     </button>
                   );
                 })}
-              </div>
-
-              <div className="mt-3 flex items-center justify-between text-xs pt-2 border-t border-white/15">
-                <span className="font-mono text-[10px] uppercase text-[#9AA8B2]">Tono personalizado:</span>
-                <input
-                  type="color"
-                  value={colorActivo}
-                  onChange={(e) => {
-                    setColorActivo(e.target.value);
-                    setAcabadoActivo(`Tono Personalizado ${e.target.value.toUpperCase()}`);
-                  }}
-                  className="w-6 h-6 bg-transparent border border-white/30 rounded cursor-pointer"
-                  title="Elegir tono personalizado"
-                />
               </div>
             </div>
 

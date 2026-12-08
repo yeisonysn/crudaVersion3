@@ -2,10 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Box, Pencil, RotateCw, ShoppingBag, Tag, Trash2 } from 'lucide-react';
 import {
   calcularPrecioConDescuento,
+  obtenerAcabadoInicial,
+  obtenerAcabadosDisponibles,
   obtenerPrimeraVarianteDisponible,
   obtenerStockVariante,
   obtenerVariantePrincipal,
   tieneDescuentoActivo,
+  type OpcionAcabadoColor,
   type OpcionVarianteProducto,
   type ProductoCatalogo,
   type TallaProducto,
@@ -15,8 +18,8 @@ import { VisorStl } from '../visor3d/VisorStl';
 
 export interface PropiedadesProductCard {
   producto: ProductoCatalogo;
-  alSeleccionar: (producto: ProductoCatalogo, tallaInicial?: TallaProducto) => void;
-  alComprarRapido?: (producto: ProductoCatalogo, variante: OpcionVarianteProducto) => void;
+  alSeleccionar: (producto: ProductoCatalogo, tallaInicial?: TallaProducto, acabadoInicialId?: string) => void;
+  alComprarRapido?: (producto: ProductoCatalogo, variante: OpcionVarianteProducto, acabado: OpcionAcabadoColor) => void;
   modoAdmin?: boolean;
   confirmandoEliminar?: boolean;
   eliminando?: boolean;
@@ -38,6 +41,25 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
   alCancelarEliminar,
   alConfirmarEliminar,
 }) => {
+  const acabadosDisponibles = useMemo(
+    () => obtenerAcabadosDisponibles(producto.availableColorIds, producto.defaultColorHex),
+    [producto.availableColorIds, producto.defaultColorHex]
+  );
+  const acabadoPorDefecto = useMemo(
+    () => obtenerAcabadoInicial(producto.availableColorIds, producto.defaultColorHex),
+    [producto.availableColorIds, producto.defaultColorHex]
+  );
+  const [acabadoActivoId, setAcabadoActivoId] = useState<string>(acabadoPorDefecto.id);
+
+  useEffect(() => {
+    if (!acabadosDisponibles.some((c) => c.id === acabadoActivoId)) {
+      setAcabadoActivoId(acabadoPorDefecto.id);
+    }
+  }, [acabadosDisponibles, acabadoActivoId, acabadoPorDefecto.id]);
+
+  const acabadoActivo =
+    acabadosDisponibles.find((c) => c.id === acabadoActivoId) || acabadoPorDefecto;
+
   const variantePorDefecto =
     obtenerPrimeraVarianteDisponible(producto.variants) || obtenerVariantePrincipal(producto.variants);
   const [tallaActiva, setTallaActiva] = useState<TallaProducto>(
@@ -67,7 +89,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
   const descuentoActivo =
     !varianteAgotada && tieneDescuentoActivo(producto.discountActive, producto.discountPercent);
   const porcentajeDescuento = descuentoActivo ? producto.discountPercent || 0 : 0;
-  const precioOriginal = varianteActiva?.priceCop ?? producto.basePriceCop;
+  const precioOriginal = (varianteActiva?.priceCop ?? producto.basePriceCop) + acabadoActivo.surchargeCop;
   const precioFinal = calcularPrecioConDescuento(
     precioOriginal,
     descuentoActivo,
@@ -162,12 +184,12 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
           ignorarProximoClickRef.current = false;
           return;
         }
-        alSeleccionar(producto, varianteActiva?.size);
+        alSeleccionar(producto, varianteActiva?.size, acabadoActivo.id);
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          alSeleccionar(producto, varianteActiva?.size);
+          alSeleccionar(producto, varianteActiva?.size, acabadoActivo.id);
         }
       }}
       aria-label={`Ver detalle de ${producto.name}`}
@@ -186,7 +208,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
             <VisorStl
               url={producto.stlUrl}
               geometryType={producto.stlUrl ? 'stl' : producto.geometryType}
-              color={producto.defaultColorHex}
+              color={acabadoActivo.hex}
               autoRotate={true}
               interactive={true}
               enableZoom={false}
@@ -409,6 +431,42 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
             {varianteActiva.dimensions} · {varianteActiva.weightKg} kg
           </p>
         ) : null}
+
+        {/* Colores disponibles */}
+        <div
+          onClick={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          className="pt-1.5 flex items-center justify-between gap-2"
+        >
+          <span className="font-mono text-[10px] text-[#A7A7A2] truncate">
+            {acabadosDisponibles.length === 1 ? 'Color:' : `Colores (${acabadosDisponibles.length}):`}{' '}
+            <strong className="text-[#F1F0EB] font-normal">{acabadoActivo.name}</strong>
+          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            {acabadosDisponibles.map((c) => {
+              const seleccionado = c.id === acabadoActivo.id;
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  title={`${c.name}${c.surchargeCop > 0 ? ` (+$${formatearPrecioCop(c.surchargeCop)})` : ''}`}
+                  aria-label={`Seleccionar color ${c.name}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setAcabadoActivoId(c.id);
+                    setIndiceActivo(0);
+                  }}
+                  className={`w-4 h-4 rounded-full border transition-transform ${
+                    seleccionado
+                      ? 'border-[#B6A17E] ring-2 ring-[#B6A17E]/80 scale-110'
+                      : 'border-white/25 opacity-75 hover:opacity-100'
+                  }`}
+                  style={{ backgroundColor: c.hex }}
+                />
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       <div className="pt-3 border-t border-[#2A2E30] flex items-center justify-between gap-2">
@@ -440,7 +498,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
               disabled={varianteAgotada}
               onClick={(e) => {
                 e.stopPropagation();
-                alComprarRapido(producto, varianteActiva);
+                alComprarRapido(producto, varianteActiva, acabadoActivo);
               }}
               className="px-3 py-1.5 bg-[#B6A17E] hover:bg-[#C7B390] disabled:bg-[#2A2E30] disabled:text-[#8C8C87] disabled:cursor-not-allowed text-[#111313] font-mono text-[10px] uppercase tracking-wider font-bold inline-flex items-center gap-1 transition-colors"
             >
@@ -451,7 +509,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                alSeleccionar(producto, varianteActiva.size);
+                alSeleccionar(producto, varianteActiva.size, acabadoActivo.id);
               }}
               title="Ver detalle y 3D"
               aria-label={`Ver detalle y 3D de ${producto.name}`}

@@ -20,6 +20,7 @@ export interface MateraStlServidor {
   descuentoActivo?: boolean;
   porcentajeDescuento?: number;
   color?: string;
+  coloresDisponibles?: string[];
   categoria?: ColeccionProducto | string;
   dimensiones?: string;
   pesoKg?: number;

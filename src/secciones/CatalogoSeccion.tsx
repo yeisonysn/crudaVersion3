@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, Tag } from 'lucide-react';
 import {
   tieneDescuentoActivo,
+  type OpcionAcabadoColor,
   type OpcionVarianteProducto,
   type ProductoCatalogo,
   type TallaProducto,
@@ -14,8 +15,8 @@ import { FormularioMateraInline } from './FormularioMateraInline';
 
 interface PropiedadesCatalogo {
   productos: ProductoCatalogo[];
-  alSeleccionarProducto: (producto: ProductoCatalogo, tallaInicial?: TallaProducto) => void;
-  alComprarRapido?: (producto: ProductoCatalogo, variante: OpcionVarianteProducto) => void;
+  alSeleccionarProducto: (producto: ProductoCatalogo, tallaInicial?: TallaProducto, acabadoInicialId?: string) => void;
+  alComprarRapido?: (producto: ProductoCatalogo, variante: OpcionVarianteProducto, acabado: OpcionAcabadoColor) => void;
   modoAdmin?: boolean;
   adminToken?: string;
   abrirCreacionDesdeBarra?: number;

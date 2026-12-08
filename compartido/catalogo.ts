@@ -51,6 +51,7 @@ export interface ProductoCatalogo {
   imageUrl?: string;
   imageUrls?: string[];
   defaultColorHex: string;
+  availableColorIds?: string[];
   variants: OpcionVarianteProducto[];
   drainageIncluded: boolean;
   indoorOutdoor: 'Interior & Exterior Cubierto' | 'Todo Clima (Sellado Hidrófugo)';
@@ -150,6 +151,7 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     imageUrl: FOTOS_PRUEBA_CATALOGO[0],
     imageUrls: [...FOTOS_PRUEBA_CATALOGO],
     defaultColorHex: '#A7A7A2',
+    availableColorIds: ['cemento-natural', 'blanco-mineral', 'grafito-profundo'],
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
@@ -180,6 +182,7 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     imageUrl: FOTOS_PRUEBA_CATALOGO[0],
     imageUrls: [...FOTOS_PRUEBA_CATALOGO],
     defaultColorHex: '#292B2B',
+    availableColorIds: ['grafito-profundo', 'cemento-natural'],
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
@@ -210,6 +213,7 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     imageUrl: FOTOS_PRUEBA_CATALOGO[0],
     imageUrls: [...FOTOS_PRUEBA_CATALOGO],
     defaultColorHex: '#D5C8B5',
+    availableColorIds: ['arena-caliza', 'cemento-natural'],
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
@@ -240,6 +244,7 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     imageUrl: FOTOS_PRUEBA_CATALOGO[0],
     imageUrls: [...FOTOS_PRUEBA_CATALOGO],
     defaultColorHex: '#E6E4DD',
+    availableColorIds: ['blanco-mineral', 'arena-caliza', 'verde-oliva'],
     drainageIncluded: true,
     indoorOutdoor: 'Interior & Exterior Cubierto',
     variants: [
@@ -270,6 +275,7 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     imageUrl: FOTOS_PRUEBA_CATALOGO[0],
     imageUrls: [...FOTOS_PRUEBA_CATALOGO],
     defaultColorHex: '#596153',
+    availableColorIds: ['verde-oliva', 'cemento-natural', 'grafito-profundo'],
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
@@ -300,6 +306,7 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     imageUrl: FOTOS_PRUEBA_CATALOGO[0],
     imageUrls: [...FOTOS_PRUEBA_CATALOGO],
     defaultColorHex: '#B6A17E',
+    availableColorIds: ['champagne-mineral', 'blanco-mineral', 'grafito-profundo'],
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
@@ -592,6 +599,79 @@ export function calcularPrecioConDescuento(
   }
   const pct = normalizarPorcentajeDescuento(porcentajeDescuento);
   return Math.max(0, Math.round((base * (100 - pct)) / 100));
+}
+
+export const TODOS_LOS_IDS_COLORES: readonly string[] = ACABADOS_COLORES.map((c) => c.id);
+
+export function obtenerAcabadoPorHex(hex?: string): OpcionAcabadoColor {
+  if (hex) {
+    const encontrado = ACABADOS_COLORES.find(
+      (c) => c.hex.toLowerCase() === hex.trim().toLowerCase()
+    );
+    if (encontrado) return encontrado;
+  }
+  return ACABADOS_COLORES[0];
+}
+
+export function normalizarColoresDisponibles(
+  valor: unknown
+): string[] | null {
+  if (!Array.isArray(valor) || valor.length === 0) return null;
+  const seleccionados = new Set<string>();
+
+  for (const item of valor) {
+    const texto = String(item || '').trim().toLowerCase();
+    if (!texto) continue;
+    const encontrado = ACABADOS_COLORES.find(
+      (c) =>
+        c.id.toLowerCase() === texto ||
+        c.hex.toLowerCase() === texto ||
+        c.name.toLowerCase() === texto
+    );
+    if (encontrado) seleccionados.add(encontrado.id);
+  }
+
+  if (seleccionados.size === 0) return null;
+  return ACABADOS_COLORES.filter((c) => seleccionados.has(c.id)).map((c) => c.id);
+}
+
+export function obtenerAcabadosDisponibles(
+  availableColorIds?: readonly string[],
+  defaultColorHex?: string
+): OpcionAcabadoColor[] {
+  if (!availableColorIds || availableColorIds.length === 0) {
+    return [...ACABADOS_COLORES];
+  }
+  const ids = new Set(availableColorIds.map((id) => id.toLowerCase()));
+  const filtrados = ACABADOS_COLORES.filter((c) => ids.has(c.id.toLowerCase()));
+  if (filtrados.length > 0) return filtrados;
+  return [obtenerAcabadoPorHex(defaultColorHex)];
+}
+
+export function obtenerAcabadoInicial(
+  availableColorIds?: readonly string[],
+  defaultColorHex?: string
+): OpcionAcabadoColor {
+  const disponibles = obtenerAcabadosDisponibles(availableColorIds, defaultColorHex);
+  if (defaultColorHex) {
+    const porHex = disponibles.find(
+      (c) => c.hex.toLowerCase() === defaultColorHex.trim().toLowerCase()
+    );
+    if (porHex) return porHex;
+  }
+  return disponibles[0] || ACABADOS_COLORES[0];
+}
+
+export function esAcabadoDisponible(
+  nombreAcabado: string,
+  availableColorIds?: readonly string[]
+): boolean {
+  if (!availableColorIds || availableColorIds.length === 0) return true;
+  const disponibles = obtenerAcabadosDisponibles(availableColorIds);
+  const buscado = nombreAcabado.trim().toLowerCase();
+  return disponibles.some(
+    (c) => c.name.toLowerCase() === buscado || c.id.toLowerCase() === buscado
+  );
 }
 
 export function calcularIvaIncluido(total: number): number {

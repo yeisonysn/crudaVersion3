@@ -2,11 +2,14 @@ import type express from 'express';
 import { Router } from 'express';
 import multer from 'multer';
 import {
+  TODOS_LOS_IDS_COLORES,
   calcularStockTotalVariantes,
   construirVariantesDesdePrecioBase,
   distribuirStockEnVariantes,
+  normalizarColoresDisponibles,
   normalizarPorcentajeDescuento,
   normalizarVariantesPersonalizadas,
+  obtenerAcabadoInicial,
   obtenerVariantePrincipal,
   recalcularPreciosVariantesExistentes,
   tieneDescuentoActivo,
@@ -194,6 +197,7 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     descuentoActivo,
     porcentajeDescuento,
     color,
+    coloresDisponibles,
     categoria,
     acabado,
     dimensiones,
@@ -273,6 +277,20 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
   const variantePrincipal = obtenerVariantePrincipal(variantesFinales);
   const stockTotalFinal = calcularStockTotalVariantes(variantesFinales, stockNumero);
 
+  const coloresSolicitadosRaw =
+    coloresDisponibles !== undefined ? parsearArregloStrings(coloresDisponibles) : null;
+  const coloresFinales =
+    coloresSolicitadosRaw !== null
+      ? normalizarColoresDisponibles(coloresSolicitadosRaw)
+      : [...TODOS_LOS_IDS_COLORES];
+  if (coloresSolicitadosRaw !== null && !coloresFinales) {
+    limpiarArchivosSubidos(archivoStl, archivosFotos);
+    res.status(400).json({ error: 'Selecciona al menos un color disponible para la matera.' });
+    return;
+  }
+  const listaColoresFinal = coloresFinales ?? [...TODOS_LOS_IDS_COLORES];
+  const colorPrincipalFinal = obtenerAcabadoInicial(listaColoresFinal, color).hex;
+
   const nuevaMatera: Matera = {
     id: `mat-${ahora}`,
     storeId: ID_TIENDA_PRINCIPAL,
@@ -284,7 +302,8 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     precio: variantePrincipal ? variantePrincipal.priceCop : precioNumero,
     descuentoActivo: descuentoFinalActivo,
     porcentajeDescuento: porcentajeFinal,
-    color: color || '#A7A7A2',
+    color: colorPrincipalFinal,
+    coloresDisponibles: listaColoresFinal,
     categoria: categoria?.trim() || (archivoStl ? 'Personalizados STL' : 'Serie Monolítica'),
     acabado: acabado || 'Sellado Mate Suizo',
     dimensiones: variantePrincipal?.dimensions || dimensiones?.trim() || 'Ø 26 × H 30 cm',
@@ -346,6 +365,19 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
   }
   if (typeof cuerpo.color === 'string' && cuerpo.color.trim()) {
     matera.color = cuerpo.color.trim();
+  }
+  if (cuerpo.coloresDisponibles !== undefined) {
+    const listaColores = parsearArregloStrings(cuerpo.coloresDisponibles);
+    const coloresValidados = normalizarColoresDisponibles(listaColores);
+    if (!coloresValidados) {
+      limpiarArchivosSubidos(archivoStl, archivosFotos);
+      res.status(400).json({ error: 'Selecciona al menos un color disponible para la matera.' });
+      return;
+    }
+    matera.coloresDisponibles = coloresValidados;
+    matera.color = obtenerAcabadoInicial(coloresValidados, matera.color).hex;
+  } else if (matera.coloresDisponibles && matera.coloresDisponibles.length > 0) {
+    matera.color = obtenerAcabadoInicial(matera.coloresDisponibles, matera.color).hex;
   }
   if (typeof cuerpo.categoria === 'string' && cuerpo.categoria.trim()) {
     matera.categoria = cuerpo.categoria.trim();

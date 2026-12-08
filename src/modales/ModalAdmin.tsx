@@ -11,8 +11,11 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ACABADOS_COLORES,
   calcularPrecioConDescuento,
   normalizarPorcentajeDescuento,
+  obtenerAcabadoInicial,
+  obtenerAcabadosDisponibles,
   obtenerStockVariante,
   obtenerVariantePrincipal,
   recalcularPreciosVariantesExistentes,
@@ -37,6 +40,7 @@ export type PestanaModalAdmin = 'inventario' | 'pedidos';
 interface BorradorInventario {
   precio: string;
   stocksPorTalla: Record<string, string>;
+  coloresDisponibles: string[];
   descuentoActivo: boolean;
   porcentajeDescuento: string;
 }
@@ -66,9 +70,14 @@ function crearBorradorDesdeProducto(p: ProductoCatalogo): BorradorInventario {
   } else {
     stocksPorTalla.UNICA = String(Math.max(0, p.stockCount));
   }
+  const coloresDisponibles = obtenerAcabadosDisponibles(
+    p.availableColorIds,
+    p.defaultColorHex
+  ).map((c) => c.id);
   return {
     precio: String(p.basePriceCop),
     stocksPorTalla,
+    coloresDisponibles,
     descuentoActivo: descOk,
     porcentajeDescuento: String(descOk && p.discountPercent ? p.discountPercent : 15),
   };
@@ -248,6 +257,36 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
     });
   };
 
+  const alternarColorDisponible = (prod: ProductoCatalogo, colorId: string) => {
+    setBorradores((prev) => {
+      const base = prev[prod.id] ?? crearBorradorDesdeProducto(prod);
+      const actuales = base.coloresDisponibles;
+      if (actuales.includes(colorId)) {
+        if (actuales.length <= 1) {
+          notificar(`"${prod.name}" debe tener al menos 1 color disponible.`);
+          return prev;
+        }
+        return {
+          ...prev,
+          [prod.id]: {
+            ...base,
+            coloresDisponibles: actuales.filter((id) => id !== colorId),
+          },
+        };
+      }
+      const ordenados = ACABADOS_COLORES.filter(
+        (c) => actuales.includes(c.id) || c.id === colorId
+      ).map((c) => c.id);
+      return {
+        ...prev,
+        [prod.id]: {
+          ...base,
+          coloresDisponibles: ordenados,
+        },
+      };
+    });
+  };
+
   const guardarCambiosMatera = async (prod: ProductoCatalogo) => {
     if (!token) return;
     const borrador = borradores[prod.id] ?? crearBorradorDesdeProducto(prod);
@@ -294,6 +333,8 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
         precio: precioNum,
         stock: stockTotal,
         variantes: variantesActualizadas,
+        coloresDisponibles: borrador.coloresDisponibles,
+        color: obtenerAcabadoInicial(borrador.coloresDisponibles, prod.defaultColorHex).hex,
         descuentoActivo: borrador.descuentoActivo,
         porcentajeDescuento: borrador.descuentoActivo ? pctNum : 0,
       });
@@ -307,11 +348,16 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
       } else {
         nuevosStocks.UNICA = String(Math.max(0, Number(actualizada.stock ?? 0)));
       }
+      const nuevosColores = obtenerAcabadosDisponibles(
+        actualizada.coloresDisponibles,
+        actualizada.color
+      ).map((c) => c.id);
       setBorradores((prev) => ({
         ...prev,
         [prod.id]: {
           precio: String(actualizada.precio),
           stocksPorTalla: nuevosStocks,
+          coloresDisponibles: nuevosColores,
           descuentoActivo: tieneDescuentoActivo(
             actualizada.descuentoActivo,
             actualizada.porcentajeDescuento
@@ -575,10 +621,18 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                         Math.max(0, Math.floor(Number(b.stocksPorTalla[v.size]) || 0)) !==
                         obtenerStockVariante(v, prod.stockCount)
                     );
+                    const coloresActuales = obtenerAcabadosDisponibles(
+                      prod.availableColorIds,
+                      prod.defaultColorHex
+                    ).map((c) => c.id);
+                    const cambioEnColores =
+                      b.coloresDisponibles.length !== coloresActuales.length ||
+                      b.coloresDisponibles.some((c, idx) => coloresActuales[idx] !== c);
                     const hayCambios =
                       precioNum !== prod.basePriceCop ||
                       stockNum !== Math.max(0, prod.stockCount) ||
                       cambioEnStocksTalla ||
+                      cambioEnColores ||
                       b.descuentoActivo !== descActual ||
                       (b.descuentoActivo && pctNum !== pctActual);
 
@@ -811,6 +865,36 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                                 </div>
                               </div>
                             )}
+
+                            <div>
+                              <label className="block font-mono text-[9px] uppercase text-[#8C8C87] mb-1">
+                                Colores disp. ({b.coloresDisponibles.length}/6)
+                              </label>
+                              <div className="flex items-center gap-1">
+                                {ACABADOS_COLORES.map((c) => {
+                                  const activo = b.coloresDisponibles.includes(c.id);
+                                  return (
+                                    <button
+                                      key={c.id}
+                                      type="button"
+                                      onClick={() => alternarColorDisponible(prod, c.id)}
+                                      title={`${c.name} (${activo ? 'Disponible — clic para quitar' : 'No disponible — clic para activar'})`}
+                                      aria-label={`${c.name}: ${activo ? 'disponible' : 'no disponible'}`}
+                                      className={`w-6 h-6 border flex items-center justify-center transition-all ${
+                                        activo
+                                          ? 'border-[#111313] ring-1 ring-[#111313] opacity-100 scale-100'
+                                          : 'border-dashed border-[#C7C2B8] opacity-30 hover:opacity-70 scale-90'
+                                      }`}
+                                      style={{ backgroundColor: c.hex }}
+                                    >
+                                      {activo && (
+                                        <Check className="w-3 h-3 text-[#FDFCFA] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]" />
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
 
                             <div className="ml-auto flex items-center gap-2">
                               <button

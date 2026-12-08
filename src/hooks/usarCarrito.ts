@@ -3,6 +3,7 @@ import {
   calcularCostoEnvio,
   calcularPrecioConDescuento,
   calcularPrecioStlPorEscala,
+  esAcabadoDisponible,
   formatearEtiquetaTalla,
   obtenerRecargoAcabado,
   obtenerStockVariante,
@@ -165,7 +166,7 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
             const prod = productos.find(
               (p) => p.id === item.productId || item.sku.toUpperCase().startsWith(`${p.reference.toUpperCase()}-`)
             );
-            if (!prod || prod.stockCount <= 0) {
+            if (!prod || prod.stockCount <= 0 || !esAcabadoDisponible(item.finish, prod.availableColorIds)) {
               huboCambios = true;
               eliminados += 1;
               return null;

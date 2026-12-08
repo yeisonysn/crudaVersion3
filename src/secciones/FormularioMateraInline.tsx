@@ -15,11 +15,14 @@ import {
   ACABADOS_COLORES,
   MULTIPLICADORES_ESCALA,
   TALLAS_CON_ESCALA,
+  TODOS_LOS_IDS_COLORES,
   calcularPrecioConDescuento,
   calcularPrecioStlPorEscala,
   calcularStockTotalVariantes,
   esProductoMedidaUnica,
   normalizarPorcentajeDescuento,
+  obtenerAcabadoInicial,
+  obtenerAcabadosDisponibles,
   obtenerStockVariante,
   obtenerVariantePrincipal,
   tieneDescuentoActivo,
@@ -133,7 +136,18 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
     productoInicial?.collection || 'Personalizados STL'
   );
   const [descripcion, setDescripcion] = useState<string>(productoInicial?.description || '');
-  const [color, setColor] = useState<string>(productoInicial?.defaultColorHex || '#A7A7A2');
+  const [coloresDisponibles, setColoresDisponibles] = useState<string[]>(() => {
+    if (productoInicial) {
+      return obtenerAcabadosDisponibles(
+        productoInicial.availableColorIds,
+        productoInicial.defaultColorHex
+      ).map((c) => c.id);
+    }
+    return [...TODOS_LOS_IDS_COLORES];
+  });
+  const [color, setColor] = useState<string>(() =>
+    obtenerAcabadoInicial(productoInicial?.availableColorIds, productoInicial?.defaultColorHex).hex
+  );
 
   const [archivoStl, setArchivoStl] = useState<File | null>(null);
   const [eliminarStl, setEliminarStl] = useState<boolean>(false);
@@ -317,7 +331,8 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
       fd.append('porcentajeDescuento', descuentoActivo ? String(porcentajeNumerico) : '0');
       fd.append('categoria', categoria);
       fd.append('descripcion', descripcion.trim());
-      fd.append('color', color);
+      fd.append('coloresDisponibles', JSON.stringify(coloresDisponibles));
+      fd.append('color', obtenerAcabadoInicial(coloresDisponibles, color).hex);
 
       if (archivoStl) {
         fd.append('stl', archivoStl);
@@ -707,24 +722,82 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
           />
         </div>
 
-        <div>
-          <span className="block font-mono text-[10px] uppercase tracking-wider text-[#A7A7A2] mb-1.5">
-            Color Mineral Base
-          </span>
-          <div className="flex items-center gap-2 flex-wrap">
+        <div className="p-2.5 bg-[#111313] border border-[#2A2E30] space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#B6A17E]">
+              Colores Disponibles ({coloresDisponibles.length})
+            </span>
+            <span className="font-mono text-[9px] text-[#8C8C87]">
+              Mínimo 1 activo
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5">
             {ACABADOS_COLORES.map((acabado) => {
-              const activo = color.toLowerCase() === acabado.hex.toLowerCase();
+              const disponible = coloresDisponibles.includes(acabado.id);
+              const esPrincipal = color.toLowerCase() === acabado.hex.toLowerCase();
               return (
-                <button
+                <div
                   key={acabado.id}
-                  type="button"
-                  title={acabado.name}
-                  onClick={() => setColor(acabado.hex)}
-                  className={`w-6 h-6 border transition-transform ${
-                    activo ? 'border-[#B6A17E] ring-2 ring-[#B6A17E] scale-110' : 'border-[#2A2E30] opacity-80 hover:opacity-100'
+                  className={`flex items-center justify-between gap-1.5 px-2 py-1.5 border transition-colors ${
+                    disponible
+                      ? esPrincipal
+                        ? 'border-[#B6A17E] bg-[#1D2021]'
+                        : 'border-[#3A3E40] bg-[#181B1C]'
+                      : 'border-[#242829] bg-[#121415] opacity-55'
                   }`}
-                  style={{ backgroundColor: acabado.hex }}
-                />
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setColoresDisponibles((prev) => {
+                        if (prev.includes(acabado.id)) {
+                          if (prev.length <= 1) return prev;
+                          const siguiente = prev.filter((id) => id !== acabado.id);
+                          if (color.toLowerCase() === acabado.hex.toLowerCase()) {
+                            setColor(obtenerAcabadoInicial(siguiente).hex);
+                          }
+                          return siguiente;
+                        }
+                        return ACABADOS_COLORES.filter(
+                          (c) => prev.includes(c.id) || c.id === acabado.id
+                        ).map((c) => c.id);
+                      });
+                    }}
+                    className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                  >
+                    <span
+                      className={`w-4 h-4 shrink-0 border flex items-center justify-center ${
+                        disponible ? 'border-white/70' : 'border-white/20'
+                      }`}
+                      style={{ backgroundColor: acabado.hex }}
+                    >
+                      {disponible && <Check className="w-2.5 h-2.5 text-[#111313] drop-shadow" />}
+                    </span>
+                    <span
+                      className={`font-mono text-[9px] truncate ${
+                        disponible ? 'text-[#F1F0EB] font-semibold' : 'text-[#8C8C87] line-through'
+                      }`}
+                    >
+                      {acabado.name}
+                    </span>
+                  </button>
+
+                  {disponible && (
+                    <button
+                      type="button"
+                      onClick={() => setColor(acabado.hex)}
+                      title="Usar como color inicial en la vista 3D"
+                      className={`px-1.5 py-0.5 font-mono text-[8px] uppercase border shrink-0 transition-colors ${
+                        esPrincipal
+                          ? 'bg-[#B6A17E] text-[#111313] border-[#B6A17E] font-bold'
+                          : 'border-[#2A2E30] text-[#8C8C87] hover:text-[#F1F0EB]'
+                      }`}
+                    >
+                      {esPrincipal ? '3D' : 'Fijar'}
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>

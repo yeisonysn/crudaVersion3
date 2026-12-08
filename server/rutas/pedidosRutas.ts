@@ -6,6 +6,7 @@ import {
   calcularPrecioConDescuento,
   calcularPrecioStlPorEscala,
   calcularStockTotalVariantes,
+  esAcabadoDisponible,
   formatearEtiquetaTalla,
   normalizarPorcentajeDescuento,
   obtenerRecargoAcabado,
@@ -154,6 +155,13 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
     if (!productoServidor || !Number.isFinite(productoServidor.precio) || productoServidor.precio <= 0) {
       res.status(400).json({
         error: `El producto "${item.name || sku || 'seleccionado'}" ya no está disponible en el catálogo. Actualiza tu carrito antes de pagar.`,
+      });
+      return;
+    }
+
+    if (!esAcabadoDisponible(acabado, productoServidor.coloresDisponibles)) {
+      res.status(400).json({
+        error: `El color "${acabado}" no está disponible actualmente para "${productoServidor.nombre}". Elige un color en stock.`,
       });
       return;
     }

@@ -1,10 +1,13 @@
 import fs from 'fs';
 import {
   COLECCION_PERMANENTE,
+  TODOS_LOS_IDS_COLORES,
   asegurarStockEnVariantes,
   calcularStockTotalVariantes,
   construirVariantesDesdePrecioBase,
+  normalizarColoresDisponibles,
   normalizarPorcentajeDescuento,
+  obtenerAcabadoInicial,
   tieneDescuentoActivo,
 } from '../../compartido/catalogo.js';
 import { ID_TIENDA_PRINCIPAL } from '../../compartido/constantes.js';
@@ -84,6 +87,21 @@ export function asegurarCatalogoBaseEnMateras(): Matera[] {
       m.porcentajeDescuento = pctFinal;
       huboNormalizacion = true;
     }
+
+    const coloresBaseCatalogo = COLECCION_PERMANENTE.find((p) => p.id === m.id)?.availableColorIds;
+    const coloresNormalizados =
+      normalizarColoresDisponibles(m.coloresDisponibles) ??
+      (coloresBaseCatalogo ? [...coloresBaseCatalogo] : [...TODOS_LOS_IDS_COLORES]);
+    const colorInicial = obtenerAcabadoInicial(coloresNormalizados, m.color).hex;
+    const coloresCambiaron =
+      !Array.isArray(m.coloresDisponibles) ||
+      m.coloresDisponibles.length !== coloresNormalizados.length ||
+      coloresNormalizados.some((c, idx) => m.coloresDisponibles?.[idx] !== c);
+    if (coloresCambiaron || m.color !== colorInicial) {
+      m.coloresDisponibles = coloresNormalizados;
+      m.color = colorInicial;
+      huboNormalizacion = true;
+    }
   }
 
   const existentesPorId = new Set(actuales.map((m) => m.id));
@@ -108,6 +126,7 @@ export function asegurarCatalogoBaseEnMateras(): Matera[] {
         descuentoActivo: false,
         porcentajeDescuento: 0,
         color: p.defaultColorHex,
+        coloresDisponibles: p.availableColorIds ? [...p.availableColorIds] : [...TODOS_LOS_IDS_COLORES],
         categoria: p.collection,
         dimensiones: varPrincipal?.dimensions,
         pesoKg: varPrincipal?.weightKg,

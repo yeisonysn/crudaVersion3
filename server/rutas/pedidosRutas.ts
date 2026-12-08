@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { Router } from 'express';
 import {
+  ACABADOS_COLORES,
   calcularCostoEnvio,
   calcularIvaIncluido,
   calcularPrecioConDescuento,
@@ -8,9 +9,12 @@ import {
   calcularStockTotalVariantes,
   esAcabadoDisponible,
   formatearEtiquetaTalla,
+  limpiarNombreTalla,
   normalizarPorcentajeDescuento,
   obtenerRecargoAcabado,
+  obtenerStockPorColor,
   obtenerStockVariante,
+  resolverIdAcabado,
   tieneDescuentoActivo,
   type TallaProducto,
 } from '../../compartido/catalogo.js';
@@ -136,10 +140,7 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
 
   for (const item of items) {
     const cantidad = Math.max(1, Math.min(50, Math.round(Number(item.quantity) || 1)));
-    const tallaSolicitada = String(item.size || '').trim().toUpperCase();
-    const talla = (['S', 'M', 'L', 'UNICA'].includes(tallaSolicitada)
-      ? tallaSolicitada
-      : 'M') as TallaProducto;
+    const talla = limpiarNombreTalla(item.size) || 'M';
     const sku = String(item.sku || '').trim();
     const skuUpper = sku.toUpperCase();
     const acabado = String(item.finish || 'Gris Cemento Puro');
@@ -159,6 +160,14 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
       return;
     }
 
+    const colorId = resolverIdAcabado(acabado);
+    if (!colorId) {
+      res.status(400).json({
+        error: `El color "${acabado}" no es un acabado válido.`,
+      });
+      return;
+    }
+
     if (!esAcabadoDisponible(acabado, productoServidor.coloresDisponibles)) {
       res.status(400).json({
         error: `El color "${acabado}" no está disponible actualmente para "${productoServidor.nombre}". Elige un color en stock.`,
@@ -167,8 +176,8 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
     }
 
     const variantesDisponibles = productoServidor.variantes || [];
-    let variante = variantesDisponibles.find((v) => v.size === talla);
-    let tallaFinal: TallaProducto = talla;
+    let variante = variantesDisponibles.find((v) => v.size.toLowerCase() === talla.toLowerCase());
+    let tallaFinal: TallaProducto = variante ? variante.size : talla;
 
     if (variantesDisponibles.length > 0 && !variante) {
       if (variantesDisponibles.length === 1) {
@@ -176,15 +185,15 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
         tallaFinal = variante.size;
       } else {
         res.status(400).json({
-          error: `La talla "${talla}" ya no está disponible para "${productoServidor.nombre}". Actualiza tu carrito.`,
+          error: `El tamaño "${talla}" ya no está disponible para "${productoServidor.nombre}". Actualiza tu carrito.`,
         });
         return;
       }
     }
 
     cantidadesPorProducto.set(
-      `${productoServidor.id}::${tallaFinal}`,
-      (cantidadesPorProducto.get(`${productoServidor.id}::${tallaFinal}`) || 0) + cantidad
+      `${productoServidor.id}::${tallaFinal}::${colorId}`,
+      (cantidadesPorProducto.get(`${productoServidor.id}::${tallaFinal}::${colorId}`) || 0) + cantidad
     );
 
     const precioBaseTalla = variante
@@ -222,38 +231,61 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
     });
   }
 
-  // Validación estricta de inventario real por producto y talla antes de reservar/crear el pedido
+  // Validación estricta de inventario real por producto, tamaño y color antes de crear el pedido
   for (const [clave, cantidadSolicitada] of cantidadesPorProducto.entries()) {
-    const [productId, tallaClave] = clave.split('::') as [string, TallaProducto];
+    const [productId, tallaClave, colorClave] = clave.split('::') as [string, TallaProducto, string];
     const matera = catalogoActivo.find((m) => m.id === productId);
-    const variante = matera?.variantes?.find((v) => v.size === tallaClave);
-    const stockDisponible = matera ? obtenerStockVariante(variante, matera.stock ?? 0) : 0;
+    const variante = matera?.variantes?.find((v) => v.size.toLowerCase() === tallaClave.toLowerCase());
+    const stockDisponible = matera ? obtenerStockPorColor(variante, colorClave, matera.stock ?? 0) : 0;
     const etiquetaTalla = formatearEtiquetaTalla(tallaClave);
+    const nombreColor = ACABADOS_COLORES.find((c) => c.id === colorClave)?.name || colorClave;
 
     if (!matera || stockDisponible <= 0) {
       res.status(409).json({
-        error: `La ${etiquetaTalla} de "${matera?.nombre || productId}" está agotada en este momento. Elige otra talla disponible o actualiza tu carrito.`,
+        error: `Stock agotado en "${etiquetaTalla}" color "${nombreColor}" de "${matera?.nombre || productId}". Elige otro color o tamaño disponible.`,
       });
       return;
     }
     if (cantidadSolicitada > stockDisponible) {
       res.status(409).json({
-        error: `Solo quedan ${stockDisponible} unidad(es) disponibles en ${etiquetaTalla} de "${matera.nombre}". Ajusta la cantidad en tu carrito.`,
+        error: `Solo quedan ${stockDisponible} unidad(es) en "${etiquetaTalla}" color "${nombreColor}" de "${matera.nombre}". Ajusta tu carrito.`,
       });
       return;
     }
   }
 
-  // Descontar inventario real en la variante exacta y recalcular stock total
+  // Descontar inventario real en la combinación exacta (tamaño × color) y recalcular totales
   for (const matera of todasLasMateras) {
     let modificado = false;
     if (matera.variantes && matera.variantes.length > 0) {
       for (const v of matera.variantes) {
-        const descontar = cantidadesPorProducto.get(`${matera.id}::${v.size}`);
-        if (descontar && descontar > 0) {
-          const actualVar = obtenerStockVariante(v, matera.stock ?? 0);
-          v.stock = Math.max(0, actualVar - descontar);
-          modificado = true;
+        if (v.stockByColor && Object.keys(v.stockByColor).length > 0) {
+          let totalDescontarVar = 0;
+          for (const [clave, descontar] of cantidadesPorProducto.entries()) {
+            const [pid, tallaClave, colorClave] = clave.split('::');
+            if (pid === matera.id && tallaClave === v.size && descontar > 0) {
+              const actualColor = Math.max(0, Math.floor(v.stockByColor[colorClave] ?? 0));
+              v.stockByColor[colorClave] = Math.max(0, actualColor - descontar);
+              totalDescontarVar += descontar;
+            }
+          }
+          if (totalDescontarVar > 0) {
+            v.stock = obtenerStockVariante(v, 0);
+            modificado = true;
+          }
+        } else {
+          let totalDescontarVar = 0;
+          for (const [clave, descontar] of cantidadesPorProducto.entries()) {
+            const [pid, tallaClave] = clave.split('::');
+            if (pid === matera.id && tallaClave === v.size && descontar > 0) {
+              totalDescontarVar += descontar;
+            }
+          }
+          if (totalDescontarVar > 0) {
+            const actualVar = obtenerStockVariante(v, matera.stock ?? 0);
+            v.stock = Math.max(0, actualVar - totalDescontarVar);
+            modificado = true;
+          }
         }
       }
       if (modificado) {
@@ -380,20 +412,31 @@ pedidosRutas.patch('/admin/orders/:id/status', verificarToken, async (req, res) 
     const todasLasMateras = leerMateras();
     const mapaReintegro = new Map<string, number>();
     for (const item of pedidoActual.items) {
-      const clave = `${item.productId}::${item.size}`;
+      const colorItem = resolverIdAcabado(item.finish) || resolverIdAcabado(item.colorHex) || '';
+      const clave = `${item.productId}::${item.size}::${colorItem}`;
       mapaReintegro.set(clave, (mapaReintegro.get(clave) || 0) + item.quantity);
     }
     for (const matera of todasLasMateras) {
       if (matera.variantes && matera.variantes.length > 0) {
         let modificado = false;
         for (const [clave, sumar] of mapaReintegro.entries()) {
-          const [pid, tallaItem] = clave.split('::');
+          const [pid, tallaItem, colorItem] = clave.split('::');
           if (pid !== matera.id || sumar <= 0) continue;
           const varObjetivo =
-            matera.variantes.find((v) => v.size === tallaItem) || matera.variantes[0];
+            matera.variantes.find((v) => v.size.toLowerCase() === tallaItem.toLowerCase()) || matera.variantes[0];
           if (varObjetivo) {
-            const actualVar = obtenerStockVariante(varObjetivo, 0);
-            varObjetivo.stock = actualVar + sumar;
+            if (
+              varObjetivo.stockByColor &&
+              Object.keys(varObjetivo.stockByColor).length > 0 &&
+              colorItem
+            ) {
+              const actualColor = Math.max(0, Math.floor(varObjetivo.stockByColor[colorItem] ?? 0));
+              varObjetivo.stockByColor[colorItem] = actualColor + sumar;
+              varObjetivo.stock = obtenerStockVariante(varObjetivo, 0);
+            } else {
+              const actualVar = obtenerStockVariante(varObjetivo, 0);
+              varObjetivo.stock = actualVar + sumar;
+            }
             modificado = true;
           }
         }

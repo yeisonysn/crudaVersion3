@@ -2,9 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Box, Pencil, RotateCw, ShoppingBag, Tag, Trash2 } from 'lucide-react';
 import {
   calcularPrecioConDescuento,
+  formatearEtiquetaTalla,
   obtenerAcabadoInicial,
   obtenerAcabadosDisponibles,
+  obtenerPrimerAcabadoDisponibleEnVariante,
   obtenerPrimeraVarianteDisponible,
+  obtenerStockPorColor,
   obtenerStockVariante,
   obtenerVariantePrincipal,
   tieneDescuentoActivo,
@@ -41,25 +44,6 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
   alCancelarEliminar,
   alConfirmarEliminar,
 }) => {
-  const acabadosDisponibles = useMemo(
-    () => obtenerAcabadosDisponibles(producto.availableColorIds, producto.defaultColorHex),
-    [producto.availableColorIds, producto.defaultColorHex]
-  );
-  const acabadoPorDefecto = useMemo(
-    () => obtenerAcabadoInicial(producto.availableColorIds, producto.defaultColorHex),
-    [producto.availableColorIds, producto.defaultColorHex]
-  );
-  const [acabadoActivoId, setAcabadoActivoId] = useState<string>(acabadoPorDefecto.id);
-
-  useEffect(() => {
-    if (!acabadosDisponibles.some((c) => c.id === acabadoActivoId)) {
-      setAcabadoActivoId(acabadoPorDefecto.id);
-    }
-  }, [acabadosDisponibles, acabadoActivoId, acabadoPorDefecto.id]);
-
-  const acabadoActivo =
-    acabadosDisponibles.find((c) => c.id === acabadoActivoId) || acabadoPorDefecto;
-
   const variantePorDefecto =
     obtenerPrimeraVarianteDisponible(producto.variants) || obtenerVariantePrincipal(producto.variants);
   const [tallaActiva, setTallaActiva] = useState<TallaProducto>(
@@ -75,7 +59,48 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
   const varianteActiva =
     producto.variants.find((v) => v.size === tallaActiva) || variantePorDefecto;
 
-  const stockVariante = obtenerStockVariante(varianteActiva, producto.stockCount);
+  const acabadosDisponibles = useMemo(
+    () => obtenerAcabadosDisponibles(producto.availableColorIds, producto.defaultColorHex),
+    [producto.availableColorIds, producto.defaultColorHex]
+  );
+  const acabadoPorDefecto = useMemo(
+    () =>
+      obtenerPrimerAcabadoDisponibleEnVariante(
+        varianteActiva,
+        acabadosDisponibles,
+        producto.defaultColorHex
+      ),
+    [varianteActiva, acabadosDisponibles, producto.defaultColorHex]
+  );
+  const [acabadoActivoId, setAcabadoActivoId] = useState<string>(acabadoPorDefecto.id);
+
+  useEffect(() => {
+    if (!acabadosDisponibles.some((c) => c.id === acabadoActivoId)) {
+      setAcabadoActivoId(acabadoPorDefecto.id);
+    }
+  }, [acabadosDisponibles, acabadoActivoId, acabadoPorDefecto.id]);
+
+  const acabadoActivo =
+    acabadosDisponibles.find((c) => c.id === acabadoActivoId) ||
+    obtenerAcabadoInicial(producto.availableColorIds, producto.defaultColorHex);
+
+  const seleccionarTalla = (nuevaTalla: TallaProducto) => {
+    setTallaActiva(nuevaTalla);
+    const nuevaVar = producto.variants.find((v) => v.size === nuevaTalla);
+    if (
+      nuevaVar &&
+      obtenerStockPorColor(nuevaVar, acabadoActivo.id, producto.stockCount) <= 0
+    ) {
+      const disponible = obtenerPrimerAcabadoDisponibleEnVariante(
+        nuevaVar,
+        acabadosDisponibles,
+        producto.defaultColorHex
+      );
+      setAcabadoActivoId(disponible.id);
+    }
+  };
+
+  const stockVariante = obtenerStockPorColor(varianteActiva, acabadoActivo.id, producto.stockCount);
   const varianteAgotada = stockVariante <= 0;
 
   const fotos = useMemo(() => {
@@ -399,7 +424,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setTallaActiva(v.size);
+                      seleccionarTalla(v.size);
                     }}
                     className={`px-2 py-0.5 font-mono text-[10px] uppercase border transition-colors ${
                       seleccionada
@@ -412,7 +437,8 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                     }`}
                   >
                     <span className={sinStockV ? 'line-through' : ''}>
-                      {v.size} · {v.dimensions}
+                      {v.size.trim().toUpperCase() === 'UNICA' ? 'Única' : v.size}
+                      {v.dimensions ? ` · ${v.dimensions}` : ''}
                     </span>
                     {sinStockV && <span className="ml-1 text-[8px] text-red-300">· Agot.</span>}
                   </button>
@@ -421,48 +447,75 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
             </div>
             {varianteActiva && (
               <p className="font-mono text-[10px] tracking-[0.02em] text-[#A7A7A2]">
-                Talla {varianteActiva.size}: {varianteActiva.dimensions} · {varianteActiva.weightKg} kg
+                {formatearEtiquetaTalla(varianteActiva.size)}: {varianteActiva.dimensions} · {varianteActiva.weightKg} kg
               </p>
             )}
           </div>
         ) : varianteActiva ? (
           <p className="font-mono text-[11px] tracking-[0.02em] text-[#A7A7A2]">
-            {varianteActiva.size === 'UNICA' ? 'Medida única' : `Talla ${varianteActiva.size}`} ·{' '}
-            {varianteActiva.dimensions} · {varianteActiva.weightKg} kg
+            {formatearEtiquetaTalla(varianteActiva.size)} · {varianteActiva.dimensions} · {varianteActiva.weightKg} kg
           </p>
         ) : null}
 
-        {/* Colores disponibles */}
+        {/* Colores disponibles (tachando los agotados en este tamaño) */}
         <div
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
           className="pt-1.5 flex items-center justify-between gap-2"
         >
           <span className="font-mono text-[10px] text-[#A7A7A2] truncate">
-            {acabadosDisponibles.length === 1 ? 'Color:' : `Colores (${acabadosDisponibles.length}):`}{' '}
-            <strong className="text-[#F1F0EB] font-normal">{acabadoActivo.name}</strong>
+            {acabadosDisponibles.length === 1 ? 'Color:' : 'Color:'}{' '}
+            <strong
+              className={`font-normal ${
+                varianteAgotada ? 'line-through text-red-300' : 'text-[#F1F0EB]'
+              }`}
+            >
+              {acabadoActivo.name}
+            </strong>
+            {varianteAgotada ? (
+              <span className="ml-1 text-red-400">· Agotado</span>
+            ) : (
+              <span className="ml-1 text-emerald-300/90">· {stockVariante} disp.</span>
+            )}
           </span>
           <div className="flex items-center gap-1 shrink-0">
             {acabadosDisponibles.map((c) => {
               const seleccionado = c.id === acabadoActivo.id;
+              const stockColorV = obtenerStockPorColor(varianteActiva, c.id, producto.stockCount);
+              const agotadoEnTalla = stockColorV <= 0;
               return (
                 <button
                   key={c.id}
                   type="button"
-                  title={`${c.name}${c.surchargeCop > 0 ? ` (+$${formatearPrecioCop(c.surchargeCop)})` : ''}`}
-                  aria-label={`Seleccionar color ${c.name}`}
+                  title={
+                    agotadoEnTalla
+                      ? `${c.name} — Agotado en ${formatearEtiquetaTalla(varianteActiva?.size || 'UNICA')}`
+                      : `${c.name} (${stockColorV} disp.)${c.surchargeCop > 0 ? ` +$${formatearPrecioCop(c.surchargeCop)}` : ''}`
+                  }
+                  aria-label={`${c.name}: ${agotadoEnTalla ? 'agotado en este tamaño' : `${stockColorV} disponibles`}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     setAcabadoActivoId(c.id);
                     setIndiceActivo(0);
                   }}
-                  className={`w-4 h-4 rounded-full border transition-transform ${
+                  className={`relative overflow-hidden w-4 h-4 rounded-full border transition-transform ${
                     seleccionado
-                      ? 'border-[#B6A17E] ring-2 ring-[#B6A17E]/80 scale-110'
-                      : 'border-white/25 opacity-75 hover:opacity-100'
+                      ? agotadoEnTalla
+                        ? 'border-red-400 ring-2 ring-red-400/70 scale-110'
+                        : 'border-[#B6A17E] ring-2 ring-[#B6A17E]/80 scale-110'
+                      : agotadoEnTalla
+                        ? 'border-red-500/45 opacity-45 hover:opacity-80'
+                        : 'border-white/25 opacity-80 hover:opacity-100'
                   }`}
                   style={{ backgroundColor: c.hex }}
-                />
+                >
+                  {agotadoEnTalla && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-[-2px] top-1/2 h-[1.5px] -translate-y-1/2 -rotate-45 bg-red-400 shadow-[0_0_2px_rgba(0,0,0,0.9)]"
+                    />
+                  )}
+                </button>
               );
             })}
           </div>

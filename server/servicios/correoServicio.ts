@@ -1,4 +1,5 @@
 import nodemailer, { type Transporter } from 'nodemailer';
+import { formatearEtiquetaTalla } from '../../compartido/catalogo.js';
 import { ETIQUETAS_ESTADO_PEDIDO, type EstadoPedido } from '../../compartido/constantes.js';
 import { CORREO_OFICIAL } from '../configuracion/entorno.js';
 import { obtenerMensajeError } from '../middlewares/manejoErrores.js';
@@ -195,7 +196,7 @@ function construirTablaResumenPedido(pedido: DatosCorreoPedido): string {
       <tr>
         <td style="padding:8px 0;border-bottom:1px solid #EAE5DC;">
           <strong>${escaparHtml(item.name)}</strong><br />
-          <span style="font-size:11px;color:#8C8C87;">Talla ${escaparHtml(item.size)} · ${escaparHtml(item.finish)} × ${item.quantity}</span>
+          <span style="font-size:11px;color:#8C8C87;">${escaparHtml(formatearEtiquetaTalla(item.size))} · ${escaparHtml(item.finish)} × ${item.quantity}</span>
         </td>
         <td style="padding:8px 0;border-bottom:1px solid #EAE5DC;text-align:right;font-family:monospace;">
           ${escaparHtml(formatearCop(item.lineTotal ?? item.unitPrice * item.quantity))}

@@ -6,7 +6,7 @@ import {
   esAcabadoDisponible,
   formatearEtiquetaTalla,
   obtenerRecargoAcabado,
-  obtenerStockVariante,
+  obtenerStockPorColor,
   tieneDescuentoActivo,
   type ProductoCatalogo,
   type ZonaEnvioId,
@@ -38,7 +38,7 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
   const agregarAlCarrito = useCallback(
     (item: Omit<ItemCarrito, 'cartItemId'>) => {
       if (item.maxStock !== undefined && item.maxStock <= 0) {
-        notificar?.(`La ${formatearEtiquetaTalla(item.size)} de "${item.name}" está agotada en este momento.`);
+        notificar?.(`"${item.name}" (${formatearEtiquetaTalla(item.size)}) está agotado en este momento.`);
         return;
       }
 
@@ -48,7 +48,12 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
 
       setCarrito((prev) => {
         const totalVarianteEnCarrito = prev
-          .filter((existente) => existente.productId === item.productId && existente.size === item.size)
+          .filter(
+            (existente) =>
+              existente.productId === item.productId &&
+              existente.size.toLowerCase() === item.size.toLowerCase() &&
+              existente.finish.toLowerCase() === item.finish.toLowerCase()
+          )
           .reduce((acc, existente) => acc + existente.quantity, 0);
 
         const limiteStock = item.maxStock !== undefined ? Math.max(0, item.maxStock) : 50;
@@ -58,7 +63,7 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
         );
 
         if (item.maxStock !== undefined && disponibleRestante <= 0) {
-          mensajeResultado = `Ya tienes el máximo disponible en stock (${item.maxStock} uds) para ${formatearEtiquetaTalla(item.size)} de "${item.name}".`;
+          mensajeResultado = `Ya tienes el máximo disponible en stock (${item.maxStock} uds) para ${formatearEtiquetaTalla(item.size)} · ${item.finish} de "${item.name}".`;
           return prev;
         }
 
@@ -68,14 +73,14 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
         );
 
         if (item.maxStock !== undefined && cantidadAAgregar < item.quantity) {
-          mensajeResultado = `Se agregaron ${cantidadAAgregar} ud(s) de "${item.name}" (${formatearEtiquetaTalla(item.size)}, máx. ${item.maxStock} en stock).`;
+          mensajeResultado = `Se agregaron ${cantidadAAgregar} ud(s) de "${item.name}" (${formatearEtiquetaTalla(item.size)} · ${item.finish}, máx. ${item.maxStock} en stock).`;
         }
 
         const indiceExistente = prev.findIndex(
           (existente) =>
             existente.productId === item.productId &&
-            existente.size === item.size &&
-            existente.finish === item.finish &&
+            existente.size.toLowerCase() === item.size.toLowerCase() &&
+            existente.finish.toLowerCase() === item.finish.toLowerCase() &&
             existente.colorHex.toLowerCase() === colorNormalizado
         );
 
@@ -118,10 +123,15 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
 
         if (delta > 0 && objetivo.maxStock !== undefined) {
           const totalEnCarrito = prev
-            .filter((i) => i.productId === objetivo.productId && i.size === objetivo.size)
+            .filter(
+              (i) =>
+                i.productId === objetivo.productId &&
+                i.size.toLowerCase() === objetivo.size.toLowerCase() &&
+                i.finish.toLowerCase() === objetivo.finish.toLowerCase()
+            )
             .reduce((acc, i) => acc + i.quantity, 0);
           if (totalEnCarrito + delta > objetivo.maxStock) {
-            avisoLimite = `Stock máximo alcanzado en ${formatearEtiquetaTalla(objetivo.size)} de "${objetivo.name}" (${objetivo.maxStock} uds).`;
+            avisoLimite = `Stock máximo alcanzado en ${formatearEtiquetaTalla(objetivo.size)} · ${objetivo.finish} de "${objetivo.name}" (${objetivo.maxStock} uds).`;
             return prev;
           }
         }
@@ -172,7 +182,9 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
               return null;
             }
 
-            const varianteExistente = prod.variants.find((v) => v.size === item.size);
+            const varianteExistente = prod.variants.find(
+              (v) => v.size.toLowerCase() === item.size.toLowerCase()
+            );
             if (prod.variants.length > 0 && !varianteExistente && prod.variants.length > 1) {
               huboCambios = true;
               eliminados += 1;
@@ -180,14 +192,14 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
             }
             const variante = varianteExistente || prod.variants[0];
             const sizeFinal = variante ? variante.size : item.size;
-            const stockVariante = obtenerStockVariante(variante, prod.stockCount);
+            const stockVariante = obtenerStockPorColor(variante, item.finish, prod.stockCount);
             if (stockVariante <= 0) {
               huboCambios = true;
               eliminados += 1;
               return null;
             }
 
-            const claveUso = `${prod.id}::${sizeFinal}`;
+            const claveUso = `${prod.id}::${sizeFinal.toLowerCase()}::${item.finish.toLowerCase()}`;
             const yaUsado = usadoPorProducto.get(claveUso) || 0;
             const disponibleParaLinea = Math.max(0, stockVariante - yaUsado);
             if (disponibleParaLinea <= 0) {

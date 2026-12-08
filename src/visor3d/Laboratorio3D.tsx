@@ -12,14 +12,18 @@ import {
 import {
   ACABADOS_COLORES,
   COLECCION_PERMANENTE,
-  MULTIPLICADORES_ESCALA,
   calcularPrecioConDescuento,
   calcularPrecioStlPorEscala,
+  formatearEtiquetaTalla,
+  generarSufijoSkuTalla,
   obtenerAcabadoInicial,
   obtenerAcabadosDisponibles,
+  obtenerEscalaBase,
   obtenerPrecioBaseCatalogo,
+  obtenerPrimerAcabadoDisponibleEnVariante,
   obtenerPrimeraVarianteDisponible,
   obtenerRecargoAcabado,
+  obtenerStockPorColor,
   obtenerStockVariante,
   obtenerVariantePrincipal,
   tieneDescuentoActivo,
@@ -184,18 +188,36 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
     45000;
 
   const dimensionesActivas =
-    varianteCatalogoActiva?.dimensions || MULTIPLICADORES_ESCALA[escalaSeleccionada].dimensions;
+    varianteCatalogoActiva?.dimensions || obtenerEscalaBase(escalaSeleccionada).dimensions;
   const pesoActivo =
     varianteCatalogoActiva
       ? `${varianteCatalogoActiva.weightKg} kg`
-      : MULTIPLICADORES_ESCALA[escalaSeleccionada].weight;
+      : obtenerEscalaBase(escalaSeleccionada).weight;
 
   const stockDisponible = productoCatalogoActivo
-    ? obtenerStockVariante(varianteCatalogoActiva, productoCatalogoActivo.stockCount)
+    ? obtenerStockPorColor(varianteCatalogoActiva, acabadoActivo, productoCatalogoActivo.stockCount)
     : esStl && stlActivo
       ? Math.max(0, Math.floor(Number(stlActivo.stock ?? 0)))
       : 5;
   const agotado = stockDisponible <= 0;
+
+  const manejarCambiarEscala = (nuevaEscala: TallaProducto) => {
+    setEscalaSeleccionada(nuevaEscala);
+    if (!productoCatalogoActivo) return;
+    const nuevaVar = variantesDisponibles.find((v) => v.size === nuevaEscala);
+    if (
+      nuevaVar &&
+      obtenerStockPorColor(nuevaVar, acabadoActivo, productoCatalogoActivo.stockCount) <= 0
+    ) {
+      const disp = obtenerPrimerAcabadoDisponibleEnVariante(
+        nuevaVar,
+        acabadosDisponibles,
+        productoCatalogoActivo.defaultColorHex
+      );
+      setColorActivo(disp.hex);
+      setAcabadoActivo(disp.name);
+    }
+  };
 
   const precioOriginalCalculado =
     varianteCatalogoActiva
@@ -235,7 +257,7 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
   const manejarAgregarCarrito = () => {
     if (agotado) return;
     const productId = esStl && stlActivo ? stlActivo.id : modeloProcedural.codigo.toLowerCase();
-    const sku = `${codigoModelo}-${escalaSeleccionada}-${colorActivo.replace('#', '').toUpperCase()}`;
+    const sku = `${codigoModelo}-${generarSufijoSkuTalla(escalaSeleccionada)}-${colorActivo.replace('#', '').toUpperCase()}`;
     onAddCustomToCart({
       productId,
       name: tituloModelo,
@@ -332,16 +354,14 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
               {variantesDisponibles.length === 1 ? (
                 <div className="py-2 px-3 border border-[#D95D24]/70 bg-[#D95D24]/15 text-white font-mono text-xs flex items-center justify-between">
                   <span className="font-bold">
-                    {variantesDisponibles[0].size === 'UNICA'
-                      ? 'Medida única'
-                      : `Talla ${variantesDisponibles[0].size}`}
+                    {formatearEtiquetaTalla(variantesDisponibles[0].size)}
                   </span>
                   <span className="text-[11px] text-[#D5DFE5]">{variantesDisponibles[0].dimensions}</span>
                 </div>
               ) : (
                 <div
                   className={`grid gap-2 ${
-                    variantesDisponibles.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
+                    variantesDisponibles.length === 2 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'
                   }`}
                 >
                   {(variantesDisponibles.length > 0
@@ -356,7 +376,7 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
                       <button
                         key={sz}
                         type="button"
-                        onClick={() => setEscalaSeleccionada(sz)}
+                        onClick={() => manejarCambiarEscala(sz)}
                         className={`py-2 px-2 font-mono text-xs uppercase transition-all border ${
                           escalaSeleccionada === sz
                             ? sinStockSz
@@ -368,7 +388,7 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
                         }`}
                       >
                         <span className={sinStockSz ? 'line-through' : ''}>
-                          {sz === 'UNICA' ? 'Única' : sz}
+                          {sz.trim().toUpperCase() === 'UNICA' ? 'Única' : sz}
                         </span>
                         {sinStockSz && <span className="block text-[8px] text-red-300">Agot.</span>}
                       </button>
@@ -537,6 +557,14 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
               <div className="space-y-1.5">
                 {acabadosDisponibles.map((c) => {
                   const seleccionado = colorActivo.toLowerCase() === c.hex.toLowerCase();
+                  const stockColor = productoCatalogoActivo
+                    ? obtenerStockPorColor(
+                        varianteCatalogoActiva,
+                        c.id,
+                        productoCatalogoActivo.stockCount
+                      )
+                    : null;
+                  const colorAgotado = stockColor !== null && stockColor <= 0;
                   return (
                     <button
                       key={c.id}
@@ -547,25 +575,56 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
                       }}
                       className="w-full flex items-center justify-between py-1.5 group text-left"
                     >
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         <span
-                          className={`w-4 h-4 rounded-full border transition-transform ${seleccionado ? 'border-white scale-110 ring-2 ring-white/30' : 'border-white/25'
-                            }`}
+                          className={`relative overflow-hidden w-4 h-4 rounded-full border transition-transform shrink-0 ${
+                            seleccionado
+                              ? colorAgotado
+                                ? 'border-red-400 scale-110 ring-2 ring-red-400/40'
+                                : 'border-white scale-110 ring-2 ring-white/30'
+                              : colorAgotado
+                                ? 'border-red-500/40 opacity-50'
+                                : 'border-white/25'
+                          }`}
                           style={{ backgroundColor: c.hex }}
-                        />
+                        >
+                          {colorAgotado && (
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-x-[-2px] top-1/2 h-[1.5px] -translate-y-1/2 -rotate-45 bg-red-400"
+                            />
+                          )}
+                        </span>
                         <span
-                          className={`text-xs transition-colors ${seleccionado ? 'font-bold text-white' : 'text-[#B4C0C8] group-hover:text-white'
-                            }`}
+                          className={`text-xs truncate transition-colors ${
+                            colorAgotado
+                              ? 'line-through text-red-300/80'
+                              : seleccionado
+                                ? 'font-bold text-white'
+                                : 'text-[#B4C0C8] group-hover:text-white'
+                          }`}
                         >
                           {c.name}
                         </span>
                       </div>
-                      <span
-                        className={`h-[2px] transition-all ${seleccionado
-                          ? 'w-7 bg-[#D95D24]'
-                          : 'w-0 bg-transparent group-hover:w-3 group-hover:bg-white/40'
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {stockColor !== null && (
+                          <span
+                            className={`font-mono text-[9px] uppercase ${
+                              colorAgotado ? 'text-red-300 font-bold' : 'text-[#9AA8B2]'
+                            }`}
+                          >
+                            {colorAgotado ? 'Agotado' : `${stockColor} disp.`}
+                          </span>
+                        )}
+                        <span
+                          className={`h-[2px] transition-all ${
+                            seleccionado
+                              ? 'w-5 bg-[#D95D24]'
+                              : 'w-0 bg-transparent group-hover:w-2.5 group-hover:bg-white/40'
                           }`}
-                      />
+                        />
+                      </div>
                     </button>
                   );
                 })}

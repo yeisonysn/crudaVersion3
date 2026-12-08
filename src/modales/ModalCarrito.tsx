@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Clock3, Lock, MessageSquare, Minus, Plus, ShieldCheck, Trash2, Truck, X } from 'lucide-react';
-import { ZONAS_ENVIO, type ZonaEnvioId } from '../../compartido/catalogo';
+import { ZONAS_ENVIO, formatearEtiquetaTalla, type ZonaEnvioId } from '../../compartido/catalogo';
 import { UMBRAL_ENVIO_GRATIS_COP } from '../../compartido/constantes';
 import { crearPedido } from '../servicios/pedidosServicio';
 import {
@@ -308,7 +308,7 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
                       )}
                     </div>
                     <p className="font-mono text-[10px] text-[#8C8C87]">
-                      {item.size === 'UNICA' ? 'Medida única' : `Talla ${item.size}`} · {item.finish}
+                      {formatearEtiquetaTalla(item.size)} · {item.finish}
                     </p>
                     <div className="flex items-baseline gap-1.5 flex-wrap">
                       {item.originalUnitPrice && item.originalUnitPrice > item.unitPrice && (

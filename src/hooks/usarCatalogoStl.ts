@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   COLECCION_PERMANENTE,
   asegurarStockEnVariantes,
+  asegurarStockPorColorEnVariantes,
   calcularStockTotalVariantes,
   construirVariantesDesdePrecioBase,
   normalizarPorcentajeDescuento,
   obtenerAcabadoInicial,
+  obtenerAcabadoPorHex,
   obtenerAcabadosDisponibles,
   tieneDescuentoActivo,
   type ColeccionProducto,
@@ -45,12 +47,22 @@ function mapearMateraAProducto(m: MateraStlServidor): ProductoCatalogo {
         ? 'Personalizados STL'
         : 'Serie Monolítica';
 
+  const defaultColorHex = obtenerAcabadoInicial(m.coloresDisponibles, m.color).hex;
+  const availableColorIds = obtenerAcabadosDisponibles(m.coloresDisponibles, m.color).map(
+    (c) => c.id
+  );
+  const colorInicialId = obtenerAcabadoPorHex(defaultColorHex).id;
+
   const stockFallback = Math.max(0, Math.floor(Number(m.stock ?? 0)));
   const variantesRaw =
     Array.isArray(m.variantes) && m.variantes.length > 0
       ? m.variantes
       : construirVariantesDesdePrecioBase(precioBase, undefined, stockFallback);
-  const variantes = asegurarStockEnVariantes(variantesRaw, stockFallback);
+  const variantes = asegurarStockPorColorEnVariantes(
+    asegurarStockEnVariantes(variantesRaw, stockFallback),
+    availableColorIds,
+    colorInicialId
+  );
   const stockReal = calcularStockTotalVariantes(variantes, stockFallback);
   const porcentajeDescuento = normalizarPorcentajeDescuento(m.porcentajeDescuento);
   const descuentoActivo = tieneDescuentoActivo(m.descuentoActivo, porcentajeDescuento);
@@ -83,8 +95,8 @@ function mapearMateraAProducto(m: MateraStlServidor): ProductoCatalogo {
     stlUrl: m.archivoUrl || undefined,
     imageUrl: imageUrls[0],
     imageUrls,
-    defaultColorHex: obtenerAcabadoInicial(m.coloresDisponibles, m.color).hex,
-    availableColorIds: obtenerAcabadosDisponibles(m.coloresDisponibles, m.color).map((c) => c.id),
+    defaultColorHex,
+    availableColorIds,
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: variantes,

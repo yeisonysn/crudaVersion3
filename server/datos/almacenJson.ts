@@ -3,11 +3,13 @@ import {
   COLECCION_PERMANENTE,
   TODOS_LOS_IDS_COLORES,
   asegurarStockEnVariantes,
+  asegurarStockPorColorEnVariantes,
   calcularStockTotalVariantes,
   construirVariantesDesdePrecioBase,
   normalizarColoresDisponibles,
   normalizarPorcentajeDescuento,
   obtenerAcabadoInicial,
+  obtenerAcabadoPorHex,
   tieneDescuentoActivo,
 } from '../../compartido/catalogo.js';
 import { ID_TIENDA_PRINCIPAL } from '../../compartido/constantes.js';
@@ -59,20 +61,53 @@ export function asegurarCatalogoBaseEnMateras(): Matera[] {
         ? Math.max(0, Math.floor(m.stock))
         : 5;
 
+    const coloresBaseCatalogo = COLECCION_PERMANENTE.find((p) => p.id === m.id)?.availableColorIds;
+    const coloresNormalizados =
+      normalizarColoresDisponibles(m.coloresDisponibles) ??
+      (coloresBaseCatalogo ? [...coloresBaseCatalogo] : [...TODOS_LOS_IDS_COLORES]);
+    const colorInicial = obtenerAcabadoInicial(coloresNormalizados, m.color).hex;
+    const colorInicialId = obtenerAcabadoPorHex(colorInicial).id;
+    const coloresCambiaron =
+      !Array.isArray(m.coloresDisponibles) ||
+      m.coloresDisponibles.length !== coloresNormalizados.length ||
+      coloresNormalizados.some((c, idx) => m.coloresDisponibles?.[idx] !== c);
+    if (coloresCambiaron || m.color !== colorInicial) {
+      m.coloresDisponibles = coloresNormalizados;
+      m.color = colorInicial;
+      huboNormalizacion = true;
+    }
+
     const variantesBase =
       Array.isArray(m.variantes) && m.variantes.length > 0
         ? m.variantes
         : construirVariantesDesdePrecioBase(m.precio, undefined, stockFallback);
     const variantesConStock = asegurarStockEnVariantes(variantesBase, stockFallback);
-    const stockTotal = calcularStockTotalVariantes(variantesConStock, stockFallback);
+    const variantesConColor = asegurarStockPorColorEnVariantes(
+      variantesConStock,
+      coloresNormalizados,
+      colorInicialId
+    );
+    const stockTotal = calcularStockTotalVariantes(variantesConColor, stockFallback);
 
     const variantesCambiaron =
       !Array.isArray(m.variantes) ||
-      m.variantes.length !== variantesConStock.length ||
-      variantesConStock.some((v, idx) => m.variantes?.[idx]?.stock !== v.stock);
+      m.variantes.length !== variantesConColor.length ||
+      variantesConColor.some((v, idx) => {
+        const previa = m.variantes?.[idx];
+        if (!previa) return true;
+        if (previa.stock !== v.stock) return true;
+        const prevMap = previa.stockByColor || {};
+        const nextMap = v.stockByColor || {};
+        const prevKeys = Object.keys(prevMap);
+        const nextKeys = Object.keys(nextMap);
+        return (
+          prevKeys.length !== nextKeys.length ||
+          nextKeys.some((k) => prevMap[k] !== nextMap[k])
+        );
+      });
 
     if (variantesCambiaron) {
-      m.variantes = variantesConStock;
+      m.variantes = variantesConColor;
       huboNormalizacion = true;
     }
     if (m.stock !== stockTotal) {
@@ -85,21 +120,6 @@ export function asegurarCatalogoBaseEnMateras(): Matera[] {
     if (m.descuentoActivo !== descActivo || m.porcentajeDescuento !== pctFinal) {
       m.descuentoActivo = descActivo;
       m.porcentajeDescuento = pctFinal;
-      huboNormalizacion = true;
-    }
-
-    const coloresBaseCatalogo = COLECCION_PERMANENTE.find((p) => p.id === m.id)?.availableColorIds;
-    const coloresNormalizados =
-      normalizarColoresDisponibles(m.coloresDisponibles) ??
-      (coloresBaseCatalogo ? [...coloresBaseCatalogo] : [...TODOS_LOS_IDS_COLORES]);
-    const colorInicial = obtenerAcabadoInicial(coloresNormalizados, m.color).hex;
-    const coloresCambiaron =
-      !Array.isArray(m.coloresDisponibles) ||
-      m.coloresDisponibles.length !== coloresNormalizados.length ||
-      coloresNormalizados.some((c, idx) => m.coloresDisponibles?.[idx] !== c);
-    if (coloresCambiaron || m.color !== colorInicial) {
-      m.coloresDisponibles = coloresNormalizados;
-      m.color = colorInicial;
       huboNormalizacion = true;
     }
   }

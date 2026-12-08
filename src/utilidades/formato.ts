@@ -1,3 +1,4 @@
+import { formatearEtiquetaTalla } from '../../compartido/catalogo';
 import { TELEFONO_WHATSAPP } from '../../compartido/constantes';
 import type { ItemCarrito, FormularioCliente } from '../tipos/tienda';
 
@@ -25,7 +26,7 @@ export function crearMensajeProductoWhatsapp(params: {
 }): string {
   return `Hola CRUDA, estoy interesado en adquirir la matera:
 • Modelo: ${params.nombre} (${params.referencia})
-• Escala: ${params.escala === 'UNICA' ? 'Medida única' : params.escala}${params.dimensiones ? ` (${params.dimensiones})` : ''}
+• Escala: ${formatearEtiquetaTalla(params.escala)}${params.dimensiones ? ` (${params.dimensiones})` : ''}
 • Acabado: ${params.acabadoNombre} (${params.acabadoHex})
 • Cantidad: ${params.cantidad}
 • Total estimado: $${formatearPrecioCop(params.totalCop)} COP
@@ -44,7 +45,7 @@ export function crearMensajeLaboratorioWhatsapp(params: {
   return `Hola CRUDA, estoy interesado en adquirir/cotizar esta pieza del Estudio 3D:
 • Modelo: ${params.titulo} (${params.codigo})
 • Acabado: ${params.acabadoNombre} (${params.colorHex})
-• Escala: ${params.escala === 'UNICA' ? 'Medida única' : params.escala} (${params.dimensiones})
+• Escala: ${formatearEtiquetaTalla(params.escala)} (${params.dimensiones})
 • Precio estimado: $${formatearPrecioCop(params.precioCop)} COP
 ¿Podrían confirmarme disponibilidad y tiempo de entrega?`;
 }
@@ -60,7 +61,7 @@ export function crearMensajeCarritoWhatsapp(params: {
   const listaItems = params.items
     .map(
       (i) =>
-        `• ${i.name} (${i.size === 'UNICA' ? 'Medida única' : `Talla ${i.size}`}, Acabado ${i.finish}) × ${i.quantity} = $${formatearPrecioCop(i.unitPrice * i.quantity)} COP`
+        `• ${i.name} (${formatearEtiquetaTalla(i.size)}, Acabado ${i.finish}) × ${i.quantity} = $${formatearPrecioCop(i.unitPrice * i.quantity)} COP`
     )
     .join('\n');
 

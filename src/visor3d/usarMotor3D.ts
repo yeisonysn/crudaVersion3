@@ -54,8 +54,11 @@ interface OpcionesMotor3D {
 const GUIA_AR_INICIAL = 'Apunta al suelo para detectar superficies y toca para anclar la matera';
 
 function factorEscalaPorTalla(talla: TallaProducto): number {
-  if (talla === 'S') return 0.82;
-  if (talla === 'L') return 1.22;
+  const clave = (talla || '').trim().toUpperCase();
+  if (clave === 'XXS' || clave === 'XS') return 0.74;
+  if (clave === 'S') return 0.82;
+  if (clave === 'L') return 1.22;
+  if (clave === 'XL' || clave === 'XXL') return 1.35;
   return 1.0;
 }
 

@@ -3,7 +3,7 @@ import { Activity, CheckCircle2, Clock3, LogOut, Package, Plus, ShieldCheck, Tag
 import {
   calcularPrecioConDescuento,
   formatearEtiquetaTalla,
-  obtenerStockVariante,
+  obtenerStockPorColor,
   tieneDescuentoActivo,
   type OpcionAcabadoColor,
   type OpcionVarianteProducto,
@@ -149,10 +149,10 @@ export function App() {
 
   const manejarCompraRapida = useCallback(
     (producto: ProductoCatalogo, variante: OpcionVarianteProducto, acabado: OpcionAcabadoColor) => {
-      const stockVariante = obtenerStockVariante(variante, producto.stockCount);
+      const stockVariante = obtenerStockPorColor(variante, acabado.id, producto.stockCount);
       if (stockVariante <= 0) {
         mostrarToast(
-          `La ${formatearEtiquetaTalla(variante.size)} de "${producto.name}" está agotada en este momento.`
+          `"${producto.name}" (${formatearEtiquetaTalla(variante.size)} · ${acabado.name}) está agotado en este momento.`
         );
         return;
       }

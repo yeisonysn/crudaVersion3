@@ -3,13 +3,16 @@ import { Router } from 'express';
 import multer from 'multer';
 import {
   TODOS_LOS_IDS_COLORES,
+  asegurarStockPorColorEnVariantes,
   calcularStockTotalVariantes,
   construirVariantesDesdePrecioBase,
+  distribuirStockEnColores,
   distribuirStockEnVariantes,
   normalizarColoresDisponibles,
   normalizarPorcentajeDescuento,
   normalizarVariantesPersonalizadas,
   obtenerAcabadoInicial,
+  obtenerAcabadoPorHex,
   obtenerVariantePrincipal,
   recalcularPreciosVariantesExistentes,
   tieneDescuentoActivo,
@@ -258,25 +261,6 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     ? `STL-${ahora.toString().slice(-4)}`
     : `CR-${ahora.toString().slice(-3)}`;
 
-  const pesoNumero = pesoKg ? parseFloat(pesoKg) : 8.2;
-  const variantesCustom = normalizarVariantesPersonalizadas(
-    parsearVariantes(variantes),
-    precioNumero,
-    dimensiones?.trim(),
-    Number.isFinite(pesoNumero) ? pesoNumero : 8.2,
-    stockNumero
-  );
-  if (variantes !== undefined && variantes !== '' && !variantesCustom) {
-    limpiarArchivosSubidos(archivoStl, archivosFotos);
-    res.status(400).json({ error: 'Debes definir al menos una medida o talla válida.' });
-    return;
-  }
-
-  const variantesFinales =
-    variantesCustom ?? construirVariantesDesdePrecioBase(precioNumero, undefined, stockNumero);
-  const variantePrincipal = obtenerVariantePrincipal(variantesFinales);
-  const stockTotalFinal = calcularStockTotalVariantes(variantesFinales, stockNumero);
-
   const coloresSolicitadosRaw =
     coloresDisponibles !== undefined ? parsearArregloStrings(coloresDisponibles) : null;
   const coloresFinales =
@@ -290,6 +274,30 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
   }
   const listaColoresFinal = coloresFinales ?? [...TODOS_LOS_IDS_COLORES];
   const colorPrincipalFinal = obtenerAcabadoInicial(listaColoresFinal, color).hex;
+  const colorPrincipalId = obtenerAcabadoPorHex(colorPrincipalFinal).id;
+
+  const pesoNumero = pesoKg ? parseFloat(pesoKg) : 8.2;
+  const variantesCustom = normalizarVariantesPersonalizadas(
+    parsearVariantes(variantes),
+    precioNumero,
+    dimensiones?.trim(),
+    Number.isFinite(pesoNumero) ? pesoNumero : 8.2,
+    stockNumero,
+    listaColoresFinal
+  );
+  if (variantes !== undefined && variantes !== '' && !variantesCustom) {
+    limpiarArchivosSubidos(archivoStl, archivosFotos);
+    res.status(400).json({ error: 'Debes definir al menos una medida o talla válida.' });
+    return;
+  }
+
+  const variantesFinales = asegurarStockPorColorEnVariantes(
+    variantesCustom ?? construirVariantesDesdePrecioBase(precioNumero, undefined, stockNumero),
+    listaColoresFinal,
+    colorPrincipalId
+  );
+  const variantePrincipal = obtenerVariantePrincipal(variantesFinales);
+  const stockTotalFinal = calcularStockTotalVariantes(variantesFinales, stockNumero);
 
   const nuevaMatera: Matera = {
     id: `mat-${ahora}`,
@@ -438,6 +446,12 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
     }
   }
 
+  const coloresActualizados =
+    matera.coloresDisponibles && matera.coloresDisponibles.length > 0
+      ? matera.coloresDisponibles
+      : [...TODOS_LOS_IDS_COLORES];
+  const colorInicialId = obtenerAcabadoPorHex(matera.color).id;
+
   const tieneVariantesEnCuerpo = cuerpo.variantes !== undefined && cuerpo.variantes !== '';
   const variantesExplicitasRaw = tieneVariantesEnCuerpo ? parsearVariantes(cuerpo.variantes) : null;
   const variantesNormalizadas = tieneVariantesEnCuerpo
@@ -446,7 +460,8 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
         cuerpo.precio !== undefined ? Math.round(Number(cuerpo.precio)) : matera.precio,
         matera.dimensiones,
         matera.pesoKg,
-        stockSolicitado ?? matera.stock ?? 0
+        stockSolicitado ?? matera.stock ?? 0,
+        coloresActualizados
       )
     : null;
 
@@ -465,8 +480,13 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
     }
     const precioAnterior = matera.precio;
     if (variantesNormalizadas) {
-      matera.variantes = variantesNormalizadas;
-      const varPrincipal = obtenerVariantePrincipal(variantesNormalizadas);
+      matera.variantes = asegurarStockPorColorEnVariantes(
+        variantesNormalizadas,
+        coloresActualizados,
+        colorInicialId,
+        false
+      );
+      const varPrincipal = obtenerVariantePrincipal(matera.variantes);
       matera.precio = varPrincipal ? varPrincipal.priceCop : nuevoPrecio;
       if (varPrincipal) {
         matera.dimensiones = varPrincipal.dimensions;
@@ -474,14 +494,25 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
       }
     } else {
       matera.precio = nuevoPrecio;
-      matera.variantes =
+      const baseVariantes =
         matera.variantes && matera.variantes.length > 0
           ? recalcularPreciosVariantesExistentes(matera.variantes, nuevoPrecio, precioAnterior)
           : construirVariantesDesdePrecioBase(nuevoPrecio, undefined, stockSolicitado ?? matera.stock ?? 0);
+      matera.variantes = asegurarStockPorColorEnVariantes(
+        baseVariantes,
+        coloresActualizados,
+        colorInicialId,
+        true
+      );
     }
   } else if (variantesNormalizadas) {
-    matera.variantes = variantesNormalizadas;
-    const varPrincipal = obtenerVariantePrincipal(variantesNormalizadas);
+    matera.variantes = asegurarStockPorColorEnVariantes(
+      variantesNormalizadas,
+      coloresActualizados,
+      colorInicialId,
+      false
+    );
+    const varPrincipal = obtenerVariantePrincipal(matera.variantes);
     if (varPrincipal) {
       matera.precio = varPrincipal.priceCop;
       matera.dimensiones = varPrincipal.dimensions;
@@ -494,9 +525,21 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
   } else if (stockSolicitado !== undefined) {
     matera.stock = stockSolicitado;
     if (matera.variantes && matera.variantes.length > 0) {
-      matera.variantes = distribuirStockEnVariantes(matera.variantes, stockSolicitado);
+      const redistribuidas = distribuirStockEnVariantes(matera.variantes, stockSolicitado);
+      matera.variantes = redistribuidas.map((v) => ({
+        ...v,
+        stockByColor: distribuirStockEnColores(v.stock ?? 0, coloresActualizados, colorInicialId),
+      }));
     }
   } else if (matera.variantes && matera.variantes.length > 0) {
+    if (cuerpo.coloresDisponibles !== undefined) {
+      matera.variantes = asegurarStockPorColorEnVariantes(
+        matera.variantes,
+        coloresActualizados,
+        colorInicialId,
+        true
+      );
+    }
     matera.stock = calcularStockTotalVariantes(matera.variantes, matera.stock ?? 0);
   }
 

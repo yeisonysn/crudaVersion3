@@ -1,7 +1,8 @@
 import { TASA_IVA, UMBRAL_ENVIO_GRATIS_COP } from './constantes.js';
 
-export type TallaProducto = 'S' | 'M' | 'L' | 'UNICA';
-export const TALLAS_CON_ESCALA: readonly Exclude<TallaProducto, 'UNICA'>[] = ['S', 'M', 'L'];
+export type TallaProducto = string;
+export type TallaEscalaBase = 'S' | 'M' | 'L';
+export const TALLAS_CON_ESCALA: readonly TallaEscalaBase[] = ['S', 'M', 'L'];
 export type TipoGeometria = 'cylinder' | 'octagon' | 'cone' | 'organic' | 'monolith' | 'vessel' | 'stl';
 export type ColeccionProducto =
   | 'Serie Monolítica'
@@ -19,7 +20,8 @@ export interface OpcionVarianteProducto {
   weightKg: number;
   priceCop: number;
   stock?: number;
-  skuSuffix: TallaProducto;
+  stockByColor?: Record<string, number>;
+  skuSuffix: string;
 }
 
 export interface OpcionAcabadoColor {
@@ -64,12 +66,43 @@ export interface TarifaEnvio {
   eta: string;
 }
 
-export const MULTIPLICADORES_ESCALA: Record<TallaProducto, { dimensions: string; weight: string; multiplier: number }> = {
+export const MULTIPLICADORES_ESCALA: Record<'S' | 'M' | 'L' | 'UNICA', { dimensions: string; weight: string; multiplier: number }> = {
   S: { dimensions: 'Ø 18 × H 20 cm', weight: '3.5 kg', multiplier: 0.22 },
   M: { dimensions: 'Ø 26 × H 30 cm', weight: '8.2 kg', multiplier: 1.0 },
   L: { dimensions: 'Ø 34 × H 40 cm', weight: '14.5 kg', multiplier: 1.55 },
   UNICA: { dimensions: 'Ø 26 × H 30 cm', weight: '8.2 kg', multiplier: 1.0 },
 };
+
+export function obtenerEscalaBase(talla?: string): { dimensions: string; weight: string; multiplier: number } {
+  const clave = (talla || '').trim().toUpperCase();
+  if (clave === 'S' || clave === 'M' || clave === 'L' || clave === 'UNICA') {
+    return MULTIPLICADORES_ESCALA[clave];
+  }
+  return MULTIPLICADORES_ESCALA.M;
+}
+
+export function limpiarNombreTalla(valor: unknown): string {
+  const limpio = String(valor ?? '')
+    .replace(/::/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 28);
+  if (!limpio) return '';
+  const upper = limpio.toUpperCase();
+  if (upper === 'UNICA' || upper === 'ÚNICA') return 'UNICA';
+  return limpio;
+}
+
+export function generarSufijoSkuTalla(size: string): string {
+  const normalizado = size
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 12);
+  return normalizado || 'STD';
+}
 
 export const ZONAS_ENVIO: readonly TarifaEnvio[] = [
   { id: 'BOGOTA', label: 'Bogotá D.C. y Sabana (Huacal Estructural)', cost: 25000, eta: '2–3 días hábiles' },
@@ -155,9 +188,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
-      { size: 'S', label: 'Escala S — Mesa / Estudio', dimensions: 'Ø 18 × H 20 cm', weightKg: 3.4, priceCop: 8000, stock: 4, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Piso / Rincón', dimensions: 'Ø 28 × H 32 cm', weightKg: 7.8, priceCop: 35000, stock: 5, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Monumental', dimensions: 'Ø 42 × H 48 cm', weightKg: 18.5, priceCop: 60000, stock: 3, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Mesa / Estudio', dimensions: 'Ø 18 × H 20 cm', weightKg: 3.4, priceCop: 8000, stock: 4, stockByColor: { 'cemento-natural': 2, 'blanco-mineral': 1, 'grafito-profundo': 1 }, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Piso / Rincón', dimensions: 'Ø 28 × H 32 cm', weightKg: 7.8, priceCop: 35000, stock: 5, stockByColor: { 'cemento-natural': 2, 'blanco-mineral': 1, 'grafito-profundo': 2 }, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Monumental', dimensions: 'Ø 42 × H 48 cm', weightKg: 18.5, priceCop: 60000, stock: 3, stockByColor: { 'cemento-natural': 1, 'blanco-mineral': 1, 'grafito-profundo': 1 }, skuSuffix: 'L' },
     ],
   },
   {
@@ -186,9 +219,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
-      { size: 'S', label: 'Escala S — Consola', dimensions: 'Ø 20 × H 22 cm', weightKg: 4.1, priceCop: 9000, stock: 2, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Interior / Piso', dimensions: 'Ø 32 × H 36 cm', weightKg: 9.6, priceCop: 40000, stock: 3, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Galería', dimensions: 'Ø 46 × H 54 cm', weightKg: 22.0, priceCop: 65000, stock: 2, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Consola', dimensions: 'Ø 20 × H 22 cm', weightKg: 4.1, priceCop: 9000, stock: 2, stockByColor: { 'grafito-profundo': 1, 'cemento-natural': 1 }, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Interior / Piso', dimensions: 'Ø 32 × H 36 cm', weightKg: 9.6, priceCop: 40000, stock: 3, stockByColor: { 'grafito-profundo': 2, 'cemento-natural': 1 }, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Galería', dimensions: 'Ø 46 × H 54 cm', weightKg: 22.0, priceCop: 65000, stock: 2, stockByColor: { 'grafito-profundo': 1, 'cemento-natural': 1 }, skuSuffix: 'L' },
     ],
   },
   {
@@ -217,9 +250,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
-      { size: 'S', label: 'Escala S — Sobremesa', dimensions: 'Ø 22 × H 24 cm', weightKg: 5.2, priceCop: 11000, stock: 0, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Sala / Lobby', dimensions: 'Ø 35 × H 40 cm', weightKg: 11.4, priceCop: 48000, stock: 0, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Atrio', dimensions: 'Ø 50 × H 58 cm', weightKg: 26.5, priceCop: 72000, stock: 0, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Sobremesa', dimensions: 'Ø 22 × H 24 cm', weightKg: 5.2, priceCop: 11000, stock: 0, stockByColor: { 'arena-caliza': 0, 'cemento-natural': 0 }, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Sala / Lobby', dimensions: 'Ø 35 × H 40 cm', weightKg: 11.4, priceCop: 48000, stock: 0, stockByColor: { 'arena-caliza': 0, 'cemento-natural': 0 }, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Atrio', dimensions: 'Ø 50 × H 58 cm', weightKg: 26.5, priceCop: 72000, stock: 0, stockByColor: { 'arena-caliza': 0, 'cemento-natural': 0 }, skuSuffix: 'L' },
     ],
   },
   {
@@ -248,9 +281,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Interior & Exterior Cubierto',
     variants: [
-      { size: 'S', label: 'Escala S — Íntima', dimensions: 'Ø 20 × H 25 cm', weightKg: 4.5, priceCop: 10000, stock: 2, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Estándar', dimensions: 'Ø 34 × H 38 cm', weightKg: 10.2, priceCop: 42000, stock: 3, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Escultórica', dimensions: 'Ø 48 × H 52 cm', weightKg: 21.0, priceCop: 68000, stock: 0, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Íntima', dimensions: 'Ø 20 × H 25 cm', weightKg: 4.5, priceCop: 10000, stock: 2, stockByColor: { 'blanco-mineral': 1, 'arena-caliza': 1, 'verde-oliva': 0 }, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Estándar', dimensions: 'Ø 34 × H 38 cm', weightKg: 10.2, priceCop: 42000, stock: 3, stockByColor: { 'blanco-mineral': 1, 'arena-caliza': 1, 'verde-oliva': 1 }, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Escultórica', dimensions: 'Ø 48 × H 52 cm', weightKg: 21.0, priceCop: 68000, stock: 0, stockByColor: { 'blanco-mineral': 0, 'arena-caliza': 0, 'verde-oliva': 0 }, skuSuffix: 'L' },
     ],
   },
   {
@@ -279,9 +312,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
-      { size: 'S', label: 'Escala S — Balcón 60 cm', dimensions: '60 × 22 × H 24 cm', weightKg: 14.0, priceCop: 12000, stock: 0, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Terraza 80 cm', dimensions: '80 × 28 × H 32 cm', weightKg: 24.5, priceCop: 55000, stock: 0, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Paisajismo 110 cm', dimensions: '110 × 35 × H 40 cm', weightKg: 42.0, priceCop: 80000, stock: 0, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Balcón 60 cm', dimensions: '60 × 22 × H 24 cm', weightKg: 14.0, priceCop: 12000, stock: 0, stockByColor: { 'verde-oliva': 0, 'cemento-natural': 0, 'grafito-profundo': 0 }, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Terraza 80 cm', dimensions: '80 × 28 × H 32 cm', weightKg: 24.5, priceCop: 55000, stock: 0, stockByColor: { 'verde-oliva': 0, 'cemento-natural': 0, 'grafito-profundo': 0 }, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Paisajismo 110 cm', dimensions: '110 × 35 × H 40 cm', weightKg: 42.0, priceCop: 80000, stock: 0, stockByColor: { 'verde-oliva': 0, 'cemento-natural': 0, 'grafito-profundo': 0 }, skuSuffix: 'L' },
     ],
   },
   {
@@ -310,9 +343,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
-      { size: 'S', label: 'Escala S — Galería', dimensions: 'Ø 24 × H 28 cm', weightKg: 6.8, priceCop: 11000, stock: 1, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Pórtico', dimensions: 'Ø 36 × H 44 cm', weightKg: 14.2, priceCop: 50000, stock: 2, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Museo', dimensions: 'Ø 52 × H 62 cm', weightKg: 31.0, priceCop: 76000, stock: 1, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Galería', dimensions: 'Ø 24 × H 28 cm', weightKg: 6.8, priceCop: 11000, stock: 1, stockByColor: { 'champagne-mineral': 1, 'blanco-mineral': 0, 'grafito-profundo': 0 }, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Pórtico', dimensions: 'Ø 36 × H 44 cm', weightKg: 14.2, priceCop: 50000, stock: 2, stockByColor: { 'champagne-mineral': 1, 'blanco-mineral': 1, 'grafito-profundo': 0 }, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Museo', dimensions: 'Ø 52 × H 62 cm', weightKg: 31.0, priceCop: 76000, stock: 1, stockByColor: { 'champagne-mineral': 1, 'blanco-mineral': 0, 'grafito-profundo': 0 }, skuSuffix: 'L' },
     ],
   },
 ];
@@ -321,7 +354,8 @@ export function obtenerPrecioBaseCatalogo(skuOReferencia: string, talla: TallaPr
   const refMatch = skuOReferencia.match(/^(CR-\d{3})/i)?.[1]?.toUpperCase();
   if (!refMatch) return null;
   const producto = COLECCION_PERMANENTE.find((p) => p.reference === refMatch);
-  const variante = producto?.variants.find((v) => v.size === talla);
+  const tallaBuscada = (talla || '').trim().toLowerCase();
+  const variante = producto?.variants.find((v) => v.size.toLowerCase() === tallaBuscada);
   return variante ? variante.priceCop : null;
 }
 
@@ -332,19 +366,191 @@ export function obtenerRecargoAcabado(nombreAcabado: string): number {
 
 export function calcularPrecioStlPorEscala(precioBase: number, talla: TallaProducto, nombreAcabado?: string): number {
   const baseValida = precioBase > 0 ? precioBase : 45000;
-  const escalado = Math.round((baseValida * MULTIPLICADORES_ESCALA[talla].multiplier) / 1000) * 1000;
+  const escalado = Math.round((baseValida * obtenerEscalaBase(talla).multiplier) / 1000) * 1000;
   const recargo = nombreAcabado ? obtenerRecargoAcabado(nombreAcabado) : 0;
   return escalado + recargo;
+}
+
+export function resolverIdAcabado(valor?: string): string | null {
+  const buscado = (valor || '').trim().toLowerCase();
+  if (!buscado) return null;
+  const encontrado = ACABADOS_COLORES.find(
+    (c) =>
+      c.id.toLowerCase() === buscado ||
+      c.name.toLowerCase() === buscado ||
+      c.hex.toLowerCase() === buscado
+  );
+  return encontrado ? encontrado.id : null;
+}
+
+export function normalizarStockPorColor(
+  valor: unknown,
+  coloresPermitidos?: readonly string[]
+): Record<string, number> | undefined {
+  if (!valor || typeof valor !== 'object' || Array.isArray(valor)) return undefined;
+  const entrada = valor as Record<string, unknown>;
+  const mapaRaw = new Map<string, number>();
+
+  for (const [clave, cantidadRaw] of Object.entries(entrada)) {
+    const colorId = resolverIdAcabado(clave);
+    if (!colorId) continue;
+    const cantidadNum = Number(cantidadRaw);
+    const limpio = Number.isFinite(cantidadNum) && cantidadNum >= 0 ? Math.floor(cantidadNum) : 0;
+    mapaRaw.set(colorId, limpio);
+  }
+
+  const permitidosSet =
+    coloresPermitidos && coloresPermitidos.length > 0
+      ? new Set(coloresPermitidos.map((c) => resolverIdAcabado(c) || c).filter(Boolean))
+      : null;
+
+  const resultado: Record<string, number> = {};
+  if (permitidosSet) {
+    for (const c of ACABADOS_COLORES) {
+      if (permitidosSet.has(c.id)) {
+        resultado[c.id] = mapaRaw.get(c.id) ?? 0;
+      }
+    }
+  } else {
+    for (const c of ACABADOS_COLORES) {
+      if (mapaRaw.has(c.id)) {
+        resultado[c.id] = mapaRaw.get(c.id)!;
+      }
+    }
+  }
+
+  return Object.keys(resultado).length > 0 ? resultado : undefined;
+}
+
+export function distribuirStockEnColores(
+  stockTotal: number,
+  coloresDisponibles: readonly string[],
+  colorInicialId?: string
+): Record<string, number> {
+  const coloresValidos = ACABADOS_COLORES.filter((c) =>
+    coloresDisponibles.some((id) => (resolverIdAcabado(id) || id) === c.id)
+  ).map((c) => c.id);
+  const lista = coloresValidos.length > 0 ? coloresValidos : [ACABADOS_COLORES[0].id];
+  const total = Math.max(0, Math.floor(Number(stockTotal) || 0));
+  const base = Math.floor(total / lista.length);
+  let residuo = total - base * lista.length;
+
+  const inicialNorm = colorInicialId ? resolverIdAcabado(colorInicialId) || colorInicialId : undefined;
+  const ordenIndices = lista.map((_, idx) => idx);
+  if (inicialNorm) {
+    const idxIni = lista.indexOf(inicialNorm);
+    if (idxIni > 0) {
+      ordenIndices.splice(idxIni, 1);
+      ordenIndices.unshift(idxIni);
+    }
+  }
+
+  const resultado: Record<string, number> = {};
+  for (const id of lista) resultado[id] = base;
+  for (const idx of ordenIndices) {
+    if (residuo <= 0) break;
+    resultado[lista[idx]] += 1;
+    residuo -= 1;
+  }
+  return resultado;
 }
 
 export function obtenerStockVariante(
   variante?: OpcionVarianteProducto,
   stockRespaldo = 0
 ): number {
+  if (variante?.stockByColor && Object.keys(variante.stockByColor).length > 0) {
+    return Object.values(variante.stockByColor).reduce(
+      (acc, val) => acc + (typeof val === 'number' && Number.isFinite(val) ? Math.max(0, Math.floor(val)) : 0),
+      0
+    );
+  }
   if (variante && typeof variante.stock === 'number' && Number.isFinite(variante.stock)) {
     return Math.max(0, Math.floor(variante.stock));
   }
   return Math.max(0, Math.floor(Number(stockRespaldo) || 0));
+}
+
+export function obtenerStockPorColor(
+  variante?: OpcionVarianteProducto,
+  colorIdONombre?: string,
+  stockRespaldo = 0
+): number {
+  if (variante?.stockByColor && Object.keys(variante.stockByColor).length > 0) {
+    const colorId = resolverIdAcabado(colorIdONombre);
+    if (!colorId) return 0;
+    const raw = variante.stockByColor[colorId];
+    return typeof raw === 'number' && Number.isFinite(raw) ? Math.max(0, Math.floor(raw)) : 0;
+  }
+  return obtenerStockVariante(variante, stockRespaldo);
+}
+
+export function asegurarStockPorColorEnVariantes(
+  variantes: readonly OpcionVarianteProducto[],
+  coloresDisponibles: readonly string[],
+  colorInicialId?: string,
+  redistribuirSiQuedaCero = false
+): OpcionVarianteProducto[] {
+  if (variantes.length === 0) return [];
+  const listaColores =
+    coloresDisponibles.length > 0
+      ? ACABADOS_COLORES.filter((c) =>
+          coloresDisponibles.some((id) => (resolverIdAcabado(id) || id) === c.id)
+        ).map((c) => c.id)
+      : ACABADOS_COLORES.map((c) => c.id);
+
+  return variantes.map((v) => {
+    const tieneMapaPrevio = Boolean(v.stockByColor && Object.keys(v.stockByColor).length > 0);
+    if (tieneMapaPrevio) {
+      const sumaPrevia = Object.values(v.stockByColor!).reduce(
+        (acc, n) => acc + (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0),
+        0
+      );
+      let mapaFiltrado =
+        normalizarStockPorColor(v.stockByColor, listaColores) ||
+        distribuirStockEnColores(0, listaColores, colorInicialId);
+      let sumaNueva = Object.values(mapaFiltrado).reduce((a, b) => a + b, 0);
+      if (redistribuirSiQuedaCero && sumaPrevia > 0 && sumaNueva === 0) {
+        mapaFiltrado = distribuirStockEnColores(sumaPrevia, listaColores, colorInicialId);
+        sumaNueva = sumaPrevia;
+      }
+      return {
+        ...v,
+        stock: sumaNueva,
+        stockByColor: mapaFiltrado,
+      };
+    }
+
+    const stockPrevio =
+      typeof v.stock === 'number' && Number.isFinite(v.stock) ? Math.max(0, Math.floor(v.stock)) : 0;
+    const mapa = distribuirStockEnColores(stockPrevio, listaColores, colorInicialId);
+    return {
+      ...v,
+      stock: stockPrevio,
+      stockByColor: mapa,
+    };
+  });
+}
+
+export function obtenerPrimerAcabadoDisponibleEnVariante(
+  variante: OpcionVarianteProducto | undefined,
+  acabadosDisponibles: readonly OpcionAcabadoColor[],
+  defaultColorHex?: string
+): OpcionAcabadoColor {
+  const lista = acabadosDisponibles.length > 0 ? acabadosDisponibles : ACABADOS_COLORES;
+  if (defaultColorHex) {
+    const porHex = lista.find((c) => c.hex.toLowerCase() === defaultColorHex.trim().toLowerCase());
+    if (porHex && obtenerStockPorColor(variante, porHex.id, 1) > 0) {
+      return porHex;
+    }
+  }
+  const disponible = lista.find((c) => obtenerStockPorColor(variante, c.id, 1) > 0);
+  if (disponible) return disponible;
+  if (defaultColorHex) {
+    const porHex = lista.find((c) => c.hex.toLowerCase() === defaultColorHex.trim().toLowerCase());
+    if (porHex) return porHex;
+  }
+  return lista[0];
 }
 
 export function calcularStockTotalVariantes(
@@ -355,15 +561,14 @@ export function calcularStockTotalVariantes(
     return Math.max(0, Math.floor(Number(stockRespaldo) || 0));
   }
   const algunaConStock = variantes.some(
-    (v) => typeof v.stock === 'number' && Number.isFinite(v.stock)
+    (v) =>
+      (typeof v.stock === 'number' && Number.isFinite(v.stock)) ||
+      Boolean(v.stockByColor && Object.keys(v.stockByColor).length > 0)
   );
   if (!algunaConStock) {
     return Math.max(0, Math.floor(Number(stockRespaldo) || 0));
   }
-  return variantes.reduce(
-    (acc, v) => acc + (typeof v.stock === 'number' && Number.isFinite(v.stock) ? Math.max(0, Math.floor(v.stock)) : 0),
-    0
-  );
+  return variantes.reduce((acc, v) => acc + obtenerStockVariante(v, 0), 0);
 }
 
 export function distribuirStockEnVariantes(
@@ -405,17 +610,16 @@ export function asegurarStockEnVariantes(
 ): OpcionVarianteProducto[] {
   if (variantes.length === 0) return [];
   const algunaConStock = variantes.some(
-    (v) => typeof v.stock === 'number' && Number.isFinite(v.stock)
+    (v) =>
+      (typeof v.stock === 'number' && Number.isFinite(v.stock)) ||
+      Boolean(v.stockByColor && Object.keys(v.stockByColor).length > 0)
   );
   if (!algunaConStock) {
     return distribuirStockEnVariantes(variantes, stockTotalRespaldo);
   }
   return variantes.map((v) => ({
     ...v,
-    stock:
-      typeof v.stock === 'number' && Number.isFinite(v.stock)
-        ? Math.max(0, Math.floor(v.stock))
-        : 0,
+    stock: obtenerStockVariante(v, 0),
   }));
 }
 
@@ -450,28 +654,35 @@ export function construirVariantesDesdePrecioBase(
 }
 
 export function esProductoMedidaUnica(variantes?: readonly OpcionVarianteProducto[]): boolean {
-  return Boolean(variantes && variantes.length === 1 && variantes[0].size === 'UNICA');
+  return Boolean(variantes && variantes.length === 1 && variantes[0].size.trim().toUpperCase() === 'UNICA');
 }
 
 export function obtenerVariantePrincipal(
   variantes?: readonly OpcionVarianteProducto[]
 ): OpcionVarianteProducto | undefined {
   if (!variantes || variantes.length === 0) return undefined;
-  return variantes.find((v) => v.size === 'M') || variantes[0];
+  return variantes.find((v) => v.size.trim().toUpperCase() === 'M') || variantes[0];
 }
 
 export function obtenerPrimeraVarianteDisponible(
   variantes?: readonly OpcionVarianteProducto[]
 ): OpcionVarianteProducto | undefined {
   if (!variantes || variantes.length === 0) return undefined;
-  const principal = variantes.find((v) => v.size === 'M');
+  const principal = variantes.find((v) => v.size.trim().toUpperCase() === 'M');
   if (principal && obtenerStockVariante(principal, 1) > 0) return principal;
   const primeraDisponible = variantes.find((v) => obtenerStockVariante(v, 1) > 0);
   return primeraDisponible || obtenerVariantePrincipal(variantes);
 }
 
 export function formatearEtiquetaTalla(talla: TallaProducto): string {
-  return talla === 'UNICA' ? 'Medida única' : `Talla ${talla}`;
+  const limpio = (talla || '').trim();
+  if (!limpio || limpio.toUpperCase() === 'UNICA') {
+    return 'Medida única';
+  }
+  if (/^(XXS|XS|S|M|L|XL|XXL)$/i.test(limpio)) {
+    return `Talla ${limpio.toUpperCase()}`;
+  }
+  return limpio;
 }
 
 export function normalizarVariantesPersonalizadas(
@@ -479,21 +690,25 @@ export function normalizarVariantesPersonalizadas(
   precioRespaldo: number,
   dimensionesRespaldo?: string,
   pesoRespaldo?: number,
-  stockRespaldo?: number
+  stockRespaldo?: number,
+  coloresDisponibles?: readonly string[]
 ): OpcionVarianteProducto[] | null {
   if (!Array.isArray(variantes) || variantes.length === 0) return null;
 
-  const tallasValidas = new Set<TallaProducto>(['S', 'M', 'L', 'UNICA']);
-  const vistas = new Set<TallaProducto>();
+  const vistas = new Set<string>();
   const resultado: OpcionVarianteProducto[] = [];
 
   for (const item of variantes) {
     if (!item || typeof item !== 'object') continue;
+    if (resultado.length >= 12) break;
     const obj = item as Record<string, unknown>;
-    const rawSize = String(obj.size || '').trim().toUpperCase() as TallaProducto;
-    if (!tallasValidas.has(rawSize) || vistas.has(rawSize)) continue;
+    const sizeLimpio = limpiarNombreTalla(obj.size);
+    if (!sizeLimpio) continue;
+    const claveSize = sizeLimpio.toLowerCase();
+    if (vistas.has(claveSize)) continue;
 
-    vistas.add(rawSize);
+    vistas.add(claveSize);
+    const escalaBase = obtenerEscalaBase(sizeLimpio);
     const precioRaw = Number(obj.priceCop);
     const precioValido =
       Number.isFinite(precioRaw) && precioRaw >= 0
@@ -502,7 +717,7 @@ export function normalizarVariantesPersonalizadas(
 
     const dimRaw = typeof obj.dimensions === 'string' ? obj.dimensions.trim() : '';
     const dimensions =
-      dimRaw || dimensionesRespaldo?.trim() || MULTIPLICADORES_ESCALA[rawSize].dimensions;
+      dimRaw || dimensionesRespaldo?.trim() || escalaBase.dimensions;
 
     const pesoRaw = Number(obj.weightKg);
     const weightKg =
@@ -510,32 +725,41 @@ export function normalizarVariantesPersonalizadas(
         ? Math.round(pesoRaw * 10) / 10
         : pesoRespaldo && pesoRespaldo > 0
           ? pesoRespaldo
-          : parseFloat(MULTIPLICADORES_ESCALA[rawSize].weight);
+          : parseFloat(escalaBase.weight);
+
+    const stockPorColorNorm = normalizarStockPorColor(obj.stockByColor, coloresDisponibles);
+    const sumaPorColor = stockPorColorNorm
+      ? Object.values(stockPorColorNorm).reduce((a, b) => a + b, 0)
+      : NaN;
 
     const stockRaw = obj.stock !== undefined && obj.stock !== '' ? Number(obj.stock) : NaN;
-    const tieneStockExplicito = Number.isFinite(stockRaw) && stockRaw >= 0;
+    const tieneStockExplicito = stockPorColorNorm !== undefined || (Number.isFinite(stockRaw) && stockRaw >= 0);
+    const stockValor = stockPorColorNorm !== undefined ? sumaPorColor : Math.floor(stockRaw);
 
     const labelRaw = typeof obj.label === 'string' ? obj.label.trim() : '';
-    const label = rawSize === 'UNICA' ? 'Medida única' : labelRaw || `Escala ${rawSize}`;
+    const label = sizeLimpio === 'UNICA' ? 'Medida única' : labelRaw || sizeLimpio;
 
     resultado.push({
-      size: rawSize,
+      size: sizeLimpio,
       label,
       dimensions,
       weightKg,
       priceCop: precioValido,
-      ...(tieneStockExplicito ? { stock: Math.floor(stockRaw) } : {}),
-      skuSuffix: rawSize,
+      ...(tieneStockExplicito ? { stock: stockValor } : {}),
+      ...(stockPorColorNorm ? { stockByColor: stockPorColorNorm } : {}),
+      skuSuffix: generarSufijoSkuTalla(sizeLimpio),
     });
   }
 
   if (resultado.length === 0) return null;
-  const unica = resultado.find((v) => v.size === 'UNICA');
-  const orden: Record<TallaProducto, number> = { S: 0, M: 1, L: 2, UNICA: 3 };
-  const ordenadas = unica ? [unica] : resultado.sort((a, b) => orden[a.size] - orden[b.size]);
-  return stockRespaldo !== undefined || ordenadas.some((v) => typeof v.stock === 'number')
-    ? asegurarStockEnVariantes(ordenadas, stockRespaldo ?? 0)
-    : ordenadas;
+  const conStock =
+    stockRespaldo !== undefined ||
+    resultado.some((v) => typeof v.stock === 'number' || v.stockByColor !== undefined)
+      ? asegurarStockEnVariantes(resultado, stockRespaldo ?? 0)
+      : resultado;
+  return coloresDisponibles && coloresDisponibles.length > 0
+    ? asegurarStockPorColorEnVariantes(conStock, coloresDisponibles)
+    : conStock;
 }
 
 export function recalcularPreciosVariantesExistentes(

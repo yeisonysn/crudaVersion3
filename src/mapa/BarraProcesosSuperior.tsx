@@ -6,8 +6,6 @@ import {
   GitBranch,
   Layers,
   LogOut,
-  Pause,
-  Play,
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
@@ -32,8 +30,6 @@ interface PropiedadesBarraProcesos {
   alCambiarMapa: (idMapa: string) => void;
   pasoActivoIdx: number;
   alSeleccionarPaso: (idx: number) => void;
-  reproduciendo: boolean;
-  alAlternarReproduccion: () => void;
   filtroEstado: EstadoTestigo | 'todos';
   alCambiarFiltroEstado: (estado: EstadoTestigo | 'todos') => void;
   modoSimulacion: boolean;
@@ -56,8 +52,6 @@ export const BarraProcesosSuperior: React.FC<PropiedadesBarraProcesos> = ({
   alCambiarMapa,
   pasoActivoIdx,
   alSeleccionarPaso,
-  reproduciendo,
-  alAlternarReproduccion,
   filtroEstado,
   alCambiarFiltroEstado,
   modoSimulacion,
@@ -285,7 +279,7 @@ export const BarraProcesosSuperior: React.FC<PropiedadesBarraProcesos> = ({
               })}
             </div>
 
-            {/* Controles del recorrido guiado */}
+            {/* Controles manuales de pasos */}
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
@@ -298,19 +292,6 @@ export const BarraProcesosSuperior: React.FC<PropiedadesBarraProcesos> = ({
                 aria-label="Paso anterior"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-
-              <button
-                type="button"
-                onClick={alAlternarReproduccion}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 border font-mono text-[10px] uppercase tracking-wider transition-colors ${
-                  reproduciendo
-                    ? 'border-[#B6A17E] bg-[#B6A17E] text-[#111313] font-semibold'
-                    : 'border-[#3A3D3D] bg-[#111313] text-[#F1F0EB] hover:border-[#B6A17E]'
-                }`}
-              >
-                {reproduciendo ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-                <span className="hidden sm:inline">{reproduciendo ? 'Pausar' : 'Recorrer'}</span>
               </button>
 
               <button

@@ -50,7 +50,6 @@ export function AplicacionMapaSistema() {
   const [cargandoSondeo, setCargandoSondeo] = useState<boolean>(false);
   const [idMapaActivo, setIdMapaActivo] = useState<string>('ecosistema');
   const [pasoActivoIdx, setPasoActivoIdx] = useState<number>(0);
-  const [reproduciendo, setReproduciendo] = useState<boolean>(false);
   const [nodoSeleccionado, setNodoSeleccionado] = useState<IdNodoSistema | null>(null);
   const [filtroEstado, setFiltroEstado] = useState<EstadoTestigo | 'todos'>('todos');
   const [modoSimulacion, setModoSimulacion] = useState<boolean>(false);
@@ -117,23 +116,13 @@ export function AplicacionMapaSistema() {
   }, [token, consultarEstadoVivo]);
 
   useEffect(() => {
-    if (!reproduciendo || mapaActivo.pasos.length === 0) return;
-    const temporizador = window.setInterval(() => {
-      setPasoActivoIdx((idx) => (idx + 1) % mapaActivo.pasos.length);
-    }, 2800);
-    return () => window.clearInterval(temporizador);
-  }, [reproduciendo, mapaActivo]);
-
-  useEffect(() => {
     if (!token) return;
     const manejarTecla = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setNodoSeleccionado(null);
       } else if (e.key === 'ArrowRight' && mapaActivo.pasos.length > 0) {
-        setReproduciendo(false);
         setPasoActivoIdx((idx) => (idx + 1) % mapaActivo.pasos.length);
       } else if (e.key === 'ArrowLeft' && mapaActivo.pasos.length > 0) {
-        setReproduciendo(false);
         setPasoActivoIdx((idx) => (idx - 1 + mapaActivo.pasos.length) % mapaActivo.pasos.length);
       }
     };
@@ -165,11 +154,9 @@ export function AplicacionMapaSistema() {
   const manejarCambiarMapa = useCallback((nuevoId: string) => {
     setIdMapaActivo(nuevoId);
     setPasoActivoIdx(0);
-    setReproduciendo(nuevoId !== 'ecosistema');
   }, []);
 
   const manejarSeleccionarPaso = useCallback((idx: number) => {
-    setReproduciendo(false);
     setPasoActivoIdx(idx);
   }, []);
 
@@ -279,8 +266,6 @@ export function AplicacionMapaSistema() {
         alCambiarMapa={manejarCambiarMapa}
         pasoActivoIdx={pasoActivoIdx}
         alSeleccionarPaso={manejarSeleccionarPaso}
-        reproduciendo={reproduciendo}
-        alAlternarReproduccion={() => setReproduciendo((v) => !v)}
         filtroEstado={filtroEstado}
         alCambiarFiltroEstado={setFiltroEstado}
         modoSimulacion={modoSimulacion}

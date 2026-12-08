@@ -3,6 +3,8 @@ import { Activity, CheckCircle2, Clock3, LogOut, Package, Plus, ShieldCheck, Tag
 import {
   ACABADOS_COLORES,
   calcularPrecioConDescuento,
+  formatearEtiquetaTalla,
+  obtenerStockVariante,
   tieneDescuentoActivo,
   type OpcionVarianteProducto,
   type ProductoCatalogo,
@@ -142,8 +144,11 @@ export function App() {
 
   const manejarCompraRapida = useCallback(
     (producto: ProductoCatalogo, variante: OpcionVarianteProducto) => {
-      if (!producto.inStock || producto.stockCount <= 0) {
-        mostrarToast(`"${producto.name}" está agotado en este momento.`);
+      const stockVariante = obtenerStockVariante(variante, producto.stockCount);
+      if (stockVariante <= 0) {
+        mostrarToast(
+          `La ${formatearEtiquetaTalla(variante.size)} de "${producto.name}" está agotada en este momento.`
+        );
         return;
       }
       const acabadoBase =
@@ -164,7 +169,7 @@ export function App() {
         unitPrice: precioFinal,
         originalUnitPrice: descuentoActivo ? precioOriginal : undefined,
         discountPercent: descuentoActivo ? pct : undefined,
-        maxStock: producto.stockCount,
+        maxStock: stockVariante,
         quantity: 1,
         isCustomStl: producto.geometryType === 'stl',
         leadTimeDays: producto.leadTimeDays,

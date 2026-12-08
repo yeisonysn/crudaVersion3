@@ -17,8 +17,10 @@ import {
   TALLAS_CON_ESCALA,
   calcularPrecioConDescuento,
   calcularPrecioStlPorEscala,
+  calcularStockTotalVariantes,
   esProductoMedidaUnica,
   normalizarPorcentajeDescuento,
+  obtenerStockVariante,
   obtenerVariantePrincipal,
   tieneDescuentoActivo,
   type ColeccionProducto,
@@ -58,6 +60,7 @@ type TallaEscala = Exclude<TallaProducto, 'UNICA'>;
 interface EstadoFilaTalla {
   activa: boolean;
   priceCop: string;
+  stock: string;
   dimensions: string;
   weightKg: string;
   label: string;
@@ -75,6 +78,7 @@ function inicializarFilasTallas(producto?: ProductoCatalogo): Record<TallaEscala
       activa,
       label: existente?.label || `Escala ${size}`,
       priceCop: String(existente?.priceCop ?? calcularPrecioStlPorEscala(precioBase, size)),
+      stock: String(existente ? obtenerStockVariante(existente, producto?.stockCount ?? 0) : 2),
       dimensions: existente?.dimensions || MULTIPLICADORES_ESCALA[size].dimensions,
       weightKg: String(existente?.weightKg ?? parseFloat(MULTIPLICADORES_ESCALA[size].weight)),
     };
@@ -181,6 +185,7 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
             dimensions: medidaUnica.trim() || MULTIPLICADORES_ESCALA.UNICA.dimensions,
             weightKg: Math.max(0.1, parseFloat(pesoUnico) || 8.2),
             priceCop: precioNumerico,
+            stock: stockNumerico,
             skuSuffix: 'UNICA',
           },
         ]
@@ -192,9 +197,12 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
             dimensions: fila.dimensions.trim() || MULTIPLICADORES_ESCALA[size].dimensions,
             weightKg: Math.max(0.1, parseFloat(fila.weightKg) || parseFloat(MULTIPLICADORES_ESCALA[size].weight)),
             priceCop: Math.max(0, Math.round(Number(fila.priceCop) || 0)),
+            stock: Math.max(0, Math.floor(Number(fila.stock) || 0)),
             skuSuffix: size,
           };
         });
+
+  const stockTotalPreview = calcularStockTotalVariantes(variantesPreview, stockNumerico);
 
   const variantePrincipalPreview = obtenerVariantePrincipal(variantesPreview);
   const precioPrincipalPreview = variantePrincipalPreview?.priceCop ?? precioNumerico;
@@ -304,7 +312,7 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
       fd.append('dimensiones', variantePrincipalPreview?.dimensions || medidaUnica.trim());
       fd.append('pesoKg', String(variantePrincipalPreview?.weightKg ?? (parseFloat(pesoUnico) || 8.2)));
       fd.append('variantes', JSON.stringify(variantesPreview));
-      fd.append('stock', String(stockNumerico));
+      fd.append('stock', String(stockTotalPreview));
       fd.append('descuentoActivo', descuentoActivo ? 'true' : 'false');
       fd.append('porcentajeDescuento', descuentoActivo ? String(porcentajeNumerico) : '0');
       fd.append('categoria', categoria);
@@ -398,17 +406,23 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
         <div className="grid grid-cols-2 gap-2.5">
           <div>
             <label className="block font-mono text-[10px] uppercase tracking-wider text-[#A7A7A2] mb-1">
-              Stock (uds) *
+              {modoTallas === 'unica' ? 'Stock (uds) *' : 'Stock Total (suma tallas)'}
             </label>
-            <input
-              type="number"
-              required
-              min="0"
-              step="1"
-              value={stock}
-              onChange={(e) => setStock(e.target.value)}
-              className="w-full bg-[#111313] border border-[#2A2E30] focus:border-[#B6A17E] px-2.5 py-2 font-mono text-[#F1F0EB] outline-none"
-            />
+            {modoTallas === 'unica' ? (
+              <input
+                type="number"
+                required
+                min="0"
+                step="1"
+                value={stock}
+                onChange={(e) => setStock(e.target.value)}
+                className="w-full bg-[#111313] border border-[#2A2E30] focus:border-[#B6A17E] px-2.5 py-2 font-mono text-[#F1F0EB] outline-none"
+              />
+            ) : (
+              <div className="w-full bg-[#111313] border border-[#2A2E30] px-2.5 py-2 font-mono text-[#B6A17E] font-bold">
+                {stockTotalPreview} uds
+              </div>
+            )}
           </div>
 
           <div>
@@ -534,15 +548,27 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
               <div className="space-y-1.5">
                 {tallasActivas.map((size) => {
                   const fila = filasTallas[size];
+                  const stockFilaNum = Math.max(0, Math.floor(Number(fila.stock) || 0));
                   return (
                     <div
                       key={size}
                       className="p-2 bg-[#181B1C] border border-[#2A2E30] space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[10px] font-bold text-[#B6A17E] uppercase">
-                          Talla {size}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[10px] font-bold text-[#B6A17E] uppercase">
+                            Talla {size}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 font-mono text-[8px] uppercase border ${
+                              stockFilaNum === 0
+                                ? 'border-red-500/40 bg-red-950/50 text-red-300'
+                                : 'border-emerald-500/30 bg-emerald-950/40 text-emerald-300'
+                            }`}
+                          >
+                            {stockFilaNum === 0 ? 'Agotada' : `${stockFilaNum} uds`}
+                          </span>
+                        </div>
                         {tallasActivas.length > 1 && (
                           <button
                             type="button"
@@ -554,7 +580,7 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
                           </button>
                         )}
                       </div>
-                      <div className="grid grid-cols-3 gap-1.5">
+                      <div className="grid grid-cols-2 gap-1.5">
                         <div>
                           <label className="block font-mono text-[8px] uppercase text-[#8C8C87] mb-0.5">
                             Precio COP
@@ -565,6 +591,19 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
                             step="1000"
                             value={fila.priceCop}
                             onChange={(e) => actualizarFilaTalla(size, { priceCop: e.target.value })}
+                            className="w-full bg-[#111313] border border-[#2A2E30] focus:border-[#B6A17E] px-1.5 py-1 font-mono text-[10px] text-[#F1F0EB] outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-mono text-[8px] uppercase text-[#8C8C87] mb-0.5">
+                            Stock (uds)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            value={fila.stock}
+                            onChange={(e) => actualizarFilaTalla(size, { stock: e.target.value })}
                             className="w-full bg-[#111313] border border-[#2A2E30] focus:border-[#B6A17E] px-1.5 py-1 font-mono text-[10px] text-[#F1F0EB] outline-none"
                           />
                         </div>

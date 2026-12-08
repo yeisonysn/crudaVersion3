@@ -15,6 +15,8 @@ import {
 import {
   ACABADOS_COLORES,
   calcularPrecioConDescuento,
+  obtenerPrimeraVarianteDisponible,
+  obtenerStockVariante,
   obtenerVariantePrincipal,
   tieneDescuentoActivo,
   type OpcionAcabadoColor,
@@ -65,7 +67,9 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
       const tallaValida =
         tallaInicial && producto.variants.some((v) => v.size === tallaInicial)
           ? tallaInicial
-          : obtenerVariantePrincipal(producto.variants)?.size || 'UNICA';
+          : obtenerPrimeraVarianteDisponible(producto.variants)?.size ||
+            obtenerVariantePrincipal(producto.variants)?.size ||
+            'UNICA';
       setTalla(tallaValida);
       const acabadoInicial =
         ACABADOS_COLORES.find((f) => f.hex.toLowerCase() === producto.defaultColorHex.toLowerCase()) ||
@@ -95,8 +99,10 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
     [producto, talla]
   );
 
-  const stockDisponible = producto ? Math.max(0, producto.stockCount) : 0;
-  const agotado = !producto || stockDisponible <= 0 || !producto.inStock;
+  const stockDisponible = producto
+    ? obtenerStockVariante(varianteActiva, producto.stockCount)
+    : 0;
+  const agotado = !producto || stockDisponible <= 0;
   const descuentoActivo = Boolean(
     producto && !agotado && tieneDescuentoActivo(producto.discountActive, producto.discountPercent)
   );
@@ -486,7 +492,9 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
                     ? `En stock · ${stockDisponible} disponibles · despacho en ${producto.leadTimeDays} días hábiles`
                     : stockDisponible > 0
                       ? `¡Últimas ${stockDisponible} ud(s)! · despacho en ${producto.leadTimeDays} días hábiles`
-                      : 'Agotado · sin unidades disponibles en inventario'}
+                      : producto.variants.length > 1 && varianteActiva
+                        ? `Talla ${varianteActiva.size} agotada · elige otra talla disponible`
+                        : 'Agotado · sin unidades disponibles en inventario'}
                 </span>
                 <span className="px-2 py-0.5 border border-[#EAE5DC] bg-[#FAF8F5] text-[#5C5C57]">
                   {producto.indoorOutdoor}
@@ -518,18 +526,42 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
                         descuentoActivo,
                         porcentajeDescuento
                       );
+                      const stockV = obtenerStockVariante(v, producto.stockCount);
+                      const sinStockV = stockV <= 0;
+                      const seleccionada = talla === v.size;
                       return (
                         <button
                           key={v.size}
                           type="button"
                           onClick={() => setTalla(v.size)}
                           className={`p-2 border text-left font-mono transition-colors ${
-                            talla === v.size
-                              ? 'border-[#111313] bg-[#111313] text-[#FDFCFA]'
-                              : 'border-[#EAE5DC] bg-[#FAF8F5] text-[#191B1B] hover:border-[#111313]'
+                            seleccionada
+                              ? sinStockV
+                                ? 'border-red-700 bg-red-950 text-red-100'
+                                : 'border-[#111313] bg-[#111313] text-[#FDFCFA]'
+                              : sinStockV
+                                ? 'border-red-200 bg-red-50/60 text-red-700/80 hover:border-red-400'
+                                : 'border-[#EAE5DC] bg-[#FAF8F5] text-[#191B1B] hover:border-[#111313]'
                           }`}
                         >
-                          <span className="text-xs font-bold block">Talla {v.size}</span>
+                          <div className="flex items-center justify-between gap-1">
+                            <span className={`text-xs font-bold ${sinStockV ? 'line-through' : ''}`}>
+                              Talla {v.size}
+                            </span>
+                            <span
+                              className={`text-[9px] uppercase font-semibold ${
+                                sinStockV
+                                  ? seleccionada
+                                    ? 'text-red-300'
+                                    : 'text-red-600'
+                                  : seleccionada
+                                    ? 'text-emerald-300'
+                                    : 'text-emerald-700'
+                              }`}
+                            >
+                              {sinStockV ? 'Agotada' : `${stockV} disp.`}
+                            </span>
+                          </div>
                           <span className="text-[10px] opacity-80 block">{v.dimensions}</span>
                           <span className="text-[10px] opacity-75 block">
                             {v.weightKg} kg · ${formatearPrecioCop(precioVar)}

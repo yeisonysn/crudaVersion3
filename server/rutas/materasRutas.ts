@@ -2,7 +2,9 @@ import type express from 'express';
 import { Router } from 'express';
 import multer from 'multer';
 import {
+  calcularStockTotalVariantes,
   construirVariantesDesdePrecioBase,
+  distribuirStockEnVariantes,
   normalizarPorcentajeDescuento,
   normalizarVariantesPersonalizadas,
   obtenerVariantePrincipal,
@@ -257,7 +259,8 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     parsearVariantes(variantes),
     precioNumero,
     dimensiones?.trim(),
-    Number.isFinite(pesoNumero) ? pesoNumero : 8.2
+    Number.isFinite(pesoNumero) ? pesoNumero : 8.2,
+    stockNumero
   );
   if (variantes !== undefined && variantes !== '' && !variantesCustom) {
     limpiarArchivosSubidos(archivoStl, archivosFotos);
@@ -265,8 +268,10 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     return;
   }
 
-  const variantesFinales = variantesCustom ?? construirVariantesDesdePrecioBase(precioNumero);
+  const variantesFinales =
+    variantesCustom ?? construirVariantesDesdePrecioBase(precioNumero, undefined, stockNumero);
   const variantePrincipal = obtenerVariantePrincipal(variantesFinales);
+  const stockTotalFinal = calcularStockTotalVariantes(variantesFinales, stockNumero);
 
   const nuevaMatera: Matera = {
     id: `mat-${ahora}`,
@@ -286,7 +291,7 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     pesoKg: variantePrincipal?.weightKg ?? (Number.isFinite(pesoNumero) ? pesoNumero : 8.2),
     bajoPedido: false,
     tiempoFabricacionDias: tiempoFabricacionDias ? parseInt(tiempoFabricacionDias, 10) : 3,
-    stock: stockNumero,
+    stock: stockTotalFinal,
     isActive: true,
     deletedAt: null,
     geometryType: tipoGeometriaFinal,
@@ -359,14 +364,15 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
   }
   matera.bajoPedido = false;
 
-  if (cuerpo.stock !== undefined) {
+  let stockSolicitado: number | undefined;
+  if (cuerpo.stock !== undefined && cuerpo.stock !== '') {
     const nuevoStock = Number(cuerpo.stock);
     if (!Number.isFinite(nuevoStock) || nuevoStock < 0) {
       limpiarArchivosSubidos(archivoStl, archivosFotos);
       res.status(400).json({ error: 'El stock debe ser un número entero mayor o igual a 0.' });
       return;
     }
-    matera.stock = Math.floor(nuevoStock);
+    stockSolicitado = Math.floor(nuevoStock);
   }
 
   if (cuerpo.descuentoActivo !== undefined || cuerpo.porcentajeDescuento !== undefined) {
@@ -407,7 +413,8 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
         variantesExplicitasRaw,
         cuerpo.precio !== undefined ? Math.round(Number(cuerpo.precio)) : matera.precio,
         matera.dimensiones,
-        matera.pesoKg
+        matera.pesoKg,
+        stockSolicitado ?? matera.stock ?? 0
       )
     : null;
 
@@ -438,7 +445,7 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
       matera.variantes =
         matera.variantes && matera.variantes.length > 0
           ? recalcularPreciosVariantesExistentes(matera.variantes, nuevoPrecio, precioAnterior)
-          : construirVariantesDesdePrecioBase(nuevoPrecio);
+          : construirVariantesDesdePrecioBase(nuevoPrecio, undefined, stockSolicitado ?? matera.stock ?? 0);
     }
   } else if (variantesNormalizadas) {
     matera.variantes = variantesNormalizadas;
@@ -448,6 +455,17 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
       matera.dimensiones = varPrincipal.dimensions;
       matera.pesoKg = varPrincipal.weightKg;
     }
+  }
+
+  if (variantesNormalizadas) {
+    matera.stock = calcularStockTotalVariantes(matera.variantes, stockSolicitado ?? 0);
+  } else if (stockSolicitado !== undefined) {
+    matera.stock = stockSolicitado;
+    if (matera.variantes && matera.variantes.length > 0) {
+      matera.variantes = distribuirStockEnVariantes(matera.variantes, stockSolicitado);
+    }
+  } else if (matera.variantes && matera.variantes.length > 0) {
+    matera.stock = calcularStockTotalVariantes(matera.variantes, matera.stock ?? 0);
   }
 
   // Gestión de fotos existentes + nuevas fotos múltiples (sin límite y respetando orden)

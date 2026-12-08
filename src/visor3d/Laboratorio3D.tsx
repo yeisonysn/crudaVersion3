@@ -16,7 +16,9 @@ import {
   calcularPrecioConDescuento,
   calcularPrecioStlPorEscala,
   obtenerPrecioBaseCatalogo,
+  obtenerPrimeraVarianteDisponible,
   obtenerRecargoAcabado,
+  obtenerStockVariante,
   obtenerVariantePrincipal,
   tieneDescuentoActivo,
   type ProductoCatalogo,
@@ -139,12 +141,16 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
   const variantesDisponibles = productoCatalogoActivo?.variants || [];
   useEffect(() => {
     if (variantesDisponibles.length > 0 && !variantesDisponibles.some((v) => v.size === escalaSeleccionada)) {
-      setEscalaSeleccionada(obtenerVariantePrincipal(variantesDisponibles)?.size || variantesDisponibles[0].size);
+      const preferida =
+        obtenerPrimeraVarianteDisponible(variantesDisponibles) ||
+        obtenerVariantePrincipal(variantesDisponibles);
+      setEscalaSeleccionada(preferida?.size || variantesDisponibles[0].size);
     }
   }, [variantesDisponibles, escalaSeleccionada]);
 
   const varianteCatalogoActiva =
     variantesDisponibles.find((v) => v.size === escalaSeleccionada) ||
+    obtenerPrimeraVarianteDisponible(variantesDisponibles) ||
     obtenerVariantePrincipal(variantesDisponibles);
   const precioProceduralBase =
     varianteCatalogoActiva?.priceCop ??
@@ -159,7 +165,7 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
       : MULTIPLICADORES_ESCALA[escalaSeleccionada].weight;
 
   const stockDisponible = productoCatalogoActivo
-    ? Math.max(0, productoCatalogoActivo.stockCount)
+    ? obtenerStockVariante(varianteCatalogoActiva, productoCatalogoActivo.stockCount)
     : esStl && stlActivo
       ? Math.max(0, Math.floor(Number(stlActivo.stock ?? 0)))
       : 5;
@@ -315,20 +321,33 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
                   {(variantesDisponibles.length > 0
                     ? variantesDisponibles.map((v) => v.size)
                     : (['S', 'M', 'L'] as const)
-                  ).map((sz) => (
-                    <button
-                      key={sz}
-                      type="button"
-                      onClick={() => setEscalaSeleccionada(sz)}
-                      className={`py-2 px-3 font-mono text-xs uppercase transition-all border ${
-                        escalaSeleccionada === sz
-                          ? 'border-[#D95D24] bg-[#D95D24] text-white font-bold shadow-sm'
-                          : 'border-white/20 bg-white/5 text-[#C4CFD6] hover:border-white'
-                      }`}
-                    >
-                      {sz === 'UNICA' ? 'Única' : sz}
-                    </button>
-                  ))}
+                  ).map((sz) => {
+                    const varObj = variantesDisponibles.find((v) => v.size === sz);
+                    const sinStockSz =
+                      varObj !== undefined &&
+                      obtenerStockVariante(varObj, productoCatalogoActivo?.stockCount ?? 0) <= 0;
+                    return (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => setEscalaSeleccionada(sz)}
+                        className={`py-2 px-2 font-mono text-xs uppercase transition-all border ${
+                          escalaSeleccionada === sz
+                            ? sinStockSz
+                              ? 'border-red-500 bg-red-950/70 text-red-200 font-bold'
+                              : 'border-[#D95D24] bg-[#D95D24] text-white font-bold shadow-sm'
+                            : sinStockSz
+                              ? 'border-red-500/30 bg-red-950/25 text-red-300/75 hover:border-red-400'
+                              : 'border-white/20 bg-white/5 text-[#C4CFD6] hover:border-white'
+                        }`}
+                      >
+                        <span className={sinStockSz ? 'line-through' : ''}>
+                          {sz === 'UNICA' ? 'Única' : sz}
+                        </span>
+                        {sinStockSz && <span className="block text-[8px] text-red-300">Agot.</span>}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>

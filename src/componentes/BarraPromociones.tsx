@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Sparkles, Tag, X } from 'lucide-react';
 import {
   calcularPrecioConDescuento,
+  obtenerPrimeraVarianteDisponible,
+  obtenerStockVariante,
   tieneDescuentoActivo,
   type ProductoCatalogo,
 } from '../../compartido/catalogo';
@@ -54,8 +56,10 @@ export const BarraPromociones: React.FC<PropiedadesBarraPromociones> = ({
   }
 
   const ofertaActual = ofertas[indice] || ofertas[0];
+  const varianteOferta = obtenerPrimeraVarianteDisponible(ofertaActual.variants);
+  const stockOferta = obtenerStockVariante(varianteOferta, ofertaActual.stockCount);
   const pct = ofertaActual.discountPercent || 0;
-  const precioOriginal = ofertaActual.basePriceCop;
+  const precioOriginal = varianteOferta?.priceCop ?? ofertaActual.basePriceCop;
   const precioPromo = calcularPrecioConDescuento(precioOriginal, true, pct);
   const maxPct = Math.max(...ofertas.map((o) => o.discountPercent || 0));
 
@@ -96,7 +100,7 @@ export const BarraPromociones: React.FC<PropiedadesBarraPromociones> = ({
             </span>
 
             <span className="hidden md:inline font-mono text-[10px] text-emerald-300/90">
-              · {ofertaActual.stockCount} disp.
+              · {stockOferta} disp.
             </span>
           </div>
         </div>

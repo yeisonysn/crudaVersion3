@@ -338,7 +338,7 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
                         disabled={
                           item.maxStock !== undefined &&
                           carrito
-                            .filter((i) => i.productId === item.productId)
+                            .filter((i) => i.productId === item.productId && i.size === item.size)
                             .reduce((acc, i) => acc + i.quantity, 0) >= item.maxStock
                         }
                         onClick={() => alActualizarCantidad(item.cartItemId, 1)}

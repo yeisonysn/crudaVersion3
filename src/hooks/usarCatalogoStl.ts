@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   COLECCION_PERMANENTE,
+  asegurarStockEnVariantes,
+  calcularStockTotalVariantes,
   construirVariantesDesdePrecioBase,
   normalizarPorcentajeDescuento,
   tieneDescuentoActivo,
@@ -41,12 +43,13 @@ function mapearMateraAProducto(m: MateraStlServidor): ProductoCatalogo {
         ? 'Personalizados STL'
         : 'Serie Monolítica';
 
-  const variantes =
+  const stockFallback = Math.max(0, Math.floor(Number(m.stock ?? 0)));
+  const variantesRaw =
     Array.isArray(m.variantes) && m.variantes.length > 0
       ? m.variantes
-      : construirVariantesDesdePrecioBase(precioBase);
-
-  const stockReal = Math.max(0, Math.floor(Number(m.stock ?? 0)));
+      : construirVariantesDesdePrecioBase(precioBase, undefined, stockFallback);
+  const variantes = asegurarStockEnVariantes(variantesRaw, stockFallback);
+  const stockReal = calcularStockTotalVariantes(variantes, stockFallback);
   const porcentajeDescuento = normalizarPorcentajeDescuento(m.porcentajeDescuento);
   const descuentoActivo = tieneDescuentoActivo(m.descuentoActivo, porcentajeDescuento);
 

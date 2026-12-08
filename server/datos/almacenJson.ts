@@ -1,6 +1,9 @@
 import fs from 'fs';
 import {
   COLECCION_PERMANENTE,
+  asegurarStockEnVariantes,
+  calcularStockTotalVariantes,
+  construirVariantesDesdePrecioBase,
   normalizarPorcentajeDescuento,
   tieneDescuentoActivo,
 } from '../../compartido/catalogo.js';
@@ -48,12 +51,29 @@ export function asegurarCatalogoBaseEnMateras(): Matera[] {
       m.bajoPedido = false;
       huboNormalizacion = true;
     }
-    const stockNormalizado =
+    const stockFallback =
       typeof m.stock === 'number' && Number.isFinite(m.stock)
         ? Math.max(0, Math.floor(m.stock))
         : 5;
-    if (m.stock !== stockNormalizado) {
-      m.stock = stockNormalizado;
+
+    const variantesBase =
+      Array.isArray(m.variantes) && m.variantes.length > 0
+        ? m.variantes
+        : construirVariantesDesdePrecioBase(m.precio, undefined, stockFallback);
+    const variantesConStock = asegurarStockEnVariantes(variantesBase, stockFallback);
+    const stockTotal = calcularStockTotalVariantes(variantesConStock, stockFallback);
+
+    const variantesCambiaron =
+      !Array.isArray(m.variantes) ||
+      m.variantes.length !== variantesConStock.length ||
+      variantesConStock.some((v, idx) => m.variantes?.[idx]?.stock !== v.stock);
+
+    if (variantesCambiaron) {
+      m.variantes = variantesConStock;
+      huboNormalizacion = true;
+    }
+    if (m.stock !== stockTotal) {
+      m.stock = stockTotal;
       huboNormalizacion = true;
     }
     const pctNormalizado = normalizarPorcentajeDescuento(m.porcentajeDescuento);
@@ -93,12 +113,15 @@ export function asegurarCatalogoBaseEnMateras(): Matera[] {
         pesoKg: varPrincipal?.weightKg,
         bajoPedido: false,
         tiempoFabricacionDias: p.leadTimeDays,
-        stock: p.stockCount,
+        stock: calcularStockTotalVariantes(p.variants, p.stockCount),
         isActive: true,
         deletedAt: null,
         geometryType: p.geometryType,
         esBaseCatalogo: true,
-        variantes: p.variants.map((v) => ({ ...v })),
+        variantes: asegurarStockEnVariantes(
+          p.variants.map((v) => ({ ...v })),
+          p.stockCount
+        ),
         imagen: urlsIniciales[0]?.replace(/^\//, ''),
         imagenUrl: urlsIniciales[0],
         imagenes: urlsIniciales.map((u) => u.replace(/^\//, '')),

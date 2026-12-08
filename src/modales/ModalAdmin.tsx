@@ -13,6 +13,7 @@ import {
 import {
   calcularPrecioConDescuento,
   normalizarPorcentajeDescuento,
+  obtenerStockVariante,
   obtenerVariantePrincipal,
   recalcularPreciosVariantesExistentes,
   tieneDescuentoActivo,
@@ -35,7 +36,7 @@ export type PestanaModalAdmin = 'inventario' | 'pedidos';
 
 interface BorradorInventario {
   precio: string;
-  stock: string;
+  stocksPorTalla: Record<string, string>;
   descuentoActivo: boolean;
   porcentajeDescuento: string;
 }
@@ -57,12 +58,30 @@ const DESCUENTOS_RAPIDOS = [10, 15, 20, 30] as const;
 
 function crearBorradorDesdeProducto(p: ProductoCatalogo): BorradorInventario {
   const descOk = tieneDescuentoActivo(p.discountActive, p.discountPercent);
+  const stocksPorTalla: Record<string, string> = {};
+  if (p.variants.length > 0) {
+    for (const v of p.variants) {
+      stocksPorTalla[v.size] = String(obtenerStockVariante(v, p.stockCount));
+    }
+  } else {
+    stocksPorTalla.UNICA = String(Math.max(0, p.stockCount));
+  }
   return {
     precio: String(p.basePriceCop),
-    stock: String(Math.max(0, p.stockCount)),
+    stocksPorTalla,
     descuentoActivo: descOk,
     porcentajeDescuento: String(descOk && p.discountPercent ? p.discountPercent : 15),
   };
+}
+
+function calcularStockBorrador(prod: ProductoCatalogo, b: BorradorInventario): number {
+  if (prod.variants.length === 0) {
+    return Math.max(0, Math.floor(Number(b.stocksPorTalla.UNICA) || 0));
+  }
+  return prod.variants.reduce(
+    (acc, v) => acc + Math.max(0, Math.floor(Number(b.stocksPorTalla[v.size]) || 0)),
+    0
+  );
 }
 
 export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
@@ -167,8 +186,13 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
     for (const p of productos) {
       const s = Math.max(0, p.stockCount);
       unidadesTotales += s;
+      const tieneTallaAgotada = p.variants.some((v) => obtenerStockVariante(v, p.stockCount) === 0);
+      const tieneTallaBaja = p.variants.some((v) => {
+        const sv = obtenerStockVariante(v, p.stockCount);
+        return sv > 0 && sv <= 1;
+      });
       if (s === 0) agotadas += 1;
-      else if (s <= 2) stockBajo += 1;
+      else if (s <= 2 || tieneTallaAgotada || tieneTallaBaja) stockBajo += 1;
       if (tieneDescuentoActivo(p.discountActive, p.discountPercent)) enOferta += 1;
     }
 
@@ -189,7 +213,11 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
       });
     }
     if (filtroInventario === 'critico') {
-      return productos.filter((p) => p.stockCount <= 2);
+      return productos.filter(
+        (p) =>
+          p.stockCount <= 2 ||
+          p.variants.some((v) => obtenerStockVariante(v, p.stockCount) <= 1)
+      );
     }
     return productos;
   }, [productos, filtroInventario, borradores]);
@@ -204,6 +232,22 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
     });
   };
 
+  const actualizarStockTalla = (prod: ProductoCatalogo, size: string, valor: string) => {
+    setBorradores((prev) => {
+      const base = prev[prod.id] ?? crearBorradorDesdeProducto(prod);
+      return {
+        ...prev,
+        [prod.id]: {
+          ...base,
+          stocksPorTalla: {
+            ...base.stocksPorTalla,
+            [size]: valor,
+          },
+        },
+      };
+    });
+  };
+
   const guardarCambiosMatera = async (prod: ProductoCatalogo) => {
     if (!token) return;
     const borrador = borradores[prod.id] ?? crearBorradorDesdeProducto(prod);
@@ -214,11 +258,29 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
       return;
     }
 
-    const stockNum = Math.floor(Number(borrador.stock));
-    if (!Number.isFinite(stockNum) || stockNum < 0) {
-      notificar(`Ingresa un stock válido (0 o mayor) para "${prod.name}".`);
-      return;
+    const variantesConPrecio = recalcularPreciosVariantesExistentes(
+      prod.variants,
+      precioNum,
+      prod.basePriceCop
+    );
+    const variantesActualizadas = variantesConPrecio.map((v) => {
+      const raw = borrador.stocksPorTalla[v.size];
+      const st = Math.floor(Number(raw));
+      return {
+        ...v,
+        stock: Number.isFinite(st) && st >= 0 ? st : 0,
+      };
+    });
+
+    for (const v of variantesActualizadas) {
+      const raw = Number(borrador.stocksPorTalla[v.size]);
+      if (!Number.isFinite(raw) || raw < 0) {
+        notificar(`Ingresa un stock válido (0 o mayor) para "${prod.name}".`);
+        return;
+      }
     }
+
+    const stockTotal = variantesActualizadas.reduce((acc, v) => acc + (v.stock ?? 0), 0);
 
     const pctNum = normalizarPorcentajeDescuento(borrador.porcentajeDescuento);
     if (borrador.descuentoActivo && (pctNum < 1 || pctNum > 90)) {
@@ -230,17 +292,26 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
     try {
       const actualizada = await actualizarMatera(token, prod.id, {
         precio: precioNum,
-        stock: stockNum,
+        stock: stockTotal,
+        variantes: variantesActualizadas,
         descuentoActivo: borrador.descuentoActivo,
         porcentajeDescuento: borrador.descuentoActivo ? pctNum : 0,
       });
 
       alActualizarMatera(actualizada);
+      const nuevosStocks: Record<string, string> = {};
+      if (actualizada.variantes && actualizada.variantes.length > 0) {
+        for (const v of actualizada.variantes) {
+          nuevosStocks[v.size] = String(obtenerStockVariante(v, actualizada.stock ?? 0));
+        }
+      } else {
+        nuevosStocks.UNICA = String(Math.max(0, Number(actualizada.stock ?? 0)));
+      }
       setBorradores((prev) => ({
         ...prev,
         [prod.id]: {
           precio: String(actualizada.precio),
-          stock: String(Math.max(0, Number(actualizada.stock ?? 0))),
+          stocksPorTalla: nuevosStocks,
           descuentoActivo: tieneDescuentoActivo(
             actualizada.descuentoActivo,
             actualizada.porcentajeDescuento
@@ -492,16 +563,22 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                   productosFiltrados.map((prod) => {
                     const b = borradores[prod.id] ?? crearBorradorDesdeProducto(prod);
                     const precioNum = Math.max(0, Math.round(Number(b.precio) || 0));
-                    const stockNum = Math.max(0, Math.floor(Number(b.stock) || 0));
+                    const stockNum = calcularStockBorrador(prod, b);
                     const pctNum = normalizarPorcentajeDescuento(b.porcentajeDescuento);
                     const promoActiva = b.descuentoActivo && pctNum > 0;
                     const precioFinal = calcularPrecioConDescuento(precioNum, promoActiva, pctNum);
 
                     const descActual = tieneDescuentoActivo(prod.discountActive, prod.discountPercent);
                     const pctActual = descActual ? prod.discountPercent || 0 : 0;
+                    const cambioEnStocksTalla = prod.variants.some(
+                      (v) =>
+                        Math.max(0, Math.floor(Number(b.stocksPorTalla[v.size]) || 0)) !==
+                        obtenerStockVariante(v, prod.stockCount)
+                    );
                     const hayCambios =
                       precioNum !== prod.basePriceCop ||
                       stockNum !== Math.max(0, prod.stockCount) ||
+                      cambioEnStocksTalla ||
                       b.descuentoActivo !== descActual ||
                       (b.descuentoActivo && pctNum !== pctActual);
 
@@ -552,45 +629,108 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
 
                           {/* Controles de Stock, Precio y Descuento */}
                           <div className="flex flex-wrap items-end gap-3 flex-1">
-                            <div>
-                              <label className="block font-mono text-[9px] uppercase text-[#8C8C87] mb-1">
-                                Stock Real
-                              </label>
-                              <div className="inline-flex items-center border border-[#D8D3C8] bg-white text-[#111313]">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    actualizarBorrador(prod.id, prod, {
-                                      stock: String(Math.max(0, stockNum - 1)),
-                                    })
-                                  }
-                                  className="px-2 py-1.5 text-[#111313] hover:bg-[#EAE5DC]"
-                                  aria-label={`Restar stock a ${prod.name}`}
-                                >
-                                  <Minus className="w-3 h-3" />
-                                </button>
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="1"
-                                  value={b.stock}
-                                  onChange={(e) => actualizarBorrador(prod.id, prod, { stock: e.target.value })}
-                                  className="w-12 bg-white text-[#111313] font-semibold text-center py-1 font-mono text-xs outline-none [color-scheme:light]"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    actualizarBorrador(prod.id, prod, {
-                                      stock: String(stockNum + 1),
-                                    })
-                                  }
-                                  className="px-2 py-1.5 text-[#111313] hover:bg-[#EAE5DC]"
-                                  aria-label={`Sumar stock a ${prod.name}`}
-                                >
-                                  <Plus className="w-3 h-3" />
-                                </button>
+                            {prod.variants.length <= 1 ? (
+                              <div>
+                                <label className="block font-mono text-[9px] uppercase text-[#8C8C87] mb-1">
+                                  Stock Real
+                                </label>
+                                {(() => {
+                                  const sizeKey = prod.variants[0]?.size || 'UNICA';
+                                  const stVal = b.stocksPorTalla[sizeKey] ?? String(stockNum);
+                                  const stNum = Math.max(0, Math.floor(Number(stVal) || 0));
+                                  return (
+                                    <div className="inline-flex items-center border border-[#D8D3C8] bg-white text-[#111313]">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          actualizarStockTalla(prod, sizeKey, String(Math.max(0, stNum - 1)))
+                                        }
+                                        className="px-2 py-1.5 text-[#111313] hover:bg-[#EAE5DC]"
+                                        aria-label={`Restar stock a ${prod.name}`}
+                                      >
+                                        <Minus className="w-3 h-3" />
+                                      </button>
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        step="1"
+                                        value={stVal}
+                                        onChange={(e) => actualizarStockTalla(prod, sizeKey, e.target.value)}
+                                        className="w-12 bg-white text-[#111313] font-semibold text-center py-1 font-mono text-xs outline-none [color-scheme:light]"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          actualizarStockTalla(prod, sizeKey, String(stNum + 1))
+                                        }
+                                        className="px-2 py-1.5 text-[#111313] hover:bg-[#EAE5DC]"
+                                        aria-label={`Sumar stock a ${prod.name}`}
+                                      >
+                                        <Plus className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                  );
+                                })()}
                               </div>
-                            </div>
+                            ) : (
+                              <div>
+                                <label className="block font-mono text-[9px] uppercase text-[#8C8C87] mb-1">
+                                  Stock por Talla
+                                </label>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {prod.variants.map((v) => {
+                                    const stVal = b.stocksPorTalla[v.size] ?? String(obtenerStockVariante(v, 0));
+                                    const stNum = Math.max(0, Math.floor(Number(stVal) || 0));
+                                    return (
+                                      <div
+                                        key={v.size}
+                                        className={`inline-flex items-center border bg-white text-[#111313] ${
+                                          stNum === 0 ? 'border-red-400' : 'border-[#D8D3C8]'
+                                        }`}
+                                      >
+                                        <span
+                                          className={`px-1.5 py-1 font-mono text-[10px] font-bold border-r ${
+                                            stNum === 0
+                                              ? 'bg-red-50 text-red-700 border-red-300'
+                                              : 'bg-[#FAF8F5] text-[#111313] border-[#EAE5DC]'
+                                          }`}
+                                        >
+                                          {v.size}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            actualizarStockTalla(prod, v.size, String(Math.max(0, stNum - 1)))
+                                          }
+                                          className="px-1.5 py-1 text-[#111313] hover:bg-[#EAE5DC]"
+                                          aria-label={`Restar stock talla ${v.size} de ${prod.name}`}
+                                        >
+                                          <Minus className="w-2.5 h-2.5" />
+                                        </button>
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          step="1"
+                                          value={stVal}
+                                          onChange={(e) => actualizarStockTalla(prod, v.size, e.target.value)}
+                                          className="w-9 bg-white text-[#111313] font-semibold text-center py-1 font-mono text-xs outline-none [color-scheme:light]"
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            actualizarStockTalla(prod, v.size, String(stNum + 1))
+                                          }
+                                          className="px-1.5 py-1 text-[#111313] hover:bg-[#EAE5DC]"
+                                          aria-label={`Sumar stock talla ${v.size} de ${prod.name}`}
+                                        >
+                                          <Plus className="w-2.5 h-2.5" />
+                                        </button>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            )}
 
                             <div>
                               <label className="block font-mono text-[9px] uppercase text-[#8C8C87] mb-1">

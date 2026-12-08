@@ -18,6 +18,7 @@ export interface OpcionVarianteProducto {
   dimensions: string;
   weightKg: number;
   priceCop: number;
+  stock?: number;
   skuSuffix: TallaProducto;
 }
 
@@ -152,9 +153,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
-      { size: 'S', label: 'Escala S — Mesa / Estudio', dimensions: 'Ø 18 × H 20 cm', weightKg: 3.4, priceCop: 8000, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Piso / Rincón', dimensions: 'Ø 28 × H 32 cm', weightKg: 7.8, priceCop: 35000, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Monumental', dimensions: 'Ø 42 × H 48 cm', weightKg: 18.5, priceCop: 60000, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Mesa / Estudio', dimensions: 'Ø 18 × H 20 cm', weightKg: 3.4, priceCop: 8000, stock: 4, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Piso / Rincón', dimensions: 'Ø 28 × H 32 cm', weightKg: 7.8, priceCop: 35000, stock: 5, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Monumental', dimensions: 'Ø 42 × H 48 cm', weightKg: 18.5, priceCop: 60000, stock: 3, skuSuffix: 'L' },
     ],
   },
   {
@@ -182,9 +183,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
-      { size: 'S', label: 'Escala S — Consola', dimensions: 'Ø 20 × H 22 cm', weightKg: 4.1, priceCop: 9000, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Interior / Piso', dimensions: 'Ø 32 × H 36 cm', weightKg: 9.6, priceCop: 40000, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Galería', dimensions: 'Ø 46 × H 54 cm', weightKg: 22.0, priceCop: 65000, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Consola', dimensions: 'Ø 20 × H 22 cm', weightKg: 4.1, priceCop: 9000, stock: 2, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Interior / Piso', dimensions: 'Ø 32 × H 36 cm', weightKg: 9.6, priceCop: 40000, stock: 3, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Galería', dimensions: 'Ø 46 × H 54 cm', weightKg: 22.0, priceCop: 65000, stock: 2, skuSuffix: 'L' },
     ],
   },
   {
@@ -212,9 +213,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
-      { size: 'S', label: 'Escala S — Sobremesa', dimensions: 'Ø 22 × H 24 cm', weightKg: 5.2, priceCop: 11000, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Sala / Lobby', dimensions: 'Ø 35 × H 40 cm', weightKg: 11.4, priceCop: 48000, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Atrio', dimensions: 'Ø 50 × H 58 cm', weightKg: 26.5, priceCop: 72000, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Sobremesa', dimensions: 'Ø 22 × H 24 cm', weightKg: 5.2, priceCop: 11000, stock: 0, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Sala / Lobby', dimensions: 'Ø 35 × H 40 cm', weightKg: 11.4, priceCop: 48000, stock: 0, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Atrio', dimensions: 'Ø 50 × H 58 cm', weightKg: 26.5, priceCop: 72000, stock: 0, skuSuffix: 'L' },
     ],
   },
   {
@@ -242,9 +243,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Interior & Exterior Cubierto',
     variants: [
-      { size: 'S', label: 'Escala S — Íntima', dimensions: 'Ø 20 × H 25 cm', weightKg: 4.5, priceCop: 10000, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Estándar', dimensions: 'Ø 34 × H 38 cm', weightKg: 10.2, priceCop: 42000, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Escultórica', dimensions: 'Ø 48 × H 52 cm', weightKg: 21.0, priceCop: 68000, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Íntima', dimensions: 'Ø 20 × H 25 cm', weightKg: 4.5, priceCop: 10000, stock: 2, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Estándar', dimensions: 'Ø 34 × H 38 cm', weightKg: 10.2, priceCop: 42000, stock: 3, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Escultórica', dimensions: 'Ø 48 × H 52 cm', weightKg: 21.0, priceCop: 68000, stock: 0, skuSuffix: 'L' },
     ],
   },
   {
@@ -272,9 +273,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
-      { size: 'S', label: 'Escala S — Balcón 60 cm', dimensions: '60 × 22 × H 24 cm', weightKg: 14.0, priceCop: 12000, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Terraza 80 cm', dimensions: '80 × 28 × H 32 cm', weightKg: 24.5, priceCop: 55000, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Paisajismo 110 cm', dimensions: '110 × 35 × H 40 cm', weightKg: 42.0, priceCop: 80000, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Balcón 60 cm', dimensions: '60 × 22 × H 24 cm', weightKg: 14.0, priceCop: 12000, stock: 0, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Terraza 80 cm', dimensions: '80 × 28 × H 32 cm', weightKg: 24.5, priceCop: 55000, stock: 0, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Paisajismo 110 cm', dimensions: '110 × 35 × H 40 cm', weightKg: 42.0, priceCop: 80000, stock: 0, skuSuffix: 'L' },
     ],
   },
   {
@@ -302,9 +303,9 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     drainageIncluded: true,
     indoorOutdoor: 'Todo Clima (Sellado Hidrófugo)',
     variants: [
-      { size: 'S', label: 'Escala S — Galería', dimensions: 'Ø 24 × H 28 cm', weightKg: 6.8, priceCop: 11000, skuSuffix: 'S' },
-      { size: 'M', label: 'Escala M — Pórtico', dimensions: 'Ø 36 × H 44 cm', weightKg: 14.2, priceCop: 50000, skuSuffix: 'M' },
-      { size: 'L', label: 'Escala L — Museo', dimensions: 'Ø 52 × H 62 cm', weightKg: 31.0, priceCop: 76000, skuSuffix: 'L' },
+      { size: 'S', label: 'Escala S — Galería', dimensions: 'Ø 24 × H 28 cm', weightKg: 6.8, priceCop: 11000, stock: 1, skuSuffix: 'S' },
+      { size: 'M', label: 'Escala M — Pórtico', dimensions: 'Ø 36 × H 44 cm', weightKg: 14.2, priceCop: 50000, stock: 2, skuSuffix: 'M' },
+      { size: 'L', label: 'Escala L — Museo', dimensions: 'Ø 52 × H 62 cm', weightKg: 31.0, priceCop: 76000, stock: 1, skuSuffix: 'L' },
     ],
   },
 ];
@@ -329,12 +330,95 @@ export function calcularPrecioStlPorEscala(precioBase: number, talla: TallaProdu
   return escalado + recargo;
 }
 
+export function obtenerStockVariante(
+  variante?: OpcionVarianteProducto,
+  stockRespaldo = 0
+): number {
+  if (variante && typeof variante.stock === 'number' && Number.isFinite(variante.stock)) {
+    return Math.max(0, Math.floor(variante.stock));
+  }
+  return Math.max(0, Math.floor(Number(stockRespaldo) || 0));
+}
+
+export function calcularStockTotalVariantes(
+  variantes?: readonly OpcionVarianteProducto[],
+  stockRespaldo = 0
+): number {
+  if (!variantes || variantes.length === 0) {
+    return Math.max(0, Math.floor(Number(stockRespaldo) || 0));
+  }
+  const algunaConStock = variantes.some(
+    (v) => typeof v.stock === 'number' && Number.isFinite(v.stock)
+  );
+  if (!algunaConStock) {
+    return Math.max(0, Math.floor(Number(stockRespaldo) || 0));
+  }
+  return variantes.reduce(
+    (acc, v) => acc + (typeof v.stock === 'number' && Number.isFinite(v.stock) ? Math.max(0, Math.floor(v.stock)) : 0),
+    0
+  );
+}
+
+export function distribuirStockEnVariantes(
+  variantes: readonly OpcionVarianteProducto[],
+  stockTotal: number
+): OpcionVarianteProducto[] {
+  if (variantes.length === 0) return [];
+  const total = Math.max(0, Math.floor(Number(stockTotal) || 0));
+  if (variantes.length === 1) {
+    return [{ ...variantes[0], stock: total }];
+  }
+  const basePorTalla = Math.floor(total / variantes.length);
+  let residuo = total - basePorTalla * variantes.length;
+
+  // Priorizar asignar el residuo a la talla principal ('M') y luego en orden
+  const idxPrincipal = variantes.findIndex((v) => v.size === 'M');
+  const ordenIndices = variantes.map((_, idx) => idx);
+  if (idxPrincipal > 0) {
+    ordenIndices.splice(idxPrincipal, 1);
+    ordenIndices.unshift(idxPrincipal);
+  }
+
+  const extras = new Map<number, number>();
+  for (const idx of ordenIndices) {
+    if (residuo <= 0) break;
+    extras.set(idx, 1);
+    residuo -= 1;
+  }
+
+  return variantes.map((v, idx) => ({
+    ...v,
+    stock: basePorTalla + (extras.get(idx) || 0),
+  }));
+}
+
+export function asegurarStockEnVariantes(
+  variantes: readonly OpcionVarianteProducto[],
+  stockTotalRespaldo = 0
+): OpcionVarianteProducto[] {
+  if (variantes.length === 0) return [];
+  const algunaConStock = variantes.some(
+    (v) => typeof v.stock === 'number' && Number.isFinite(v.stock)
+  );
+  if (!algunaConStock) {
+    return distribuirStockEnVariantes(variantes, stockTotalRespaldo);
+  }
+  return variantes.map((v) => ({
+    ...v,
+    stock:
+      typeof v.stock === 'number' && Number.isFinite(v.stock)
+        ? Math.max(0, Math.floor(v.stock))
+        : 0,
+  }));
+}
+
 export function construirVariantesDesdePrecioBase(
   precioBase: number,
-  variantesBase?: OpcionVarianteProducto[]
+  variantesBase?: OpcionVarianteProducto[],
+  stockTotal?: number
 ): OpcionVarianteProducto[] {
   const baseValida = precioBase > 0 ? precioBase : 45000;
-  return TALLAS_CON_ESCALA.map((size) => {
+  const creadas: OpcionVarianteProducto[] = TALLAS_CON_ESCALA.map((size) => {
     const previa = variantesBase?.find((v) => v.size === size);
     return {
       size,
@@ -342,9 +426,20 @@ export function construirVariantesDesdePrecioBase(
       dimensions: previa?.dimensions || MULTIPLICADORES_ESCALA[size].dimensions,
       weightKg: previa?.weightKg ?? parseFloat(MULTIPLICADORES_ESCALA[size].weight),
       priceCop: calcularPrecioStlPorEscala(baseValida, size),
+      ...(typeof previa?.stock === 'number' && Number.isFinite(previa.stock)
+        ? { stock: Math.max(0, Math.floor(previa.stock)) }
+        : {}),
       skuSuffix: size,
     };
   });
+
+  if (stockTotal !== undefined) {
+    const algunaConStock = creadas.some((v) => typeof v.stock === 'number');
+    return algunaConStock
+      ? asegurarStockEnVariantes(creadas, stockTotal)
+      : distribuirStockEnVariantes(creadas, stockTotal);
+  }
+  return creadas;
 }
 
 export function esProductoMedidaUnica(variantes?: readonly OpcionVarianteProducto[]): boolean {
@@ -358,6 +453,16 @@ export function obtenerVariantePrincipal(
   return variantes.find((v) => v.size === 'M') || variantes[0];
 }
 
+export function obtenerPrimeraVarianteDisponible(
+  variantes?: readonly OpcionVarianteProducto[]
+): OpcionVarianteProducto | undefined {
+  if (!variantes || variantes.length === 0) return undefined;
+  const principal = variantes.find((v) => v.size === 'M');
+  if (principal && obtenerStockVariante(principal, 1) > 0) return principal;
+  const primeraDisponible = variantes.find((v) => obtenerStockVariante(v, 1) > 0);
+  return primeraDisponible || obtenerVariantePrincipal(variantes);
+}
+
 export function formatearEtiquetaTalla(talla: TallaProducto): string {
   return talla === 'UNICA' ? 'Medida única' : `Talla ${talla}`;
 }
@@ -366,7 +471,8 @@ export function normalizarVariantesPersonalizadas(
   variantes: unknown,
   precioRespaldo: number,
   dimensionesRespaldo?: string,
-  pesoRespaldo?: number
+  pesoRespaldo?: number,
+  stockRespaldo?: number
 ): OpcionVarianteProducto[] | null {
   if (!Array.isArray(variantes) || variantes.length === 0) return null;
 
@@ -399,6 +505,9 @@ export function normalizarVariantesPersonalizadas(
           ? pesoRespaldo
           : parseFloat(MULTIPLICADORES_ESCALA[rawSize].weight);
 
+    const stockRaw = obj.stock !== undefined && obj.stock !== '' ? Number(obj.stock) : NaN;
+    const tieneStockExplicito = Number.isFinite(stockRaw) && stockRaw >= 0;
+
     const labelRaw = typeof obj.label === 'string' ? obj.label.trim() : '';
     const label = rawSize === 'UNICA' ? 'Medida única' : labelRaw || `Escala ${rawSize}`;
 
@@ -408,16 +517,18 @@ export function normalizarVariantesPersonalizadas(
       dimensions,
       weightKg,
       priceCop: precioValido,
+      ...(tieneStockExplicito ? { stock: Math.floor(stockRaw) } : {}),
       skuSuffix: rawSize,
     });
   }
 
   if (resultado.length === 0) return null;
   const unica = resultado.find((v) => v.size === 'UNICA');
-  if (unica) return [unica];
-
   const orden: Record<TallaProducto, number> = { S: 0, M: 1, L: 2, UNICA: 3 };
-  return resultado.sort((a, b) => orden[a.size] - orden[b.size]);
+  const ordenadas = unica ? [unica] : resultado.sort((a, b) => orden[a.size] - orden[b.size]);
+  return stockRespaldo !== undefined || ordenadas.some((v) => typeof v.stock === 'number')
+    ? asegurarStockEnVariantes(ordenadas, stockRespaldo ?? 0)
+    : ordenadas;
 }
 
 export function recalcularPreciosVariantesExistentes(

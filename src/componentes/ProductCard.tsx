@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Box, Pencil, RotateCw, ShoppingBag, Tag, Trash2 } from 'lucide-react';
 import {
   calcularPrecioConDescuento,
+  obtenerPrimeraVarianteDisponible,
+  obtenerStockVariante,
   obtenerVariantePrincipal,
   tieneDescuentoActivo,
   type OpcionVarianteProducto,
@@ -36,7 +38,8 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
   alCancelarEliminar,
   alConfirmarEliminar,
 }) => {
-  const variantePorDefecto = obtenerVariantePrincipal(producto.variants);
+  const variantePorDefecto =
+    obtenerPrimeraVarianteDisponible(producto.variants) || obtenerVariantePrincipal(producto.variants);
   const [tallaActiva, setTallaActiva] = useState<TallaProducto>(
     variantePorDefecto?.size || 'UNICA'
   );
@@ -50,6 +53,9 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
   const varianteActiva =
     producto.variants.find((v) => v.size === tallaActiva) || variantePorDefecto;
 
+  const stockVariante = obtenerStockVariante(varianteActiva, producto.stockCount);
+  const varianteAgotada = stockVariante <= 0;
+
   const fotos = useMemo(() => {
     if (producto.imageUrls && producto.imageUrls.length > 0) return producto.imageUrls;
     return producto.imageUrl ? [producto.imageUrl] : [];
@@ -59,7 +65,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
   const [indiceActivo, setIndiceActivo] = useState<number>(0);
 
   const descuentoActivo =
-    producto.inStock && tieneDescuentoActivo(producto.discountActive, producto.discountPercent);
+    !varianteAgotada && tieneDescuentoActivo(producto.discountActive, producto.discountPercent);
   const porcentajeDescuento = descuentoActivo ? producto.discountPercent || 0 : 0;
   const precioOriginal = varianteActiva?.priceCop ?? producto.basePriceCop;
   const precioFinal = calcularPrecioConDescuento(
@@ -324,20 +330,24 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
         <div className="flex items-center justify-between gap-2">
           <span
             className={`font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 border ${
-              producto.stockCount > 2
+              stockVariante > 2
                 ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                : producto.stockCount > 0
+                : stockVariante > 0
                   ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
                   : 'border-red-500/30 bg-red-500/10 text-red-300'
             }`}
           >
-            {producto.stockCount > 2
-              ? `En stock · ${producto.stockCount} uds`
-              : producto.stockCount === 2
+            {stockVariante > 2
+              ? producto.variants.length > 1 && varianteActiva
+                ? `Talla ${varianteActiva.size} · ${stockVariante} uds`
+                : `En stock · ${stockVariante} uds`
+              : stockVariante === 2
                 ? '¡Últimas 2 uds!'
-                : producto.stockCount === 1
+                : stockVariante === 1
                   ? '¡Última unidad!'
-                  : 'Agotado'}
+                  : producto.variants.length > 1 && varianteActiva
+                    ? `Talla ${varianteActiva.size} agotada`
+                    : 'Agotado'}
           </span>
 
           {descuentoActivo && (
@@ -359,6 +369,8 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
             <div className="flex flex-wrap items-center gap-1.5">
               {producto.variants.map((v) => {
                 const seleccionada = v.size === varianteActiva?.size;
+                const stockV = obtenerStockVariante(v, producto.stockCount);
+                const sinStockV = stockV <= 0;
                 return (
                   <button
                     key={v.size}
@@ -369,11 +381,18 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                     }}
                     className={`px-2 py-0.5 font-mono text-[10px] uppercase border transition-colors ${
                       seleccionada
-                        ? 'bg-[#B6A17E] text-[#111313] border-[#B6A17E] font-bold'
-                        : 'bg-[#141718] text-[#C8C7C2] border-[#2A2E30] hover:border-[#B6A17E]/70 hover:text-[#F1F0EB]'
+                        ? sinStockV
+                          ? 'bg-red-950/70 text-red-200 border-red-400 font-bold'
+                          : 'bg-[#B6A17E] text-[#111313] border-[#B6A17E] font-bold'
+                        : sinStockV
+                          ? 'bg-[#141718] text-red-300/75 border-red-500/30 opacity-75 hover:opacity-100'
+                          : 'bg-[#141718] text-[#C8C7C2] border-[#2A2E30] hover:border-[#B6A17E]/70 hover:text-[#F1F0EB]'
                     }`}
                   >
-                    {v.size} · {v.dimensions}
+                    <span className={sinStockV ? 'line-through' : ''}>
+                      {v.size} · {v.dimensions}
+                    </span>
+                    {sinStockV && <span className="ml-1 text-[8px] text-red-300">· Agot.</span>}
                   </button>
                 );
               })}
@@ -418,7 +437,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
           >
             <button
               type="button"
-              disabled={!producto.inStock || producto.stockCount <= 0}
+              disabled={varianteAgotada}
               onClick={(e) => {
                 e.stopPropagation();
                 alComprarRapido(producto, varianteActiva);
@@ -426,7 +445,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
               className="px-3 py-1.5 bg-[#B6A17E] hover:bg-[#C7B390] disabled:bg-[#2A2E30] disabled:text-[#8C8C87] disabled:cursor-not-allowed text-[#111313] font-mono text-[10px] uppercase tracking-wider font-bold inline-flex items-center gap-1 transition-colors"
             >
               <ShoppingBag className="w-3 h-3" />
-              <span>{producto.inStock ? 'Añadir' : 'Agotado'}</span>
+              <span>{varianteAgotada ? 'Agotada' : 'Añadir'}</span>
             </button>
             <button
               type="button"

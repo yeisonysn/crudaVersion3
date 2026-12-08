@@ -3,7 +3,9 @@ import {
   calcularCostoEnvio,
   calcularPrecioConDescuento,
   calcularPrecioStlPorEscala,
+  formatearEtiquetaTalla,
   obtenerRecargoAcabado,
+  obtenerStockVariante,
   tieneDescuentoActivo,
   type ProductoCatalogo,
   type ZonaEnvioId,
@@ -35,7 +37,7 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
   const agregarAlCarrito = useCallback(
     (item: Omit<ItemCarrito, 'cartItemId'>) => {
       if (item.maxStock !== undefined && item.maxStock <= 0) {
-        notificar?.(`"${item.name}" está agotado en este momento.`);
+        notificar?.(`La ${formatearEtiquetaTalla(item.size)} de "${item.name}" está agotada en este momento.`);
         return;
       }
 
@@ -44,15 +46,18 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
       let modificado = false;
 
       setCarrito((prev) => {
-        const totalProductoEnCarrito = prev
-          .filter((existente) => existente.productId === item.productId)
+        const totalVarianteEnCarrito = prev
+          .filter((existente) => existente.productId === item.productId && existente.size === item.size)
           .reduce((acc, existente) => acc + existente.quantity, 0);
 
         const limiteStock = item.maxStock !== undefined ? Math.max(0, item.maxStock) : 50;
-        const disponibleRestante = Math.max(0, Math.min(50 - totalProductoEnCarrito, limiteStock - totalProductoEnCarrito));
+        const disponibleRestante = Math.max(
+          0,
+          Math.min(50 - totalVarianteEnCarrito, limiteStock - totalVarianteEnCarrito)
+        );
 
         if (item.maxStock !== undefined && disponibleRestante <= 0) {
-          mensajeResultado = `Ya tienes el máximo disponible en stock (${item.maxStock} uds) de "${item.name}".`;
+          mensajeResultado = `Ya tienes el máximo disponible en stock (${item.maxStock} uds) para ${formatearEtiquetaTalla(item.size)} de "${item.name}".`;
           return prev;
         }
 
@@ -62,7 +67,7 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
         );
 
         if (item.maxStock !== undefined && cantidadAAgregar < item.quantity) {
-          mensajeResultado = `Se agregaron ${cantidadAAgregar} ud(s) de "${item.name}" (límite por inventario disponible: ${item.maxStock}).`;
+          mensajeResultado = `Se agregaron ${cantidadAAgregar} ud(s) de "${item.name}" (${formatearEtiquetaTalla(item.size)}, máx. ${item.maxStock} en stock).`;
         }
 
         const indiceExistente = prev.findIndex(
@@ -112,10 +117,10 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
 
         if (delta > 0 && objetivo.maxStock !== undefined) {
           const totalEnCarrito = prev
-            .filter((i) => i.productId === objetivo.productId)
+            .filter((i) => i.productId === objetivo.productId && i.size === objetivo.size)
             .reduce((acc, i) => acc + i.quantity, 0);
           if (totalEnCarrito + delta > objetivo.maxStock) {
-            avisoLimite = `Stock máximo alcanzado para "${objetivo.name}" (${objetivo.maxStock} uds disponibles).`;
+            avisoLimite = `Stock máximo alcanzado en ${formatearEtiquetaTalla(objetivo.size)} de "${objetivo.name}" (${objetivo.maxStock} uds).`;
             return prev;
           }
         }
@@ -174,9 +179,16 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
             }
             const variante = varianteExistente || prod.variants[0];
             const sizeFinal = variante ? variante.size : item.size;
+            const stockVariante = obtenerStockVariante(variante, prod.stockCount);
+            if (stockVariante <= 0) {
+              huboCambios = true;
+              eliminados += 1;
+              return null;
+            }
 
-            const yaUsado = usadoPorProducto.get(prod.id) || 0;
-            const disponibleParaLinea = Math.max(0, prod.stockCount - yaUsado);
+            const claveUso = `${prod.id}::${sizeFinal}`;
+            const yaUsado = usadoPorProducto.get(claveUso) || 0;
+            const disponibleParaLinea = Math.max(0, stockVariante - yaUsado);
             if (disponibleParaLinea <= 0) {
               huboCambios = true;
               eliminados += 1;
@@ -188,7 +200,7 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
               huboCambios = true;
               ajustadosPorStock += 1;
             }
-            usadoPorProducto.set(prod.id, yaUsado + cantidadFinal);
+            usadoPorProducto.set(claveUso, yaUsado + cantidadFinal);
 
             const precioBase = variante
               ? variante.priceCop
@@ -205,7 +217,7 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
               precioActualizado !== item.unitPrice ||
               originalActualizado !== item.originalUnitPrice ||
               discountPercentActualizado !== item.discountPercent ||
-              item.maxStock !== prod.stockCount ||
+              item.maxStock !== stockVariante ||
               cantidadFinal !== item.quantity ||
               prod.name !== item.name
             ) {
@@ -217,7 +229,7 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
                 unitPrice: precioActualizado,
                 originalUnitPrice: originalActualizado,
                 discountPercent: discountPercentActualizado,
-                maxStock: prod.stockCount,
+                maxStock: stockVariante,
                 quantity: cantidadFinal,
               };
             }

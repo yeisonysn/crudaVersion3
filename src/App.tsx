@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Activity, CheckCircle2, Clock3, LogOut, Package, Plus, ShieldCheck, Tag, X, XCircle } from 'lucide-react';
-import type { ProductoCatalogo } from '../compartido/catalogo';
+import {
+  ACABADOS_COLORES,
+  calcularPrecioConDescuento,
+  tieneDescuentoActivo,
+  type OpcionVarianteProducto,
+  type ProductoCatalogo,
+  type TallaProducto,
+} from '../compartido/catalogo';
 import { TELEFONO_WHATSAPP } from '../compartido/constantes';
 import { DrawerChatIa } from './chat/DrawerChatIa';
 import { BarraPromociones } from './componentes/BarraPromociones';
@@ -57,6 +64,7 @@ export function App() {
   } = usarCarrito(mostrarToast);
 
   const [productoActivoId, setProductoActivoId] = useState<string | null>(null);
+  const [tallaInicialModal, setTallaInicialModal] = useState<TallaProducto | undefined>(undefined);
   const [carritoAbierto, setCarritoAbierto] = useState<boolean>(false);
   const [rastreoAbierto, setRastreoAbierto] = useState<boolean>(false);
   const [adminAbierto, setAdminAbierto] = useState<boolean>(false);
@@ -126,6 +134,44 @@ export function App() {
     if (!cargadoDesdeServidor) return;
     sincronizarConCatalogo(todosLosProductos);
   }, [cargadoDesdeServidor, todosLosProductos, sincronizarConCatalogo]);
+
+  const abrirDetalleProducto = useCallback((prod: ProductoCatalogo, tallaInicial?: TallaProducto) => {
+    setProductoActivoId(prod.id);
+    setTallaInicialModal(tallaInicial);
+  }, []);
+
+  const manejarCompraRapida = useCallback(
+    (producto: ProductoCatalogo, variante: OpcionVarianteProducto) => {
+      if (!producto.inStock || producto.stockCount <= 0) {
+        mostrarToast(`"${producto.name}" está agotado en este momento.`);
+        return;
+      }
+      const acabadoBase =
+        ACABADOS_COLORES.find((f) => f.hex.toLowerCase() === producto.defaultColorHex.toLowerCase()) ||
+        ACABADOS_COLORES[0];
+      const descuentoActivo = tieneDescuentoActivo(producto.discountActive, producto.discountPercent);
+      const pct = descuentoActivo ? producto.discountPercent || 0 : 0;
+      const precioOriginal = variante.priceCop + acabadoBase.surchargeCop;
+      const precioFinal = calcularPrecioConDescuento(precioOriginal, descuentoActivo, pct);
+
+      agregarAlCarrito({
+        productId: producto.id,
+        sku: `${producto.reference}-${variante.size}-${acabadoBase.id}`,
+        name: producto.name,
+        size: variante.size,
+        finish: acabadoBase.name,
+        colorHex: acabadoBase.hex,
+        unitPrice: precioFinal,
+        originalUnitPrice: descuentoActivo ? precioOriginal : undefined,
+        discountPercent: descuentoActivo ? pct : undefined,
+        maxStock: producto.stockCount,
+        quantity: 1,
+        isCustomStl: producto.geometryType === 'stl',
+        leadTimeDays: producto.leadTimeDays,
+      });
+    },
+    [agregarAlCarrito, mostrarToast]
+  );
 
   const irAColeccion = useCallback(() => {
     document.getElementById('coleccion')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -204,7 +250,7 @@ export function App() {
         <BarraPromociones
           productos={todosLosProductos}
           alVerOfertas={irAOfertas}
-          alSeleccionarProducto={(prod) => setProductoActivoId(prod.id)}
+          alSeleccionarProducto={(prod) => abrirDetalleProducto(prod)}
         />
 
         <Encabezado
@@ -287,7 +333,8 @@ export function App() {
 
           <CatalogoSeccion
             productos={todosLosProductos}
-            alSeleccionarProducto={(prod: ProductoCatalogo) => setProductoActivoId(prod.id)}
+            alSeleccionarProducto={abrirDetalleProducto}
+            alComprarRapido={manejarCompraRapida}
             modoAdmin={Boolean(adminToken)}
             adminToken={adminToken}
             abrirCreacionDesdeBarra={abrirCreacionDesdeBarra}
@@ -315,7 +362,11 @@ export function App() {
 
         <ModalProducto
           producto={productoActivo}
-          alCerrar={() => setProductoActivoId(null)}
+          tallaInicial={tallaInicialModal}
+          alCerrar={() => {
+            setProductoActivoId(null);
+            setTallaInicialModal(undefined);
+          }}
           alAgregarAlCarrito={agregarAlCarrito}
         />
 

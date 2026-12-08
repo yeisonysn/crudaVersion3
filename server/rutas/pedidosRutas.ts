@@ -132,7 +132,10 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
 
   for (const item of items) {
     const cantidad = Math.max(1, Math.min(50, Math.round(Number(item.quantity) || 1)));
-    const talla = (['S', 'M', 'L'].includes(String(item.size)) ? String(item.size) : 'M') as TallaProducto;
+    const tallaSolicitada = String(item.size || '').trim().toUpperCase();
+    const talla = (['S', 'M', 'L', 'UNICA'].includes(tallaSolicitada)
+      ? tallaSolicitada
+      : 'M') as TallaProducto;
     const sku = String(item.sku || '').trim();
     const skuUpper = sku.toUpperCase();
     const acabado = String(item.finish || 'Gris Cemento Puro');
@@ -152,15 +155,30 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
       return;
     }
 
+    const variantesDisponibles = productoServidor.variantes || [];
+    let variante = variantesDisponibles.find((v) => v.size === talla);
+    let tallaFinal: TallaProducto = talla;
+
+    if (variantesDisponibles.length > 0 && !variante) {
+      if (variantesDisponibles.length === 1) {
+        variante = variantesDisponibles[0];
+        tallaFinal = variante.size;
+      } else {
+        res.status(400).json({
+          error: `La talla "${talla}" ya no está disponible para "${productoServidor.nombre}". Actualiza tu carrito.`,
+        });
+        return;
+      }
+    }
+
     cantidadesPorProducto.set(
       productoServidor.id,
       (cantidadesPorProducto.get(productoServidor.id) || 0) + cantidad
     );
 
-    const variante = productoServidor.variantes?.find((v) => v.size === talla);
     const precioBaseTalla = variante
       ? variante.priceCop
-      : calcularPrecioStlPorEscala(productoServidor.precio, talla);
+      : calcularPrecioStlPorEscala(productoServidor.precio, tallaFinal);
     const precioOriginalUnitario = precioBaseTalla + recargoAcabado;
     const descuentoOk = tieneDescuentoActivo(
       productoServidor.descuentoActivo,
@@ -180,7 +198,7 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
       productId: productoServidor.id,
       sku: sku || productoServidor.referencia || productoServidor.sku || productoServidor.id,
       name: productoServidor.nombre,
-      size: talla,
+      size: tallaFinal,
       finish: acabado,
       colorHex: String(item.colorHex || productoServidor.color || '#A7A7A2'),
       unitPrice: precioUnitarioVerificado,

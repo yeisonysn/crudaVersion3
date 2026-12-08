@@ -13,12 +13,18 @@ import {
 } from 'lucide-react';
 import {
   ACABADOS_COLORES,
+  MULTIPLICADORES_ESCALA,
+  TALLAS_CON_ESCALA,
   calcularPrecioConDescuento,
   calcularPrecioStlPorEscala,
+  esProductoMedidaUnica,
   normalizarPorcentajeDescuento,
+  obtenerVariantePrincipal,
   tieneDescuentoActivo,
   type ColeccionProducto,
+  type OpcionVarianteProducto,
   type ProductoCatalogo,
+  type TallaProducto,
 } from '../../compartido/catalogo';
 import { actualizarMatera, subirMatera } from '../servicios/materasServicio';
 import type { MateraStlServidor } from '../tipos/tienda';
@@ -47,6 +53,35 @@ const COLECCIONES_DISPONIBLES: readonly ColeccionProducto[] = [
   'Serie Biomórfica',
 ];
 
+type TallaEscala = Exclude<TallaProducto, 'UNICA'>;
+
+interface EstadoFilaTalla {
+  activa: boolean;
+  priceCop: string;
+  dimensions: string;
+  weightKg: string;
+  label: string;
+}
+
+function inicializarFilasTallas(producto?: ProductoCatalogo): Record<TallaEscala, EstadoFilaTalla> {
+  const precioBase = producto?.basePriceCop ?? 45000;
+  const resultado = {} as Record<TallaEscala, EstadoFilaTalla>;
+  const tieneVariantes = Boolean(producto?.variants && producto.variants.length > 0 && !esProductoMedidaUnica(producto?.variants));
+
+  for (const size of TALLAS_CON_ESCALA) {
+    const existente = producto?.variants.find((v) => v.size === size);
+    const activa = tieneVariantes ? Boolean(existente) : true;
+    resultado[size] = {
+      activa,
+      label: existente?.label || `Escala ${size}`,
+      priceCop: String(existente?.priceCop ?? calcularPrecioStlPorEscala(precioBase, size)),
+      dimensions: existente?.dimensions || MULTIPLICADORES_ESCALA[size].dimensions,
+      weightKg: String(existente?.weightKg ?? parseFloat(MULTIPLICADORES_ESCALA[size].weight)),
+    };
+  }
+  return resultado;
+}
+
 function esErrorDeSesion(mensaje: string): boolean {
   const m = mensaje.toLowerCase();
   return m.includes('expirada') || m.includes('token inválido') || m.includes('token de autenticación');
@@ -67,6 +102,22 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
 
   const [nombre, setNombre] = useState<string>(productoInicial?.name || '');
   const [precio, setPrecio] = useState<string>(String(productoInicial?.basePriceCop ?? 45000));
+  const [modoTallas, setModoTallas] = useState<'unica' | 'sml'>(() =>
+    esProductoMedidaUnica(productoInicial?.variants) ? 'unica' : 'sml'
+  );
+  const [medidaUnica, setMedidaUnica] = useState<string>(() => {
+    const varUnica = productoInicial?.variants.find((v) => v.size === 'UNICA');
+    const varPrincipal = obtenerVariantePrincipal(productoInicial?.variants);
+    return varUnica?.dimensions || varPrincipal?.dimensions || MULTIPLICADORES_ESCALA.UNICA.dimensions;
+  });
+  const [pesoUnico, setPesoUnico] = useState<string>(() => {
+    const varUnica = productoInicial?.variants.find((v) => v.size === 'UNICA');
+    const varPrincipal = obtenerVariantePrincipal(productoInicial?.variants);
+    return String(varUnica?.weightKg ?? varPrincipal?.weightKg ?? 8.2);
+  });
+  const [filasTallas, setFilasTallas] = useState<Record<TallaEscala, EstadoFilaTalla>>(() =>
+    inicializarFilasTallas(productoInicial)
+  );
   const [stock, setStock] = useState<string>(String(productoInicial?.stockCount ?? 3));
   const [descuentoActivo, setDescuentoActivo] = useState<boolean>(
     tieneDescuentoActivo(productoInicial?.discountActive, productoInicial?.discountPercent)
@@ -119,7 +170,58 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
   const stockNumerico = Math.max(0, Math.floor(Number(stock) || 0));
   const porcentajeNumerico = normalizarPorcentajeDescuento(porcentajeDescuento);
   const promoPreviewActiva = descuentoActivo && porcentajeNumerico > 0;
-  const precioFinalM = calcularPrecioConDescuento(precioNumerico, promoPreviewActiva, porcentajeNumerico);
+
+  const tallasActivas = TALLAS_CON_ESCALA.filter((s) => filasTallas[s].activa);
+  const variantesPreview: OpcionVarianteProducto[] =
+    modoTallas === 'unica'
+      ? [
+          {
+            size: 'UNICA',
+            label: 'Medida única',
+            dimensions: medidaUnica.trim() || MULTIPLICADORES_ESCALA.UNICA.dimensions,
+            weightKg: Math.max(0.1, parseFloat(pesoUnico) || 8.2),
+            priceCop: precioNumerico,
+            skuSuffix: 'UNICA',
+          },
+        ]
+      : tallasActivas.map((size) => {
+          const fila = filasTallas[size];
+          return {
+            size,
+            label: fila.label || `Escala ${size}`,
+            dimensions: fila.dimensions.trim() || MULTIPLICADORES_ESCALA[size].dimensions,
+            weightKg: Math.max(0.1, parseFloat(fila.weightKg) || parseFloat(MULTIPLICADORES_ESCALA[size].weight)),
+            priceCop: Math.max(0, Math.round(Number(fila.priceCop) || 0)),
+            skuSuffix: size,
+          };
+        });
+
+  const variantePrincipalPreview = obtenerVariantePrincipal(variantesPreview);
+  const precioPrincipalPreview = variantePrincipalPreview?.priceCop ?? precioNumerico;
+  const precioFinalM = calcularPrecioConDescuento(precioPrincipalPreview, promoPreviewActiva, porcentajeNumerico);
+
+  const actualizarFilaTalla = (size: TallaEscala, cambios: Partial<EstadoFilaTalla>) => {
+    setFilasTallas((prev) => ({
+      ...prev,
+      [size]: { ...prev[size], ...cambios },
+    }));
+    if (cambios.priceCop !== undefined && (size === 'M' || tallasActivas.length === 1)) {
+      setPrecio(cambios.priceCop);
+    }
+  };
+
+  const alternarTalla = (size: TallaEscala) => {
+    setFilasTallas((prev) => {
+      const activas = TALLAS_CON_ESCALA.filter((s) => prev[s].activa);
+      if (prev[size].activa && activas.length <= 1) {
+        return prev;
+      }
+      return {
+        ...prev,
+        [size]: { ...prev[size], activa: !prev[size].activa },
+      };
+    });
+  };
 
   const manejarSeleccionFotos = (e: React.ChangeEvent<HTMLInputElement>) => {
     const lista = Array.from(e.target.files || []);
@@ -171,8 +273,16 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
       setError('El nombre de la matera es obligatorio.');
       return;
     }
-    if (!Number.isFinite(Number(precio)) || Number(precio) < 0) {
+    if (modoTallas === 'unica' && (!Number.isFinite(Number(precio)) || Number(precio) < 0)) {
       setError('Ingresa un precio válido en COP.');
+      return;
+    }
+    if (modoTallas === 'unica' && !medidaUnica.trim()) {
+      setError('Ingresa las medidas de la matera (ej. Ø 26 × H 30 cm).');
+      return;
+    }
+    if (modoTallas === 'sml' && variantesPreview.length === 0) {
+      setError('Activa al menos una talla (S, M o L) o cambia a Medida única.');
       return;
     }
     if (!Number.isFinite(Number(stock)) || Number(stock) < 0) {
@@ -190,7 +300,10 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
     try {
       const fd = new FormData();
       fd.append('nombre', nombre.trim());
-      fd.append('precio', String(precioNumerico));
+      fd.append('precio', String(precioPrincipalPreview));
+      fd.append('dimensiones', variantePrincipalPreview?.dimensions || medidaUnica.trim());
+      fd.append('pesoKg', String(variantePrincipalPreview?.weightKg ?? (parseFloat(pesoUnico) || 8.2)));
+      fd.append('variantes', JSON.stringify(variantesPreview));
       fd.append('stock', String(stockNumerico));
       fd.append('descuentoActivo', descuentoActivo ? 'true' : 'false');
       fd.append('porcentajeDescuento', descuentoActivo ? String(porcentajeNumerico) : '0');
@@ -282,22 +395,7 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
           />
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-          <div>
-            <label className="block font-mono text-[10px] uppercase tracking-wider text-[#A7A7A2] mb-1">
-              Precio Base M (COP) *
-            </label>
-            <input
-              type="number"
-              required
-              min="0"
-              step="1000"
-              value={precio}
-              onChange={(e) => setPrecio(e.target.value)}
-              className="w-full bg-[#111313] border border-[#2A2E30] focus:border-[#B6A17E] px-2.5 py-2 font-mono text-[#F1F0EB] outline-none"
-            />
-          </div>
-
+        <div className="grid grid-cols-2 gap-2.5">
           <div>
             <label className="block font-mono text-[10px] uppercase tracking-wider text-[#A7A7A2] mb-1">
               Stock (uds) *
@@ -313,7 +411,7 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
             />
           </div>
 
-          <div className="col-span-2 sm:col-span-1">
+          <div>
             <label className="block font-mono text-[10px] uppercase tracking-wider text-[#A7A7A2] mb-1">
               Colección
             </label>
@@ -329,6 +427,178 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
               ))}
             </select>
           </div>
+        </div>
+
+        {/* Tamaños y Medidas exactas */}
+        <div className="p-2.5 bg-[#111313] border border-[#2A2E30] space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#B6A17E]">
+              Tamaños &amp; Medidas
+            </span>
+            <div className="inline-flex border border-[#2A2E30] bg-[#181B1C]">
+              <button
+                type="button"
+                onClick={() => setModoTallas('unica')}
+                className={`px-2 py-1 font-mono text-[9px] uppercase transition-colors ${
+                  modoTallas === 'unica'
+                    ? 'bg-[#B6A17E] text-[#111313] font-bold'
+                    : 'text-[#A7A7A2] hover:text-[#F1F0EB]'
+                }`}
+              >
+                Medida única
+              </button>
+              <button
+                type="button"
+                onClick={() => setModoTallas('sml')}
+                className={`px-2 py-1 font-mono text-[9px] uppercase transition-colors ${
+                  modoTallas === 'sml'
+                    ? 'bg-[#B6A17E] text-[#111313] font-bold'
+                    : 'text-[#A7A7A2] hover:text-[#F1F0EB]'
+                }`}
+              >
+                Tallas S / M / L
+              </button>
+            </div>
+          </div>
+
+          {modoTallas === 'unica' ? (
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="block font-mono text-[9px] uppercase text-[#8C8C87] mb-1">
+                  Precio (COP) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min="0"
+                  step="1000"
+                  value={precio}
+                  onChange={(e) => setPrecio(e.target.value)}
+                  className="w-full bg-[#181B1C] border border-[#2A2E30] focus:border-[#B6A17E] px-2 py-1.5 font-mono text-[11px] text-[#F1F0EB] outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-mono text-[9px] uppercase text-[#8C8C87] mb-1">
+                  Medidas *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={medidaUnica}
+                  onChange={(e) => setMedidaUnica(e.target.value)}
+                  placeholder="Ø 26 × H 30 cm"
+                  className="w-full bg-[#181B1C] border border-[#2A2E30] focus:border-[#B6A17E] px-2 py-1.5 font-mono text-[11px] text-[#F1F0EB] outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-mono text-[9px] uppercase text-[#8C8C87] mb-1">
+                  Peso (kg)
+                </label>
+                <input
+                  type="number"
+                  min="0.1"
+                  step="0.1"
+                  value={pesoUnico}
+                  onChange={(e) => setPesoUnico(e.target.value)}
+                  className="w-full bg-[#181B1C] border border-[#2A2E30] focus:border-[#B6A17E] px-2 py-1.5 font-mono text-[11px] text-[#F1F0EB] outline-none"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  {TALLAS_CON_ESCALA.map((size) => {
+                    const activa = filasTallas[size].activa;
+                    return (
+                      <button
+                        key={size}
+                        type="button"
+                        onClick={() => alternarTalla(size)}
+                        className={`px-2.5 py-1 font-mono text-[10px] uppercase border transition-colors ${
+                          activa
+                            ? 'bg-[#B6A17E]/20 border-[#B6A17E] text-[#F1F0EB] font-bold'
+                            : 'bg-[#181B1C] border-[#2A2E30] text-[#8C8C87] hover:text-[#F1F0EB]'
+                        }`}
+                      >
+                        {activa ? `✓ ${size}` : `+ ${size}`}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="font-mono text-[9px] text-[#8C8C87]">
+                  Activa o quita tallas
+                </span>
+              </div>
+
+              <div className="space-y-1.5">
+                {tallasActivas.map((size) => {
+                  const fila = filasTallas[size];
+                  return (
+                    <div
+                      key={size}
+                      className="p-2 bg-[#181B1C] border border-[#2A2E30] space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] font-bold text-[#B6A17E] uppercase">
+                          Talla {size}
+                        </span>
+                        {tallasActivas.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => alternarTalla(size)}
+                            className="font-mono text-[9px] uppercase text-[#8C8C87] hover:text-red-300 inline-flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Quitar</span>
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <div>
+                          <label className="block font-mono text-[8px] uppercase text-[#8C8C87] mb-0.5">
+                            Precio COP
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="1000"
+                            value={fila.priceCop}
+                            onChange={(e) => actualizarFilaTalla(size, { priceCop: e.target.value })}
+                            className="w-full bg-[#111313] border border-[#2A2E30] focus:border-[#B6A17E] px-1.5 py-1 font-mono text-[10px] text-[#F1F0EB] outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-mono text-[8px] uppercase text-[#8C8C87] mb-0.5">
+                            Medidas
+                          </label>
+                          <input
+                            type="text"
+                            value={fila.dimensions}
+                            onChange={(e) => actualizarFilaTalla(size, { dimensions: e.target.value })}
+                            className="w-full bg-[#111313] border border-[#2A2E30] focus:border-[#B6A17E] px-1.5 py-1 font-mono text-[10px] text-[#F1F0EB] outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-mono text-[8px] uppercase text-[#8C8C87] mb-0.5">
+                            Peso kg
+                          </label>
+                          <input
+                            type="number"
+                            min="0.1"
+                            step="0.1"
+                            value={fila.weightKg}
+                            onChange={(e) => actualizarFilaTalla(size, { weightKg: e.target.value })}
+                            className="w-full bg-[#111313] border border-[#2A2E30] focus:border-[#B6A17E] px-1.5 py-1 font-mono text-[10px] text-[#F1F0EB] outline-none"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="p-2.5 bg-[#111313] border border-[#2A2E30] space-y-2">
@@ -364,7 +634,7 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
                 />
               </div>
               <div className="font-mono text-[10px] flex items-center gap-1.5">
-                <span className="text-[#8C8C87] line-through">${formatearPrecioCop(precioNumerico)}</span>
+                <span className="text-[#8C8C87] line-through">${formatearPrecioCop(precioPrincipalPreview)}</span>
                 <span className="text-[#F38C5C] font-bold">→ ${formatearPrecioCop(precioFinalM)} COP</span>
               </div>
             </div>
@@ -372,11 +642,16 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
         </div>
 
         <div className="px-2.5 py-1.5 bg-[#111313] border border-[#2A2E30] font-mono text-[10px] text-[#A7A7A2] flex flex-wrap items-center justify-between gap-1">
-          <span>Wompi S/M/L:</span>
+          <span>Wompi:</span>
           <span className="text-[#B6A17E]">
-            S ${formatearPrecioCop(calcularPrecioConDescuento(calcularPrecioStlPorEscala(precioNumerico, 'S'), promoPreviewActiva, porcentajeNumerico))} · M $
-            {formatearPrecioCop(calcularPrecioConDescuento(calcularPrecioStlPorEscala(precioNumerico, 'M'), promoPreviewActiva, porcentajeNumerico))} · L $
-            {formatearPrecioCop(calcularPrecioConDescuento(calcularPrecioStlPorEscala(precioNumerico, 'L'), promoPreviewActiva, porcentajeNumerico))}
+            {variantesPreview
+              .map(
+                (v) =>
+                  `${v.size === 'UNICA' ? 'Única' : v.size} $${formatearPrecioCop(
+                    calcularPrecioConDescuento(v.priceCop, promoPreviewActiva, porcentajeNumerico)
+                  )}`
+              )
+              .join(' · ')}
           </span>
         </div>
 

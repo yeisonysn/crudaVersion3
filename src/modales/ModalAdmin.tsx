@@ -12,8 +12,9 @@ import {
 } from 'lucide-react';
 import {
   calcularPrecioConDescuento,
-  calcularPrecioStlPorEscala,
   normalizarPorcentajeDescuento,
+  obtenerVariantePrincipal,
+  recalcularPreciosVariantesExistentes,
   tieneDescuentoActivo,
   type ProductoCatalogo,
 } from '../../compartido/catalogo';
@@ -593,7 +594,9 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
 
                             <div>
                               <label className="block font-mono text-[9px] uppercase text-[#8C8C87] mb-1">
-                                Precio Base M (COP)
+                                {prod.variants.length <= 1
+                                  ? 'Precio (COP)'
+                                  : `Precio Base ${obtenerVariantePrincipal(prod.variants)?.size || 'M'} (COP)`}
                               </label>
                               <input
                                 type="number"
@@ -711,9 +714,13 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                           </div>
 
                           <span className="text-[#8C8C87]">
-                            S ${formatearPrecioCop(calcularPrecioConDescuento(calcularPrecioStlPorEscala(precioNum, 'S'), promoActiva, pctNum))} · M $
-                            {formatearPrecioCop(calcularPrecioConDescuento(calcularPrecioStlPorEscala(precioNum, 'M'), promoActiva, pctNum))} · L $
-                            {formatearPrecioCop(calcularPrecioConDescuento(calcularPrecioStlPorEscala(precioNum, 'L'), promoActiva, pctNum))}
+                            {recalcularPreciosVariantesExistentes(prod.variants, precioNum, prod.basePriceCop)
+                              .map((v) => {
+                                const etiqueta = v.size === 'UNICA' ? `Medida única (${v.dimensions})` : v.size;
+                                const precioVar = calcularPrecioConDescuento(v.priceCop, promoActiva, pctNum);
+                                return `${etiqueta}: $${formatearPrecioCop(precioVar)}`;
+                              })
+                              .join(' · ')}
                           </span>
                         </div>
                       </div>

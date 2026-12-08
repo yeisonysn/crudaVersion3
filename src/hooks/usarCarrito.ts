@@ -166,6 +166,15 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
               return null;
             }
 
+            const varianteExistente = prod.variants.find((v) => v.size === item.size);
+            if (prod.variants.length > 0 && !varianteExistente && prod.variants.length > 1) {
+              huboCambios = true;
+              eliminados += 1;
+              return null;
+            }
+            const variante = varianteExistente || prod.variants[0];
+            const sizeFinal = variante ? variante.size : item.size;
+
             const yaUsado = usadoPorProducto.get(prod.id) || 0;
             const disponibleParaLinea = Math.max(0, prod.stockCount - yaUsado);
             if (disponibleParaLinea <= 0) {
@@ -181,10 +190,9 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
             }
             usadoPorProducto.set(prod.id, yaUsado + cantidadFinal);
 
-            const variante = prod.variants.find((v) => v.size === item.size);
             const precioBase = variante
               ? variante.priceCop
-              : calcularPrecioStlPorEscala(prod.basePriceCop, item.size);
+              : calcularPrecioStlPorEscala(prod.basePriceCop, sizeFinal);
             const precioOriginal = precioBase + obtenerRecargoAcabado(item.finish);
             const descActivo = tieneDescuentoActivo(prod.discountActive, prod.discountPercent);
             const pct = descActivo ? prod.discountPercent || 0 : 0;
@@ -193,6 +201,7 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
             const discountPercentActualizado = descActivo ? pct : undefined;
 
             if (
+              sizeFinal !== item.size ||
               precioActualizado !== item.unitPrice ||
               originalActualizado !== item.originalUnitPrice ||
               discountPercentActualizado !== item.discountPercent ||
@@ -203,6 +212,7 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
               huboCambios = true;
               return {
                 ...item,
+                size: sizeFinal,
                 name: prod.name,
                 unitPrice: precioActualizado,
                 originalUnitPrice: originalActualizado,

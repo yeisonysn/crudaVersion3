@@ -17,6 +17,7 @@ import {
   calcularPrecioStlPorEscala,
   obtenerPrecioBaseCatalogo,
   obtenerRecargoAcabado,
+  obtenerVariantePrincipal,
   tieneDescuentoActivo,
   type ProductoCatalogo,
   type TallaProducto,
@@ -134,21 +135,27 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
   const productoCatalogoActivo = esStl && stlActivo
     ? productosCatalogo?.find((p) => p.id === stlActivo.id)
     : productoProceduralCatalogo;
-  const varianteProceduralActiva = productoProceduralCatalogo?.variants.find(
-    (v) => v.size === escalaSeleccionada
-  );
+
+  const variantesDisponibles = productoCatalogoActivo?.variants || [];
+  useEffect(() => {
+    if (variantesDisponibles.length > 0 && !variantesDisponibles.some((v) => v.size === escalaSeleccionada)) {
+      setEscalaSeleccionada(obtenerVariantePrincipal(variantesDisponibles)?.size || variantesDisponibles[0].size);
+    }
+  }, [variantesDisponibles, escalaSeleccionada]);
+
+  const varianteCatalogoActiva =
+    variantesDisponibles.find((v) => v.size === escalaSeleccionada) ||
+    obtenerVariantePrincipal(variantesDisponibles);
   const precioProceduralBase =
-    varianteProceduralActiva?.priceCop ??
+    varianteCatalogoActiva?.priceCop ??
     obtenerPrecioBaseCatalogo(modeloProcedural.codigo, escalaSeleccionada) ??
     45000;
 
   const dimensionesActivas =
-    !esStl && varianteProceduralActiva
-      ? varianteProceduralActiva.dimensions
-      : MULTIPLICADORES_ESCALA[escalaSeleccionada].dimensions;
+    varianteCatalogoActiva?.dimensions || MULTIPLICADORES_ESCALA[escalaSeleccionada].dimensions;
   const pesoActivo =
-    !esStl && varianteProceduralActiva
-      ? `${varianteProceduralActiva.weightKg} kg`
+    varianteCatalogoActiva
+      ? `${varianteCatalogoActiva.weightKg} kg`
       : MULTIPLICADORES_ESCALA[escalaSeleccionada].weight;
 
   const stockDisponible = productoCatalogoActivo
@@ -158,9 +165,12 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
       : 5;
   const agotado = stockDisponible <= 0;
 
-  const precioOriginalCalculado = esStl && stlActivo
-    ? calcularPrecioStlPorEscala(stlActivo.precio, escalaSeleccionada, acabadoActivo)
-    : precioProceduralBase + obtenerRecargoAcabado(acabadoActivo);
+  const precioOriginalCalculado =
+    varianteCatalogoActiva
+      ? varianteCatalogoActiva.priceCop + obtenerRecargoAcabado(acabadoActivo)
+      : esStl && stlActivo
+        ? calcularPrecioStlPorEscala(stlActivo.precio, escalaSeleccionada, acabadoActivo)
+        : precioProceduralBase + obtenerRecargoAcabado(acabadoActivo);
 
   const descuentoActivo =
     !agotado &&
@@ -285,23 +295,42 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
 
             <div className="pt-1">
               <span className="block font-mono text-[10px] uppercase tracking-widest text-[#9AA8B2] mb-2">
-                Tamaño / Escala
+                {variantesDisponibles.length <= 1 ? 'Medida disponible' : 'Tamaño / Talla'}
               </span>
-              <div className="grid grid-cols-3 gap-2">
-                {(['S', 'M', 'L'] as const).map((sz) => (
-                  <button
-                    key={sz}
-                    type="button"
-                    onClick={() => setEscalaSeleccionada(sz)}
-                    className={`py-2 px-3 font-mono text-xs uppercase transition-all border ${escalaSeleccionada === sz
-                      ? 'border-[#D95D24] bg-[#D95D24] text-white font-bold shadow-sm'
-                      : 'border-white/20 bg-white/5 text-[#C4CFD6] hover:border-white'
+              {variantesDisponibles.length === 1 ? (
+                <div className="py-2 px-3 border border-[#D95D24]/70 bg-[#D95D24]/15 text-white font-mono text-xs flex items-center justify-between">
+                  <span className="font-bold">
+                    {variantesDisponibles[0].size === 'UNICA'
+                      ? 'Medida única'
+                      : `Talla ${variantesDisponibles[0].size}`}
+                  </span>
+                  <span className="text-[11px] text-[#D5DFE5]">{variantesDisponibles[0].dimensions}</span>
+                </div>
+              ) : (
+                <div
+                  className={`grid gap-2 ${
+                    variantesDisponibles.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
+                  }`}
+                >
+                  {(variantesDisponibles.length > 0
+                    ? variantesDisponibles.map((v) => v.size)
+                    : (['S', 'M', 'L'] as const)
+                  ).map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => setEscalaSeleccionada(sz)}
+                      className={`py-2 px-3 font-mono text-xs uppercase transition-all border ${
+                        escalaSeleccionada === sz
+                          ? 'border-[#D95D24] bg-[#D95D24] text-white font-bold shadow-sm'
+                          : 'border-white/20 bg-white/5 text-[#C4CFD6] hover:border-white'
                       }`}
-                  >
-                    {sz}
-                  </button>
-                ))}
-              </div>
+                    >
+                      {sz === 'UNICA' ? 'Única' : sz}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="pt-3 border-t border-white/15 space-y-2">

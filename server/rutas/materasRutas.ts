@@ -4,6 +4,9 @@ import multer from 'multer';
 import {
   construirVariantesDesdePrecioBase,
   normalizarPorcentajeDescuento,
+  normalizarVariantesPersonalizadas,
+  obtenerVariantePrincipal,
+  recalcularPreciosVariantesExistentes,
   tieneDescuentoActivo,
   type OpcionVarianteProducto,
   type TipoGeometria,
@@ -193,6 +196,7 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     acabado,
     dimensiones,
     pesoKg,
+    variantes,
     tiempoFabricacionDias,
     geometryType,
   } = (req.body || {}) as Record<string, string | undefined>;
@@ -248,6 +252,22 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     ? `STL-${ahora.toString().slice(-4)}`
     : `CR-${ahora.toString().slice(-3)}`;
 
+  const pesoNumero = pesoKg ? parseFloat(pesoKg) : 8.2;
+  const variantesCustom = normalizarVariantesPersonalizadas(
+    parsearVariantes(variantes),
+    precioNumero,
+    dimensiones?.trim(),
+    Number.isFinite(pesoNumero) ? pesoNumero : 8.2
+  );
+  if (variantes !== undefined && variantes !== '' && !variantesCustom) {
+    limpiarArchivosSubidos(archivoStl, archivosFotos);
+    res.status(400).json({ error: 'Debes definir al menos una medida o talla válida.' });
+    return;
+  }
+
+  const variantesFinales = variantesCustom ?? construirVariantesDesdePrecioBase(precioNumero);
+  const variantePrincipal = obtenerVariantePrincipal(variantesFinales);
+
   const nuevaMatera: Matera = {
     id: `mat-${ahora}`,
     storeId: ID_TIENDA_PRINCIPAL,
@@ -256,14 +276,14 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     slug: `matera-${ahora}`,
     nombre: nombre.trim(),
     descripcion: descripcion?.trim() || 'Matera en concreto UHPC disponible para despacho.',
-    precio: precioNumero,
+    precio: variantePrincipal ? variantePrincipal.priceCop : precioNumero,
     descuentoActivo: descuentoFinalActivo,
     porcentajeDescuento: porcentajeFinal,
     color: color || '#A7A7A2',
     categoria: categoria?.trim() || (archivoStl ? 'Personalizados STL' : 'Serie Monolítica'),
     acabado: acabado || 'Sellado Mate Suizo',
-    dimensiones: dimensiones?.trim() || 'Ø 26 × H 30 cm',
-    pesoKg: pesoKg ? parseFloat(pesoKg) : 8.2,
+    dimensiones: variantePrincipal?.dimensions || dimensiones?.trim() || 'Ø 26 × H 30 cm',
+    pesoKg: variantePrincipal?.weightKg ?? (Number.isFinite(pesoNumero) ? pesoNumero : 8.2),
     bajoPedido: false,
     tiempoFabricacionDias: tiempoFabricacionDias ? parseInt(tiempoFabricacionDias, 10) : 3,
     stock: stockNumero,
@@ -271,7 +291,7 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     deletedAt: null,
     geometryType: tipoGeometriaFinal,
     esBaseCatalogo: false,
-    variantes: construirVariantesDesdePrecioBase(precioNumero),
+    variantes: variantesFinales,
     archivo: archivoStl?.filename,
     archivoUrl: archivoStl ? `/uploads/${archivoStl.filename}` : undefined,
     imagen: imagenes[0],
@@ -328,6 +348,12 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
   if (typeof cuerpo.dimensiones === 'string' && cuerpo.dimensiones.trim()) {
     matera.dimensiones = cuerpo.dimensiones.trim();
   }
+  if (cuerpo.pesoKg !== undefined && cuerpo.pesoKg !== '') {
+    const pesoNum = parseFloat(String(cuerpo.pesoKg));
+    if (Number.isFinite(pesoNum) && pesoNum > 0) {
+      matera.pesoKg = Math.round(pesoNum * 10) / 10;
+    }
+  }
   if (cuerpo.isActive !== undefined) {
     matera.isActive = cuerpo.isActive !== false && cuerpo.isActive !== 'false';
   }
@@ -374,6 +400,23 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
     }
   }
 
+  const tieneVariantesEnCuerpo = cuerpo.variantes !== undefined && cuerpo.variantes !== '';
+  const variantesExplicitasRaw = tieneVariantesEnCuerpo ? parsearVariantes(cuerpo.variantes) : null;
+  const variantesNormalizadas = tieneVariantesEnCuerpo
+    ? normalizarVariantesPersonalizadas(
+        variantesExplicitasRaw,
+        cuerpo.precio !== undefined ? Math.round(Number(cuerpo.precio)) : matera.precio,
+        matera.dimensiones,
+        matera.pesoKg
+      )
+    : null;
+
+  if (tieneVariantesEnCuerpo && !variantesNormalizadas) {
+    limpiarArchivosSubidos(archivoStl, archivosFotos);
+    res.status(400).json({ error: 'Debes definir al menos una medida o talla válida.' });
+    return;
+  }
+
   if (cuerpo.precio !== undefined) {
     const nuevoPrecio = Math.round(Number(cuerpo.precio));
     if (!Number.isFinite(nuevoPrecio) || nuevoPrecio < 0) {
@@ -381,13 +424,29 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
       res.status(400).json({ error: 'El precio debe ser un número entero válido en COP.' });
       return;
     }
-    matera.precio = nuevoPrecio;
-    const variantesExplicitas = parsearVariantes(cuerpo.variantes);
-    matera.variantes = variantesExplicitas ?? construirVariantesDesdePrecioBase(nuevoPrecio, matera.variantes);
-  } else {
-    const variantesExplicitas = parsearVariantes(cuerpo.variantes);
-    if (variantesExplicitas) {
-      matera.variantes = variantesExplicitas;
+    const precioAnterior = matera.precio;
+    if (variantesNormalizadas) {
+      matera.variantes = variantesNormalizadas;
+      const varPrincipal = obtenerVariantePrincipal(variantesNormalizadas);
+      matera.precio = varPrincipal ? varPrincipal.priceCop : nuevoPrecio;
+      if (varPrincipal) {
+        matera.dimensiones = varPrincipal.dimensions;
+        matera.pesoKg = varPrincipal.weightKg;
+      }
+    } else {
+      matera.precio = nuevoPrecio;
+      matera.variantes =
+        matera.variantes && matera.variantes.length > 0
+          ? recalcularPreciosVariantesExistentes(matera.variantes, nuevoPrecio, precioAnterior)
+          : construirVariantesDesdePrecioBase(nuevoPrecio);
+    }
+  } else if (variantesNormalizadas) {
+    matera.variantes = variantesNormalizadas;
+    const varPrincipal = obtenerVariantePrincipal(variantesNormalizadas);
+    if (varPrincipal) {
+      matera.precio = varPrincipal.priceCop;
+      matera.dimensiones = varPrincipal.dimensions;
+      matera.pesoKg = varPrincipal.weightKg;
     }
   }
 

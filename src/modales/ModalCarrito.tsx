@@ -308,7 +308,7 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
                       )}
                     </div>
                     <p className="font-mono text-[10px] text-[#8C8C87]">
-                      Escala {item.size} · {item.finish}
+                      {item.size === 'UNICA' ? 'Medida única' : `Talla ${item.size}`} · {item.finish}
                     </p>
                     <div className="flex items-baseline gap-1.5 flex-wrap">
                       {item.originalUnitPrice && item.originalUnitPrice > item.unitPrice && (

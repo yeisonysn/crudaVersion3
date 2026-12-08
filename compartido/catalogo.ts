@@ -1,6 +1,7 @@
 import { TASA_IVA, UMBRAL_ENVIO_GRATIS_COP } from './constantes.js';
 
-export type TallaProducto = 'S' | 'M' | 'L';
+export type TallaProducto = 'S' | 'M' | 'L' | 'UNICA';
+export const TALLAS_CON_ESCALA: readonly Exclude<TallaProducto, 'UNICA'>[] = ['S', 'M', 'L'];
 export type TipoGeometria = 'cylinder' | 'octagon' | 'cone' | 'organic' | 'monolith' | 'vessel' | 'stl';
 export type ColeccionProducto =
   | 'Serie Monolítica'
@@ -65,6 +66,7 @@ export const MULTIPLICADORES_ESCALA: Record<TallaProducto, { dimensions: string;
   S: { dimensions: 'Ø 18 × H 20 cm', weight: '3.5 kg', multiplier: 0.22 },
   M: { dimensions: 'Ø 26 × H 30 cm', weight: '8.2 kg', multiplier: 1.0 },
   L: { dimensions: 'Ø 34 × H 40 cm', weight: '14.5 kg', multiplier: 1.55 },
+  UNICA: { dimensions: 'Ø 26 × H 30 cm', weight: '8.2 kg', multiplier: 1.0 },
 };
 
 export const ZONAS_ENVIO: readonly TarifaEnvio[] = [
@@ -332,8 +334,7 @@ export function construirVariantesDesdePrecioBase(
   variantesBase?: OpcionVarianteProducto[]
 ): OpcionVarianteProducto[] {
   const baseValida = precioBase > 0 ? precioBase : 45000;
-  const tallas: readonly TallaProducto[] = ['S', 'M', 'L'];
-  return tallas.map((size) => {
+  return TALLAS_CON_ESCALA.map((size) => {
     const previa = variantesBase?.find((v) => v.size === size);
     return {
       size,
@@ -343,6 +344,108 @@ export function construirVariantesDesdePrecioBase(
       priceCop: calcularPrecioStlPorEscala(baseValida, size),
       skuSuffix: size,
     };
+  });
+}
+
+export function esProductoMedidaUnica(variantes?: readonly OpcionVarianteProducto[]): boolean {
+  return Boolean(variantes && variantes.length === 1 && variantes[0].size === 'UNICA');
+}
+
+export function obtenerVariantePrincipal(
+  variantes?: readonly OpcionVarianteProducto[]
+): OpcionVarianteProducto | undefined {
+  if (!variantes || variantes.length === 0) return undefined;
+  return variantes.find((v) => v.size === 'M') || variantes[0];
+}
+
+export function formatearEtiquetaTalla(talla: TallaProducto): string {
+  return talla === 'UNICA' ? 'Medida única' : `Talla ${talla}`;
+}
+
+export function normalizarVariantesPersonalizadas(
+  variantes: unknown,
+  precioRespaldo: number,
+  dimensionesRespaldo?: string,
+  pesoRespaldo?: number
+): OpcionVarianteProducto[] | null {
+  if (!Array.isArray(variantes) || variantes.length === 0) return null;
+
+  const tallasValidas = new Set<TallaProducto>(['S', 'M', 'L', 'UNICA']);
+  const vistas = new Set<TallaProducto>();
+  const resultado: OpcionVarianteProducto[] = [];
+
+  for (const item of variantes) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const rawSize = String(obj.size || '').trim().toUpperCase() as TallaProducto;
+    if (!tallasValidas.has(rawSize) || vistas.has(rawSize)) continue;
+
+    vistas.add(rawSize);
+    const precioRaw = Number(obj.priceCop);
+    const precioValido =
+      Number.isFinite(precioRaw) && precioRaw >= 0
+        ? Math.round(precioRaw)
+        : Math.max(0, Math.round(precioRespaldo));
+
+    const dimRaw = typeof obj.dimensions === 'string' ? obj.dimensions.trim() : '';
+    const dimensions =
+      dimRaw || dimensionesRespaldo?.trim() || MULTIPLICADORES_ESCALA[rawSize].dimensions;
+
+    const pesoRaw = Number(obj.weightKg);
+    const weightKg =
+      Number.isFinite(pesoRaw) && pesoRaw > 0
+        ? Math.round(pesoRaw * 10) / 10
+        : pesoRespaldo && pesoRespaldo > 0
+          ? pesoRespaldo
+          : parseFloat(MULTIPLICADORES_ESCALA[rawSize].weight);
+
+    const labelRaw = typeof obj.label === 'string' ? obj.label.trim() : '';
+    const label = rawSize === 'UNICA' ? 'Medida única' : labelRaw || `Escala ${rawSize}`;
+
+    resultado.push({
+      size: rawSize,
+      label,
+      dimensions,
+      weightKg,
+      priceCop: precioValido,
+      skuSuffix: rawSize,
+    });
+  }
+
+  if (resultado.length === 0) return null;
+  const unica = resultado.find((v) => v.size === 'UNICA');
+  if (unica) return [unica];
+
+  const orden: Record<TallaProducto, number> = { S: 0, M: 1, L: 2, UNICA: 3 };
+  return resultado.sort((a, b) => orden[a.size] - orden[b.size]);
+}
+
+export function recalcularPreciosVariantesExistentes(
+  variantesActuales: readonly OpcionVarianteProducto[],
+  nuevoPrecioBase: number,
+  precioBaseAnterior?: number
+): OpcionVarianteProducto[] {
+  if (variantesActuales.length === 0) {
+    return construirVariantesDesdePrecioBase(nuevoPrecioBase);
+  }
+  const precioSeguro = Math.max(0, Math.round(nuevoPrecioBase));
+  if (variantesActuales.length === 1) {
+    return [{ ...variantesActuales[0], priceCop: precioSeguro }];
+  }
+
+  const principal = obtenerVariantePrincipal(variantesActuales) || variantesActuales[0];
+  const baseAnterior =
+    precioBaseAnterior && precioBaseAnterior > 0 ? precioBaseAnterior : principal.priceCop;
+
+  return variantesActuales.map((v) => {
+    if (v.size === principal.size) {
+      return { ...v, priceCop: precioSeguro };
+    }
+    const precioEscalado =
+      baseAnterior > 0
+        ? Math.max(0, Math.round((v.priceCop * precioSeguro) / baseAnterior / 100) * 100)
+        : calcularPrecioStlPorEscala(precioSeguro, v.size);
+    return { ...v, priceCop: precioEscalado };
   });
 }
 

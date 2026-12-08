@@ -1,16 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Box, Pencil, RotateCw, Tag, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Box, Pencil, RotateCw, ShoppingBag, Tag, Trash2 } from 'lucide-react';
 import {
   calcularPrecioConDescuento,
+  obtenerVariantePrincipal,
   tieneDescuentoActivo,
+  type OpcionVarianteProducto,
   type ProductoCatalogo,
+  type TallaProducto,
 } from '../../compartido/catalogo';
 import { formatearPrecioCop } from '../utilidades/formato';
 import { VisorStl } from '../visor3d/VisorStl';
 
 export interface PropiedadesProductCard {
   producto: ProductoCatalogo;
-  alSeleccionar: (producto: ProductoCatalogo) => void;
+  alSeleccionar: (producto: ProductoCatalogo, tallaInicial?: TallaProducto) => void;
+  alComprarRapido?: (producto: ProductoCatalogo, variante: OpcionVarianteProducto) => void;
   modoAdmin?: boolean;
   confirmandoEliminar?: boolean;
   eliminando?: boolean;
@@ -23,6 +27,7 @@ export interface PropiedadesProductCard {
 export const ProductCard: React.FC<PropiedadesProductCard> = ({
   producto,
   alSeleccionar,
+  alComprarRapido,
   modoAdmin = false,
   confirmandoEliminar = false,
   eliminando = false,
@@ -31,7 +36,20 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
   alCancelarEliminar,
   alConfirmarEliminar,
 }) => {
-  const variantePrincipal = producto.variants[1] || producto.variants[0];
+  const variantePorDefecto = obtenerVariantePrincipal(producto.variants);
+  const [tallaActiva, setTallaActiva] = useState<TallaProducto>(
+    variantePorDefecto?.size || 'UNICA'
+  );
+
+  useEffect(() => {
+    if (!producto.variants.some((v) => v.size === tallaActiva)) {
+      setTallaActiva(variantePorDefecto?.size || 'UNICA');
+    }
+  }, [producto.variants, tallaActiva, variantePorDefecto?.size]);
+
+  const varianteActiva =
+    producto.variants.find((v) => v.size === tallaActiva) || variantePorDefecto;
+
   const fotos = useMemo(() => {
     if (producto.imageUrls && producto.imageUrls.length > 0) return producto.imageUrls;
     return producto.imageUrl ? [producto.imageUrl] : [];
@@ -43,8 +61,9 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
   const descuentoActivo =
     producto.inStock && tieneDescuentoActivo(producto.discountActive, producto.discountPercent);
   const porcentajeDescuento = descuentoActivo ? producto.discountPercent || 0 : 0;
+  const precioOriginal = varianteActiva?.priceCop ?? producto.basePriceCop;
   const precioFinal = calcularPrecioConDescuento(
-    producto.basePriceCop,
+    precioOriginal,
     descuentoActivo,
     porcentajeDescuento
   );
@@ -137,12 +156,12 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
           ignorarProximoClickRef.current = false;
           return;
         }
-        alSeleccionar(producto);
+        alSeleccionar(producto, varianteActiva?.size);
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          alSeleccionar(producto);
+          alSeleccionar(producto, varianteActiva?.size);
         }
       }}
       aria-label={`Ver detalle de ${producto.name}`}
@@ -330,33 +349,104 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
         <h3 className="font-serif text-[23px] leading-[1.15] tracking-[-0.015em] font-normal text-[#F1F0EB] group-hover:text-[#B6A17E] transition-colors">
           {producto.name}
         </h3>
-        <p className="font-mono text-[11px] tracking-[0.02em] text-[#A7A7A2]">
-          {variantePrincipal?.dimensions} · Concreto UHPC
-        </p>
+
+        {producto.variants.length > 1 ? (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="pt-1 space-y-1.5"
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              {producto.variants.map((v) => {
+                const seleccionada = v.size === varianteActiva?.size;
+                return (
+                  <button
+                    key={v.size}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setTallaActiva(v.size);
+                    }}
+                    className={`px-2 py-0.5 font-mono text-[10px] uppercase border transition-colors ${
+                      seleccionada
+                        ? 'bg-[#B6A17E] text-[#111313] border-[#B6A17E] font-bold'
+                        : 'bg-[#141718] text-[#C8C7C2] border-[#2A2E30] hover:border-[#B6A17E]/70 hover:text-[#F1F0EB]'
+                    }`}
+                  >
+                    {v.size} · {v.dimensions}
+                  </button>
+                );
+              })}
+            </div>
+            {varianteActiva && (
+              <p className="font-mono text-[10px] tracking-[0.02em] text-[#A7A7A2]">
+                Talla {varianteActiva.size}: {varianteActiva.dimensions} · {varianteActiva.weightKg} kg
+              </p>
+            )}
+          </div>
+        ) : varianteActiva ? (
+          <p className="font-mono text-[11px] tracking-[0.02em] text-[#A7A7A2]">
+            {varianteActiva.size === 'UNICA' ? 'Medida única' : `Talla ${varianteActiva.size}`} ·{' '}
+            {varianteActiva.dimensions} · {varianteActiva.weightKg} kg
+          </p>
+        ) : null}
       </div>
 
       <div className="pt-3 border-t border-[#2A2E30] flex items-center justify-between gap-2">
-        <div className="flex flex-col">
+        <div className="flex flex-col min-w-0">
           {descuentoActivo && (
             <div className="flex items-center gap-1.5">
               <span className="font-mono text-[11px] text-[#8C8C87] line-through decoration-[#D95D24] decoration-2">
-                ${formatearPrecioCop(producto.basePriceCop)}
+                ${formatearPrecioCop(precioOriginal)}
               </span>
               <span className="px-1.5 py-0.5 bg-[#D95D24]/20 border border-[#D95D24]/50 text-[#F38C5C] font-mono text-[9px] font-bold">
                 -{porcentajeDescuento}%
               </span>
             </div>
           )}
-          <span className="font-serif text-[22px] tracking-[-0.01em] font-normal text-[#F1F0EB]">
+          <span className="font-serif text-[22px] tracking-[-0.01em] font-normal text-[#F1F0EB] truncate">
             ${formatearPrecioCop(precioFinal)}{' '}
             <span className="font-mono text-[10px] tracking-[0.08em] text-[#A7A7A2] font-normal">COP</span>
           </span>
         </div>
 
-        <span className="font-sans text-[11px] font-medium uppercase tracking-[0.1em] text-[#B6A17E] group-hover:translate-x-1 transition-transform flex items-center gap-1 shrink-0">
-          <span>Ver &amp; 3D</span>
-          <ArrowUpRight className="w-3.5 h-3.5" />
-        </span>
+        {!modoAdmin && alComprarRapido && varianteActiva ? (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            className="flex items-center gap-1.5 shrink-0"
+          >
+            <button
+              type="button"
+              disabled={!producto.inStock || producto.stockCount <= 0}
+              onClick={(e) => {
+                e.stopPropagation();
+                alComprarRapido(producto, varianteActiva);
+              }}
+              className="px-3 py-1.5 bg-[#B6A17E] hover:bg-[#C7B390] disabled:bg-[#2A2E30] disabled:text-[#8C8C87] disabled:cursor-not-allowed text-[#111313] font-mono text-[10px] uppercase tracking-wider font-bold inline-flex items-center gap-1 transition-colors"
+            >
+              <ShoppingBag className="w-3 h-3" />
+              <span>{producto.inStock ? 'Añadir' : 'Agotado'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                alSeleccionar(producto, varianteActiva.size);
+              }}
+              title="Ver detalle y 3D"
+              aria-label={`Ver detalle y 3D de ${producto.name}`}
+              className="p-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#B6A17E] transition-colors"
+            >
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ) : (
+          <span className="font-sans text-[11px] font-medium uppercase tracking-[0.1em] text-[#B6A17E] group-hover:translate-x-1 transition-transform flex items-center gap-1 shrink-0">
+            <span>Ver &amp; 3D</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </span>
+        )}
       </div>
 
       {modoAdmin && (

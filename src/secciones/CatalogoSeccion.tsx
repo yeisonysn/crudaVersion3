@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, Tag } from 'lucide-react';
-import { tieneDescuentoActivo, type ProductoCatalogo } from '../../compartido/catalogo';
+import {
+  tieneDescuentoActivo,
+  type OpcionVarianteProducto,
+  type ProductoCatalogo,
+  type TallaProducto,
+} from '../../compartido/catalogo';
 import { ProductCard } from '../componentes/ProductCard';
 import { eliminarMatera } from '../servicios/materasServicio';
 import type { MateraStlServidor } from '../tipos/tienda';
@@ -9,7 +14,8 @@ import { FormularioMateraInline } from './FormularioMateraInline';
 
 interface PropiedadesCatalogo {
   productos: ProductoCatalogo[];
-  alSeleccionarProducto: (producto: ProductoCatalogo) => void;
+  alSeleccionarProducto: (producto: ProductoCatalogo, tallaInicial?: TallaProducto) => void;
+  alComprarRapido?: (producto: ProductoCatalogo, variante: OpcionVarianteProducto) => void;
   modoAdmin?: boolean;
   adminToken?: string;
   abrirCreacionDesdeBarra?: number;
@@ -33,6 +39,7 @@ const CATEGORIAS_FILTRO = [
 export const CatalogoSeccion: React.FC<PropiedadesCatalogo> = ({
   productos,
   alSeleccionarProducto,
+  alComprarRapido,
   modoAdmin = false,
   adminToken = '',
   abrirCreacionDesdeBarra = 0,
@@ -240,6 +247,7 @@ export const CatalogoSeccion: React.FC<PropiedadesCatalogo> = ({
                 key={producto.id}
                 producto={producto}
                 alSeleccionar={alSeleccionarProducto}
+                alComprarRapido={alComprarRapido}
                 modoAdmin={modoAdmin}
                 confirmandoEliminar={confirmandoEliminarId === producto.id}
                 eliminando={eliminandoId === producto.id}

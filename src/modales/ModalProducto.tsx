@@ -15,6 +15,7 @@ import {
 import {
   ACABADOS_COLORES,
   calcularPrecioConDescuento,
+  obtenerVariantePrincipal,
   tieneDescuentoActivo,
   type OpcionAcabadoColor,
   type ProductoCatalogo,
@@ -28,12 +29,14 @@ import { VisorStl } from '../visor3d/VisorStl';
 
 interface PropiedadesModalProducto {
   producto: ProductoCatalogo | null;
+  tallaInicial?: TallaProducto;
   alCerrar: () => void;
   alAgregarAlCarrito: (item: Omit<ItemCarrito, 'cartItemId'>) => void;
 }
 
 export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
   producto,
+  tallaInicial,
   alCerrar,
   alAgregarAlCarrito,
 }) => {
@@ -59,7 +62,11 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
     if (!dialogo) return;
 
     if (producto) {
-      setTalla('M');
+      const tallaValida =
+        tallaInicial && producto.variants.some((v) => v.size === tallaInicial)
+          ? tallaInicial
+          : obtenerVariantePrincipal(producto.variants)?.size || 'UNICA';
+      setTalla(tallaValida);
       const acabadoInicial =
         ACABADOS_COLORES.find((f) => f.hex.toLowerCase() === producto.defaultColorHex.toLowerCase()) ||
         ACABADOS_COLORES[0];
@@ -75,7 +82,7 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
     } else if (dialogo.open) {
       dialogo.close();
     }
-  }, [producto]);
+  }, [producto, tallaInicial]);
 
   useEffect(() => {
     return () => {
@@ -497,26 +504,57 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
 
               <div>
                 <span className="block font-mono text-[10px] uppercase tracking-wider text-[#111313] mb-2 font-bold">
-                  Escala &amp; Dimensiones:
+                  {producto.variants.length > 1 ? 'Talla & Medidas:' : 'Medidas de la pieza:'}
                 </span>
-                <div className="grid grid-cols-3 gap-2">
-                  {producto.variants.map((v) => (
-                    <button
-                      key={v.size}
-                      type="button"
-                      onClick={() => setTalla(v.size)}
-                      className={`p-2 border text-left font-mono transition-colors ${
-                        talla === v.size
-                          ? 'border-[#111313] bg-[#111313] text-[#FDFCFA]'
-                          : 'border-[#EAE5DC] bg-[#FAF8F5] text-[#191B1B] hover:border-[#111313]'
-                      }`}
-                    >
-                      <span className="text-xs font-bold block">Escala {v.size}</span>
-                      <span className="text-[10px] opacity-80 block">{v.dimensions}</span>
-                      <span className="text-[10px] opacity-75 block">{v.weightKg} kg</span>
-                    </button>
-                  ))}
-                </div>
+                {producto.variants.length > 1 ? (
+                  <div
+                    className={`grid gap-2 ${
+                      producto.variants.length === 2 ? 'grid-cols-2' : 'grid-cols-3'
+                    }`}
+                  >
+                    {producto.variants.map((v) => {
+                      const precioVar = calcularPrecioConDescuento(
+                        v.priceCop + acabado.surchargeCop,
+                        descuentoActivo,
+                        porcentajeDescuento
+                      );
+                      return (
+                        <button
+                          key={v.size}
+                          type="button"
+                          onClick={() => setTalla(v.size)}
+                          className={`p-2 border text-left font-mono transition-colors ${
+                            talla === v.size
+                              ? 'border-[#111313] bg-[#111313] text-[#FDFCFA]'
+                              : 'border-[#EAE5DC] bg-[#FAF8F5] text-[#191B1B] hover:border-[#111313]'
+                          }`}
+                        >
+                          <span className="text-xs font-bold block">Talla {v.size}</span>
+                          <span className="text-[10px] opacity-80 block">{v.dimensions}</span>
+                          <span className="text-[10px] opacity-75 block">
+                            {v.weightKg} kg · ${formatearPrecioCop(precioVar)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : varianteActiva ? (
+                  <div className="p-2.5 border border-[#EAE5DC] bg-[#FAF8F5] font-mono flex items-center justify-between gap-2">
+                    <div>
+                      <span className="text-xs font-bold text-[#111313] block">
+                        {varianteActiva.size === 'UNICA'
+                          ? 'Medida única'
+                          : `Talla ${varianteActiva.size}`}
+                      </span>
+                      <span className="text-[11px] text-[#5C5C57] block">
+                        {varianteActiva.dimensions} · {varianteActiva.weightKg} kg
+                      </span>
+                    </div>
+                    <span className="text-xs font-bold text-[#111313]">
+                      ${formatearPrecioCop(precioUnitarioCop)}
+                    </span>
+                  </div>
+                ) : null}
               </div>
 
               <div>

@@ -10,7 +10,7 @@ import {
   WOMPI_PUBLIC_KEY,
 } from '../configuracion/entorno.js';
 import { guardarPedidos, leerPedidos } from '../datos/almacenJson.js';
-import { enviarCorreoEstadoPedido } from './correoServicio.js';
+import { enviarAlertaFabricacionPagada, enviarCorreoEstadoPedido } from './correoServicio.js';
 import type { PedidoRegistro } from '../tipos/modelos.js';
 
 export interface ConfiguracionCheckoutWompi {
@@ -231,10 +231,13 @@ export async function aplicarEstadoWompiAPedido(
       pedido.updatedAt = ahoraIso;
       guardarPedidos(pedidos);
 
-      await enviarCorreoEstadoPedido(
-        pedido,
-        `Confirmamos tu pago en Wompi (Tx ${transaccion.id}). Tu pieza entra a programación de taller.`
-      );
+      await Promise.allSettled([
+        enviarCorreoEstadoPedido(
+          pedido,
+          `Confirmamos tu pago en Wompi (Tx ${transaccion.id}). Tu pieza entra a programación de taller.`
+        ),
+        enviarAlertaFabricacionPagada(pedido, transaccion.id, transaccion.paymentMethodType),
+      ]);
       return { pedido, montoCoincide: true, actualizado: true };
     }
 

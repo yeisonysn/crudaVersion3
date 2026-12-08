@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Box, Pencil, RotateCw, Trash2 } from 'lucide-react';
-import type { ProductoCatalogo } from '../../compartido/catalogo';
+import { ArrowUpRight, Box, Pencil, RotateCw, Tag, Trash2 } from 'lucide-react';
+import {
+  calcularPrecioConDescuento,
+  tieneDescuentoActivo,
+  type ProductoCatalogo,
+} from '../../compartido/catalogo';
 import { formatearPrecioCop } from '../utilidades/formato';
 import { VisorStl } from '../visor3d/VisorStl';
 
@@ -35,6 +39,15 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
 
   const totalVistas = 1 + fotos.length;
   const [indiceActivo, setIndiceActivo] = useState<number>(0);
+
+  const descuentoActivo =
+    producto.inStock && tieneDescuentoActivo(producto.discountActive, producto.discountPercent);
+  const porcentajeDescuento = descuentoActivo ? producto.discountPercent || 0 : 0;
+  const precioFinal = calcularPrecioConDescuento(
+    producto.basePriceCop,
+    descuentoActivo,
+    porcentajeDescuento
+  );
 
   const miniaturasRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const inicioPunteroRef = useRef<{ x: number; y: number } | null>(null);
@@ -186,6 +199,17 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
           {producto.reference}
         </span>
 
+        {descuentoActivo ? (
+          <span className="absolute top-9 left-2.5 z-10 pointer-events-none inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#FDFCFA] bg-[#D95D24] px-2 py-0.5 font-bold shadow-md">
+            <Tag className="w-2.5 h-2.5" />
+            <span>-{porcentajeDescuento}% OFF</span>
+          </span>
+        ) : !producto.inStock ? (
+          <span className="absolute top-9 left-2.5 z-10 pointer-events-none font-mono text-[9px] uppercase tracking-widest text-red-300 bg-[#111313]/90 px-2 py-0.5 border border-red-500/40 font-semibold">
+            Agotado
+          </span>
+        ) : null}
+
         {indiceActivo === 0 ? (
           <span className="absolute top-2.5 right-2.5 z-10 pointer-events-none inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-widest text-[#111313] bg-[#B6A17E] px-2 py-0.5 font-semibold shadow-sm">
             {producto.stlUrl ? <Box className="w-2.5 h-2.5" /> : <RotateCw className="w-2.5 h-2.5" />}
@@ -281,15 +305,27 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
         <div className="flex items-center justify-between gap-2">
           <span
             className={`font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 border ${
-              producto.inStock
+              producto.stockCount > 2
                 ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                : 'border-[#B6A17E]/30 bg-[#B6A17E]/10 text-[#B6A17E]'
+                : producto.stockCount > 0
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                  : 'border-red-500/30 bg-red-500/10 text-red-300'
             }`}
           >
-            {producto.inStock
-              ? `En stock · ${producto.leadTimeDays}d`
-              : `Bajo pedido · ${producto.leadTimeDays}d`}
+            {producto.stockCount > 2
+              ? `En stock · ${producto.stockCount} uds`
+              : producto.stockCount === 2
+                ? '¡Últimas 2 uds!'
+                : producto.stockCount === 1
+                  ? '¡Última unidad!'
+                  : 'Agotado'}
           </span>
+
+          {descuentoActivo && (
+            <span className="font-mono text-[9px] uppercase tracking-wider text-[#D95D24] font-semibold">
+              Promoción
+            </span>
+          )}
         </div>
         <h3 className="font-serif text-[23px] leading-[1.15] tracking-[-0.015em] font-normal text-[#F1F0EB] group-hover:text-[#B6A17E] transition-colors">
           {producto.name}
@@ -299,13 +335,25 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
         </p>
       </div>
 
-      <div className="pt-3 border-t border-[#2A2E30] flex items-center justify-between">
-        <span className="font-serif text-[22px] tracking-[-0.01em] font-normal text-[#F1F0EB]">
-          ${formatearPrecioCop(producto.basePriceCop)}{' '}
-          <span className="font-mono text-[10px] tracking-[0.08em] text-[#A7A7A2] font-normal">COP</span>
-        </span>
+      <div className="pt-3 border-t border-[#2A2E30] flex items-center justify-between gap-2">
+        <div className="flex flex-col">
+          {descuentoActivo && (
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono text-[11px] text-[#8C8C87] line-through decoration-[#D95D24] decoration-2">
+                ${formatearPrecioCop(producto.basePriceCop)}
+              </span>
+              <span className="px-1.5 py-0.5 bg-[#D95D24]/20 border border-[#D95D24]/50 text-[#F38C5C] font-mono text-[9px] font-bold">
+                -{porcentajeDescuento}%
+              </span>
+            </div>
+          )}
+          <span className="font-serif text-[22px] tracking-[-0.01em] font-normal text-[#F1F0EB]">
+            ${formatearPrecioCop(precioFinal)}{' '}
+            <span className="font-mono text-[10px] tracking-[0.08em] text-[#A7A7A2] font-normal">COP</span>
+          </span>
+        </div>
 
-        <span className="font-sans text-[11px] font-medium uppercase tracking-[0.1em] text-[#B6A17E] group-hover:translate-x-1 transition-transform flex items-center gap-1">
+        <span className="font-sans text-[11px] font-medium uppercase tracking-[0.1em] text-[#B6A17E] group-hover:translate-x-1 transition-transform flex items-center gap-1 shrink-0">
           <span>Ver &amp; 3D</span>
           <ArrowUpRight className="w-3.5 h-3.5" />
         </span>

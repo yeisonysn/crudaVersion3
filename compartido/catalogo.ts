@@ -38,6 +38,8 @@ export interface ProductoCatalogo {
   description: string;
   architecturalNotes: string;
   basePriceCop: number;
+  discountActive?: boolean;
+  discountPercent?: number;
   inStock: boolean;
   stockCount: number;
   madeToOrder: boolean;
@@ -135,6 +137,8 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     architecturalNotes:
       'Espesor de pared constante de 18 mm. Base elevada 6 mm con apoyos de neopreno de alta densidad para proteger pisos de madera o mármol.',
     basePriceCop: 35000,
+    discountActive: false,
+    discountPercent: 0,
     inStock: true,
     stockCount: 12,
     madeToOrder: false,
@@ -163,6 +167,8 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     architecturalNotes:
       'Reforzado con microfibra alcalirresistente (AR-Glass). Ideal para cactus columnares, euphorbias y especies de porte escultórico.',
     basePriceCop: 40000,
+    discountActive: false,
+    discountPercent: 0,
     inStock: true,
     stockCount: 7,
     madeToOrder: false,
@@ -191,10 +197,12 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     architecturalNotes:
       'Cada pieza presenta un patrón geológico irrepetible. Sellado hidrofóbico y oleofóbico de grado museográfico.',
     basePriceCop: 48000,
+    discountActive: false,
+    discountPercent: 0,
     inStock: false,
     stockCount: 0,
-    madeToOrder: true,
-    leadTimeDays: 8,
+    madeToOrder: false,
+    leadTimeDays: 3,
     geometryType: 'cone',
     imageUrl: FOTOS_PRUEBA_CATALOGO[0],
     imageUrls: [...FOTOS_PRUEBA_CATALOGO],
@@ -219,6 +227,8 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     architecturalNotes:
       'Curado húmedo prolongado de 28 días para garantizar cero fisuración por retracción hidráulica en las nervaduras.',
     basePriceCop: 42000,
+    discountActive: false,
+    discountPercent: 0,
     inStock: true,
     stockCount: 5,
     madeToOrder: false,
@@ -247,10 +257,12 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     architecturalNotes:
       'Incluye doble perforación de drenaje con tapón removible y cámara interna de aligeramiento estructural.',
     basePriceCop: 55000,
+    discountActive: false,
+    discountPercent: 0,
     inStock: false,
     stockCount: 0,
-    madeToOrder: true,
-    leadTimeDays: 10,
+    madeToOrder: false,
+    leadTimeDays: 3,
     geometryType: 'monolith',
     imageUrl: FOTOS_PRUEBA_CATALOGO[0],
     imageUrls: [...FOTOS_PRUEBA_CATALOGO],
@@ -275,6 +287,8 @@ export const COLECCION_PERMANENTE: readonly ProductoCatalogo[] = [
     architecturalNotes:
       'Centro de gravedad bajo para máxima estabilidad ante viento en terrazas de gran altura.',
     basePriceCop: 50000,
+    discountActive: false,
+    discountPercent: 0,
     inStock: true,
     stockCount: 4,
     madeToOrder: false,
@@ -341,6 +355,29 @@ export function calcularCostoEnvio(subtotal: number, zonaSolicitada?: string): {
   const tarifa = obtenerTarifaEnvio(zonaSolicitada);
   const esGratis = subtotal >= UMBRAL_ENVIO_GRATIS_COP && tarifa.id === 'BOGOTA';
   return { tarifa, costo: esGratis ? 0 : tarifa.cost };
+}
+
+export function normalizarPorcentajeDescuento(valor: unknown): number {
+  const numero = Math.round(Number(valor));
+  if (!Number.isFinite(numero) || numero <= 0) return 0;
+  return Math.min(90, numero);
+}
+
+export function tieneDescuentoActivo(descuentoActivo?: boolean, porcentajeDescuento?: number): boolean {
+  return Boolean(descuentoActivo) && normalizarPorcentajeDescuento(porcentajeDescuento) > 0;
+}
+
+export function calcularPrecioConDescuento(
+  precioOriginal: number,
+  descuentoActivo?: boolean,
+  porcentajeDescuento?: number
+): number {
+  const base = Math.max(0, Math.round(Number(precioOriginal) || 0));
+  if (!tieneDescuentoActivo(descuentoActivo, porcentajeDescuento)) {
+    return base;
+  }
+  const pct = normalizarPorcentajeDescuento(porcentajeDescuento);
+  return Math.max(0, Math.round((base * (100 - pct)) / 100));
 }
 
 export function calcularIvaIncluido(total: number): number {

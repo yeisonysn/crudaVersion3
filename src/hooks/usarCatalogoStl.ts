@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   COLECCION_PERMANENTE,
   construirVariantesDesdePrecioBase,
+  normalizarPorcentajeDescuento,
+  tieneDescuentoActivo,
   type ColeccionProducto,
   type ProductoCatalogo,
 } from '../../compartido/catalogo';
@@ -44,6 +46,10 @@ function mapearMateraAProducto(m: MateraStlServidor): ProductoCatalogo {
       ? m.variantes
       : construirVariantesDesdePrecioBase(precioBase);
 
+  const stockReal = Math.max(0, Math.floor(Number(m.stock ?? 0)));
+  const porcentajeDescuento = normalizarPorcentajeDescuento(m.porcentajeDescuento);
+  const descuentoActivo = tieneDescuentoActivo(m.descuentoActivo, porcentajeDescuento);
+
   return {
     id: m.id,
     reference,
@@ -62,10 +68,12 @@ function mapearMateraAProducto(m: MateraStlServidor): ProductoCatalogo {
       m.notasArquitectonicas ||
       'Matriz parametrizada fabricada bajo tolerancia de 0.5 mm en concreto UHPC sellado.',
     basePriceCop: precioBase,
-    inStock: m.bajoPedido === false || (m.stock ?? 0) > 0,
-    stockCount: m.stock ?? 5,
-    madeToOrder: m.bajoPedido ?? tieneStl,
-    leadTimeDays: m.tiempoFabricacionDias ?? (tieneStl ? 10 : 5),
+    discountActive: descuentoActivo,
+    discountPercent: descuentoActivo ? porcentajeDescuento : 0,
+    inStock: stockReal > 0,
+    stockCount: stockReal,
+    madeToOrder: false,
+    leadTimeDays: m.tiempoFabricacionDias ?? 3,
     geometryType,
     stlUrl: m.archivoUrl || undefined,
     imageUrl: imageUrls[0],

@@ -19,7 +19,7 @@ interface PropiedadesDrawerChatIa {
 const SUGERENCIAS_RAPIDAS = [
   '¿Qué materas tienen disponibles en catálogo y sus precios?',
   'Recomiéndame una matera mediana para interior en Bogotá',
-  'Quiero cotizar 2 Materas Hexagonales S',
+  'Quiero cotizar 2 Cilindro Puro Bisel 45° talla M',
 ] as const;
 
 function horaActualColombia(): string {
@@ -31,7 +31,7 @@ function crearMensajeBienvenida(): MensajeChat {
     id: 'welcome-cruda-ai',
     role: 'assistant',
     content:
-      'Hola, soy el asesor de ventas IA de CRUDA (conectado en tiempo real a n8n + PostgreSQL). Puedo consultar precios y stock oficial en COP, recomendarte materas según tu espacio y generar una cotización formal para aprobación. ¿En qué te asesoro hoy?',
+      'Hola, soy el asesor arquitectónico de CRUDA. Puedo consultar precios y disponibilidad oficial en COP, recomendarte materas según tu espacio y preparar una cotización formal para confirmación de nuestro equipo. ¿En qué te asesoro hoy?',
     timestamp: horaActualColombia(),
   };
 }

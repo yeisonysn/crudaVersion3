@@ -9,10 +9,13 @@ import {
   Plus,
   ShoppingBag,
   Sparkles,
+  Tag,
   X,
 } from 'lucide-react';
 import {
   ACABADOS_COLORES,
+  calcularPrecioConDescuento,
+  tieneDescuentoActivo,
   type OpcionAcabadoColor,
   type ProductoCatalogo,
   type TallaProducto,
@@ -85,10 +88,31 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
     [producto, talla]
   );
 
-  const precioUnitarioCop = useMemo(() => {
+  const stockDisponible = producto ? Math.max(0, producto.stockCount) : 0;
+  const agotado = !producto || stockDisponible <= 0 || !producto.inStock;
+  const descuentoActivo = Boolean(
+    producto && !agotado && tieneDescuentoActivo(producto.discountActive, producto.discountPercent)
+  );
+  const porcentajeDescuento = descuentoActivo ? producto?.discountPercent || 0 : 0;
+
+  const precioOriginalUnitarioCop = useMemo(() => {
     if (!producto || !varianteActiva) return 0;
     return varianteActiva.priceCop + acabado.surchargeCop;
   }, [producto, varianteActiva, acabado]);
+
+  const precioUnitarioCop = useMemo(() => {
+    return calcularPrecioConDescuento(
+      precioOriginalUnitarioCop,
+      descuentoActivo,
+      porcentajeDescuento
+    );
+  }, [precioOriginalUnitarioCop, descuentoActivo, porcentajeDescuento]);
+
+  useEffect(() => {
+    if (stockDisponible > 0 && cantidad > stockDisponible) {
+      setCantidad(stockDisponible);
+    }
+  }, [stockDisponible, cantidad]);
 
   const urlFondoActivo =
     fondoId === 'custom'
@@ -124,7 +148,7 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
   };
 
   const manejarAgregarCarrito = () => {
-    if (!producto) return;
+    if (!producto || agotado) return;
     alAgregarAlCarrito({
       productId: producto.id,
       sku: `${producto.reference}-${talla}-${acabado.id}`,
@@ -133,7 +157,10 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
       finish: acabado.name,
       colorHex: acabado.hex,
       unitPrice: precioUnitarioCop,
-      quantity: cantidad,
+      originalUnitPrice: descuentoActivo ? precioOriginalUnitarioCop : undefined,
+      discountPercent: descuentoActivo ? porcentajeDescuento : undefined,
+      maxStock: stockDisponible,
+      quantity: Math.min(cantidad, stockDisponible),
       isCustomStl: producto.geometryType === 'stl',
       leadTimeDays: producto.leadTimeDays,
     });
@@ -426,17 +453,33 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
 
               <p className="font-sans text-[13px] sm:text-sm text-[#5C5C57] leading-[1.65]">{producto.description}</p>
 
+              {descuentoActivo && (
+                <div className="px-3 py-2 bg-[#D95D24]/10 border border-[#D95D24]/40 flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider font-bold text-[#B54210]">
+                    <Tag className="w-3.5 h-3.5" />
+                    <span>Promoción activa · -{porcentajeDescuento}% OFF</span>
+                  </span>
+                  <span className="font-mono text-[11px] font-semibold text-[#111313]">
+                    Ahorras ${formatearPrecioCop((precioOriginalUnitarioCop - precioUnitarioCop) * cantidad)} COP
+                  </span>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
                 <span
                   className={`px-2 py-0.5 border ${
-                    producto.inStock
+                    stockDisponible > 2
                       ? 'border-emerald-700/30 bg-emerald-50 text-emerald-800'
-                      : 'border-[#8C7A5E]/40 bg-[#FAF8F5] text-[#8C7A5E]'
+                      : stockDisponible > 0
+                        ? 'border-amber-600/40 bg-amber-50 text-amber-800'
+                        : 'border-red-600/40 bg-red-50 text-red-700'
                   }`}
                 >
-                  {producto.inStock
-                    ? `En stock · despacho en ${producto.leadTimeDays} días hábiles`
-                    : `Bajo pedido · fabricación en ${producto.leadTimeDays} días hábiles`}
+                  {stockDisponible > 2
+                    ? `En stock · ${stockDisponible} disponibles · despacho en ${producto.leadTimeDays} días hábiles`
+                    : stockDisponible > 0
+                      ? `¡Últimas ${stockDisponible} ud(s)! · despacho en ${producto.leadTimeDays} días hábiles`
+                      : 'Agotado · sin unidades disponibles en inventario'}
                 </span>
                 <span className="px-2 py-0.5 border border-[#EAE5DC] bg-[#FAF8F5] text-[#5C5C57]">
                   {producto.indoorOutdoor}
@@ -506,32 +549,51 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
                 <div className="flex items-center border border-[#EAE5DC]">
                   <button
                     type="button"
+                    disabled={agotado || cantidad <= 1}
                     onClick={() => setCantidad((q) => Math.max(1, q - 1))}
-                    className="px-2.5 py-1 text-xs hover:bg-[#EAE5DC]"
+                    className="px-2.5 py-1 text-xs hover:bg-[#EAE5DC] disabled:opacity-40"
                     aria-label="Disminuir cantidad"
                   >
                     <Minus className="w-3 h-3" />
                   </button>
-                  <span className="px-3 py-1 font-mono text-xs">{cantidad}</span>
+                  <span className="px-3 py-1 font-mono text-xs">{agotado ? 0 : cantidad}</span>
                   <button
                     type="button"
-                    onClick={() => setCantidad((q) => q + 1)}
-                    className="px-2.5 py-1 text-xs hover:bg-[#EAE5DC]"
+                    disabled={agotado || cantidad >= stockDisponible}
+                    onClick={() => setCantidad((q) => Math.min(stockDisponible, q + 1))}
+                    className="px-2.5 py-1 text-xs hover:bg-[#EAE5DC] disabled:opacity-40"
                     aria-label="Aumentar cantidad"
                   >
                     <Plus className="w-3 h-3" />
                   </button>
                 </div>
+                {!agotado && (
+                  <span className="font-mono text-[10px] text-[#8C8C87]">
+                    Máx. {stockDisponible} disp.
+                  </span>
+                )}
               </div>
             </div>
 
             <div className="pt-4 border-t border-[#EAE5DC] space-y-3">
-              <div className="flex items-baseline justify-between">
+              <div className="flex items-baseline justify-between gap-3">
                 <span className="font-mono text-[10px] uppercase text-[#8C8C87]">Total</span>
-                <span className="font-serif text-[28px] leading-none tracking-[-0.015em] font-normal text-[#111313]">
-                  ${formatearPrecioCop(precioUnitarioCop * cantidad)}{' '}
-                  <span className="font-mono text-xs tracking-[0.08em] text-[#8C7A5E]">COP</span>
-                </span>
+                <div className="text-right">
+                  {descuentoActivo && (
+                    <div className="flex items-center justify-end gap-1.5 mb-0.5">
+                      <span className="font-mono text-xs text-[#8C8C87] line-through decoration-[#D95D24] decoration-2">
+                        ${formatearPrecioCop(precioOriginalUnitarioCop * cantidad)} COP
+                      </span>
+                      <span className="px-1.5 py-0.5 bg-[#D95D24] text-[#FDFCFA] font-mono text-[10px] font-bold">
+                        -{porcentajeDescuento}%
+                      </span>
+                    </div>
+                  )}
+                  <span className="font-serif text-[28px] leading-none tracking-[-0.015em] font-normal text-[#111313]">
+                    ${formatearPrecioCop(precioUnitarioCop * cantidad)}{' '}
+                    <span className="font-mono text-xs tracking-[0.08em] text-[#8C7A5E]">COP</span>
+                  </span>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -541,16 +603,17 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
                   className="py-3 px-4 bg-[#25D366] hover:bg-[#20ba5a] text-[#111313] font-sans text-[11px] uppercase tracking-[0.1em] font-semibold flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <MessageSquare className="w-4 h-4" />
-                  <span>Pedir por WhatsApp</span>
+                  <span>{agotado ? 'Consultar reposición' : 'Pedir por WhatsApp'}</span>
                 </button>
 
                 <button
                   type="button"
+                  disabled={agotado}
                   onClick={manejarAgregarCarrito}
-                  className="py-3 px-4 bg-[#111313] hover:bg-[#2B2D2D] text-[#FDFCFA] font-sans text-[11px] uppercase tracking-[0.1em] font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                  className="py-3 px-4 bg-[#111313] hover:bg-[#2B2D2D] disabled:bg-[#D4D0C8] disabled:text-[#706F6A] disabled:cursor-not-allowed text-[#FDFCFA] font-sans text-[11px] uppercase tracking-[0.1em] font-semibold flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <ShoppingBag className="w-4 h-4" />
-                  <span>Añadir al Carrito</span>
+                  <span>{agotado ? 'Agotado' : 'Añadir al Carrito'}</span>
                 </button>
               </div>
             </div>

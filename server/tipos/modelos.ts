@@ -12,6 +12,8 @@ export interface Matera {
   descripcion: string;
   notasArquitectonicas?: string;
   precio: number;
+  descuentoActivo?: boolean;
+  porcentajeDescuento?: number;
   color?: string;
   categoria?: string;
   acabado?: string;
@@ -42,6 +44,8 @@ export interface ItemPedidoRegistro {
   finish: string;
   colorHex: string;
   unitPrice: number;
+  originalUnitPrice?: number;
+  discountPercent?: number;
   quantity: number;
   isCustomStl?: boolean;
   leadTimeDays?: number;
@@ -88,6 +92,8 @@ export interface PedidoRegistro {
   status: EstadoPedido;
   items: ItemPedidoRegistro[];
   history: HistorialEstadoPedido[];
+  stockDescontado?: boolean;
+  stockRestaurado?: boolean;
   createdAt: string;
   updatedAt: string;
 }

@@ -3,8 +3,11 @@ import { Router } from 'express';
 import {
   calcularCostoEnvio,
   calcularIvaIncluido,
+  calcularPrecioConDescuento,
   calcularPrecioStlPorEscala,
+  normalizarPorcentajeDescuento,
   obtenerRecargoAcabado,
+  tieneDescuentoActivo,
   type TallaProducto,
 } from '../../compartido/catalogo.js';
 import {
@@ -12,7 +15,7 @@ import {
   TRANSICIONES_PEDIDO_VALIDAS,
   type EstadoPedido,
 } from '../../compartido/constantes.js';
-import { guardarPedidos, leerMateras, leerPedidos } from '../datos/almacenJson.js';
+import { guardarMateras, guardarPedidos, leerMateras, leerPedidos } from '../datos/almacenJson.js';
 import { URL_PUBLICA_SITIO, WOMPI_CONFIGURADO } from '../configuracion/entorno.js';
 import { verificarToken } from '../middlewares/autenticacion.js';
 import { crearLimitadorPeticiones } from '../middlewares/limitePeticiones.js';
@@ -120,10 +123,12 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
     return;
   }
 
-  const catalogoActivo = leerMateras().filter((m) => !m.deletedAt && m.isActive !== false);
+  const todasLasMateras = leerMateras();
+  const catalogoActivo = todasLasMateras.filter((m) => !m.deletedAt && m.isActive !== false);
 
   let subtotal = 0;
   const itemsValidados: ItemPedidoRegistro[] = [];
+  const cantidadesPorProducto = new Map<string, number>();
 
   for (const item of items) {
     const cantidad = Math.max(1, Math.min(50, Math.round(Number(item.quantity) || 1)));
@@ -147,11 +152,28 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
       return;
     }
 
+    cantidadesPorProducto.set(
+      productoServidor.id,
+      (cantidadesPorProducto.get(productoServidor.id) || 0) + cantidad
+    );
+
     const variante = productoServidor.variantes?.find((v) => v.size === talla);
     const precioBaseTalla = variante
       ? variante.priceCop
       : calcularPrecioStlPorEscala(productoServidor.precio, talla);
-    const precioUnitarioVerificado = precioBaseTalla + recargoAcabado;
+    const precioOriginalUnitario = precioBaseTalla + recargoAcabado;
+    const descuentoOk = tieneDescuentoActivo(
+      productoServidor.descuentoActivo,
+      productoServidor.porcentajeDescuento
+    );
+    const porcentajeAplicado = descuentoOk
+      ? normalizarPorcentajeDescuento(productoServidor.porcentajeDescuento)
+      : 0;
+    const precioUnitarioVerificado = calcularPrecioConDescuento(
+      precioOriginalUnitario,
+      descuentoOk,
+      porcentajeAplicado
+    );
 
     subtotal += precioUnitarioVerificado * cantidad;
     itemsValidados.push({
@@ -162,10 +184,41 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
       finish: acabado,
       colorHex: String(item.colorHex || productoServidor.color || '#A7A7A2'),
       unitPrice: precioUnitarioVerificado,
+      ...(descuentoOk
+        ? { originalUnitPrice: precioOriginalUnitario, discountPercent: porcentajeAplicado }
+        : {}),
       quantity: cantidad,
       isCustomStl: Boolean(productoServidor.archivoUrl || productoServidor.geometryType === 'stl'),
-      leadTimeDays: productoServidor.tiempoFabricacionDias || Number(item.leadTimeDays) || 5,
+      leadTimeDays: productoServidor.tiempoFabricacionDias || Number(item.leadTimeDays) || 3,
     });
+  }
+
+  // Validación estricta de inventario real antes de reservar/crear el pedido
+  for (const [productId, cantidadSolicitada] of cantidadesPorProducto.entries()) {
+    const matera = catalogoActivo.find((m) => m.id === productId);
+    const stockDisponible = Math.max(0, Math.floor(Number(matera?.stock ?? 0)));
+    if (!matera || stockDisponible <= 0) {
+      res.status(409).json({
+        error: `"${matera?.nombre || productId}" está agotado en este momento. Actualiza tu carrito.`,
+      });
+      return;
+    }
+    if (cantidadSolicitada > stockDisponible) {
+      res.status(409).json({
+        error: `Solo quedan ${stockDisponible} unidad(es) disponibles de "${matera.nombre}". Ajusta la cantidad en tu carrito.`,
+      });
+      return;
+    }
+  }
+
+  // Descontar inventario real en materas.json
+  for (const matera of todasLasMateras) {
+    const descontar = cantidadesPorProducto.get(matera.id);
+    if (descontar && descontar > 0) {
+      const actual = Math.max(0, Math.floor(Number(matera.stock ?? 0)));
+      matera.stock = Math.max(0, actual - descontar);
+      matera.bajoPedido = false;
+    }
   }
 
   const { tarifa, costo: costoEnvio } = calcularCostoEnvio(subtotal, shippingZone || shippingMethod);
@@ -205,11 +258,14 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
     status: estadoInicial,
     items: itemsValidados,
     history: historial,
+    stockDescontado: true,
+    stockRestaurado: false,
     createdAt: ahoraIso,
     updatedAt: ahoraIso,
   };
 
   pedidos.unshift(nuevoPedido);
+  guardarMateras(todasLasMateras);
   guardarPedidos(pedidos);
 
   const wompiCheckout = crearConfiguracionCheckoutWompi(nuevoPedido, originCliente);
@@ -262,11 +318,36 @@ pedidosRutas.patch('/admin/orders/:id/status', verificarToken, async (req, res) 
   }
 
   const ahoraIso = new Date().toISOString();
+  let stockReintegrado = false;
+
+  if (
+    (toStatus === 'CANCELLED' || toStatus === 'REFUNDED') &&
+    pedidoActual.stockDescontado &&
+    !pedidoActual.stockRestaurado
+  ) {
+    const todasLasMateras = leerMateras();
+    const mapaReintegro = new Map<string, number>();
+    for (const item of pedidoActual.items) {
+      mapaReintegro.set(item.productId, (mapaReintegro.get(item.productId) || 0) + item.quantity);
+    }
+    for (const matera of todasLasMateras) {
+      const sumar = mapaReintegro.get(matera.id);
+      if (sumar && sumar > 0) {
+        const actual = Math.max(0, Math.floor(Number(matera.stock ?? 0)));
+        matera.stock = actual + sumar;
+      }
+    }
+    guardarMateras(todasLasMateras);
+    pedidoActual.stockRestaurado = true;
+    stockReintegrado = true;
+  }
+
+  const notaBase = note?.trim() || `Estado actualizado a ${toStatus}`;
   pedidoActual.history.push({
     fromStatus: pedidoActual.status,
     toStatus,
     changedBy: 'ADMIN',
-    note: note?.trim() || `Estado actualizado a ${toStatus}`,
+    note: stockReintegrado ? `${notaBase} (Stock reintegrado al inventario).` : notaBase,
     timestamp: ahoraIso,
   });
   pedidoActual.status = toStatus;
@@ -274,5 +355,5 @@ pedidosRutas.patch('/admin/orders/:id/status', verificarToken, async (req, res) 
 
   guardarPedidos(pedidos);
   const resultadoCorreo = await enviarCorreoEstadoPedido(pedidoActual, note?.trim());
-  res.json({ order: pedidoActual, emailNotified: resultadoCorreo.sent });
+  res.json({ order: pedidoActual, emailNotified: resultadoCorreo.sent, stockRestored: stockReintegrado });
 });

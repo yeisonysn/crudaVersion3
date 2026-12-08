@@ -188,14 +188,7 @@ export async function enviarCorreosContacto(
   return ejecutarEnviosMultiples(tareas, 'enviarCorreosContacto');
 }
 
-export async function enviarCorreosPedidoCreado(
-  pedido: DatosCorreoPedido
-): Promise<{ sent: boolean; reason?: string }> {
-  const transportador = obtenerTransportador();
-  if (!transportador) {
-    return { sent: false, reason: 'GMAIL_APP_PASSWORD no configurada' };
-  }
-
+function construirTablaResumenPedido(pedido: DatosCorreoPedido): string {
   const filasItems = pedido.items
     .map(
       (item) => `
@@ -211,7 +204,7 @@ export async function enviarCorreosPedidoCreado(
     )
     .join('');
 
-  const tablaResumen = `
+  return `
     <table style="width:100%;border-collapse:collapse;font-size:13px;margin:16px 0;">
       ${filasItems}
       <tr>
@@ -223,6 +216,18 @@ export async function enviarCorreosPedidoCreado(
         <td style="padding:10px 0;text-align:right;font-weight:700;font-size:15px;font-family:monospace;border-top:2px solid #111313;">${escaparHtml(formatearCop(pedido.total))}</td>
       </tr>
     </table>`;
+}
+
+export async function enviarCorreosPedidoCreado(
+  pedido: DatosCorreoPedido
+): Promise<{ sent: boolean; reason?: string }> {
+  const transportador = obtenerTransportador();
+  if (!transportador) {
+    return { sent: false, reason: 'GMAIL_APP_PASSWORD no configurada' };
+  }
+
+  const tablaResumen = construirTablaResumenPedido(pedido);
+  const esPendientePago = pedido.status === 'PENDING_PAYMENT';
 
   const infoEstado = ETIQUETAS_ESTADO_PEDIDO[pedido.status as EstadoPedido] ?? {
     etiqueta: pedido.status,
@@ -244,10 +249,17 @@ export async function enviarCorreosPedidoCreado(
     CORREO_OFICIAL
   );
 
+  const avisoPendientePago = esPendientePago
+    ? `<div style="background-color:#FEF3C7;border-left:4px solid #D97706;padding:12px 14px;font-size:13px;color:#92400E;margin-bottom:14px;">
+         <strong>Orden pendiente de pago:</strong> NO iniciar fabricación hasta recibir confirmación de pago aprobado (Wompi).
+       </div>`
+    : '';
+
   const htmlAdmin = envolverPlantillaCruda(
     `Nuevo pedido ${pedido.orderNumber} (${formatearCop(pedido.total)})`,
     `Nueva Orden · ${infoEstado.etiqueta}`,
     `
+      ${avisoPendientePago}
       <p style="font-size:13px;color:#5C5C57;margin:0 0 12px 0;">
         <strong>Cliente:</strong> ${escaparHtml(pedido.customer.fullName)}<br />
         <strong>WhatsApp:</strong> ${escaparHtml(pedido.customer.phone)}<br />
@@ -259,13 +271,17 @@ export async function enviarCorreosPedidoCreado(
     CORREO_OFICIAL
   );
 
+  const asuntoAdmin = esPendientePago
+    ? `[CRUDA Pedido · Pendiente Pago] ${pedido.orderNumber} · ${formatearCop(pedido.total)}`
+    : `[CRUDA Pedido] ${pedido.orderNumber} · ${formatearCop(pedido.total)}`;
+
   const tareas: Promise<unknown>[] = [
     transportador.sendMail({
       from: `"CRUDA Pedidos" <${CORREO_OFICIAL}>`,
       to: CORREO_OFICIAL,
       cc: DESTINATARIOS_INFORMES_DEFECTO,
       replyTo: pedido.customer.email || undefined,
-      subject: `[CRUDA Pedido] ${pedido.orderNumber} · ${formatearCop(pedido.total)}`,
+      subject: asuntoAdmin,
       html: htmlAdmin,
     }),
   ];
@@ -282,6 +298,57 @@ export async function enviarCorreosPedidoCreado(
   }
 
   return ejecutarEnviosMultiples(tareas, 'enviarCorreosPedidoCreado');
+}
+
+/**
+ * Notifica internamente al taller y socios cuando un pago pasa a APPROVED en Wompi.
+ */
+export async function enviarAlertaFabricacionPagada(
+  pedido: DatosCorreoPedido,
+  transactionId: string,
+  paymentMethodType?: string
+): Promise<{ sent: boolean; reason?: string }> {
+  const transportador = obtenerTransportador();
+  if (!transportador) {
+    return { sent: false, reason: 'GMAIL_APP_PASSWORD no configurada' };
+  }
+
+  const tablaResumen = construirTablaResumenPedido(pedido);
+  const metodoTexto = paymentMethodType ? ` (${escaparHtml(paymentMethodType)})` : '';
+
+  const htmlTaller = envolverPlantillaCruda(
+    `Orden lista para fabricar: ${pedido.orderNumber}`,
+    'Pago Aprobado · Orden de Fabricación',
+    `
+      <div style="background-color:#ECFDF5;border-left:4px solid #16A34A;padding:12px 14px;font-size:13px;color:#166534;margin-bottom:14px;">
+        <strong>Pago confirmado en Wompi:</strong> Transacción <code>${escaparHtml(transactionId)}</code>${metodoTexto}. El pedido pasa a programación de taller.
+      </div>
+      <p style="font-size:13px;color:#5C5C57;margin:0 0 12px 0;">
+        <strong>Cliente:</strong> ${escaparHtml(pedido.customer.fullName)}<br />
+        <strong>WhatsApp:</strong> ${escaparHtml(pedido.customer.phone)}<br />
+        <strong>Correo:</strong> ${escaparHtml(pedido.customer.email)}<br />
+        <strong>Dirección:</strong> ${escaparHtml(pedido.customer.address)}, ${escaparHtml(pedido.customer.city)}
+      </p>
+      ${tablaResumen}
+    `,
+    CORREO_OFICIAL
+  );
+
+  try {
+    await transportador.sendMail({
+      from: `"CRUDA Taller" <${CORREO_OFICIAL}>`,
+      to: CORREO_OFICIAL,
+      cc: DESTINATARIOS_INFORMES_DEFECTO,
+      replyTo: pedido.customer.email || undefined,
+      subject: `[CRUDA FABRICAR · PAGO APROBADO] ${pedido.orderNumber} · ${formatearCop(pedido.total)}`,
+      html: htmlTaller,
+    });
+    return { sent: true };
+  } catch (err: unknown) {
+    const mensaje = obtenerMensajeError(err, 'Error SMTP');
+    console.error('[CRUDA Correo] Error en enviarAlertaFabricacionPagada:', mensaje);
+    return { sent: false, reason: mensaje };
+  }
 }
 
 export async function enviarCorreoEstadoPedido(

@@ -1,4 +1,7 @@
+import crypto from 'crypto';
+import type express from 'express';
 import { Router } from 'express';
+import { SECRETO_WEBHOOK_N8N } from '../configuracion/entorno.js';
 import { verificarToken } from '../middlewares/autenticacion.js';
 import {
   enviarCorreoInformeIa,
@@ -7,6 +10,28 @@ import {
 } from '../servicios/correoServicio.js';
 
 export const correoRutas = Router();
+
+function verificarTokenOSecretoN8n(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+): void {
+  const headerSecreto = req.headers['x-cruda-secret'];
+  const secretoRecibido = (Array.isArray(headerSecreto) ? headerSecreto[0] : headerSecreto || '').trim();
+
+  if (secretoRecibido && SECRETO_WEBHOOK_N8N.length >= 16) {
+    const hashA = crypto.createHash('sha256').update(secretoRecibido, 'utf8').digest();
+    const hashB = crypto.createHash('sha256').update(SECRETO_WEBHOOK_N8N, 'utf8').digest();
+    if (crypto.timingSafeEqual(hashA, hashB)) {
+      next();
+      return;
+    }
+    res.status(401).json({ error: 'Secreto X-CRUDA-Secret inválido.' });
+    return;
+  }
+
+  verificarToken(req, res, next);
+}
 
 correoRutas.post('/admin/email/test', verificarToken, async (req, res) => {
   const { to } = (req.body || {}) as { to?: string };
@@ -23,7 +48,7 @@ correoRutas.post('/admin/email/test', verificarToken, async (req, res) => {
   res.json({ ok: true, to: resultado.to, mensaje: `Correo de prueba enviado a ${resultado.to}.` });
 });
 
-correoRutas.post('/ai-reports/send', verificarToken, async (req, res) => {
+correoRutas.post('/ai-reports/send', verificarTokenOSecretoN8n, async (req, res) => {
   const { title, markdownBody, summary, agentName, category, recipients } = (req.body || {}) as {
     title?: string;
     markdownBody?: string;

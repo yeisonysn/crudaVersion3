@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Activity, CheckCircle2, Clock3, LogOut, Package, Plus, ShieldCheck, X, XCircle } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Activity, CheckCircle2, Clock3, LogOut, Package, Plus, ShieldCheck, Tag, X, XCircle } from 'lucide-react';
 import type { ProductoCatalogo } from '../compartido/catalogo';
 import { TELEFONO_WHATSAPP } from '../compartido/constantes';
 import { DrawerChatIa } from './chat/DrawerChatIa';
+import { BarraPromociones } from './componentes/BarraPromociones';
 import { LimiteError } from './componentes/LimiteError';
 import { usarCarrito } from './hooks/usarCarrito';
 import { usarCatalogoStl } from './hooks/usarCatalogoStl';
 import { usarToast } from './hooks/usarToast';
-import { ModalAdmin } from './modales/ModalAdmin';
+import { ModalAdmin, type PestanaModalAdmin } from './modales/ModalAdmin';
 import { ModalCarrito } from './modales/ModalCarrito';
 import { ModalLegal, type TipoDocumentoLegal } from './modales/ModalLegal';
 import { ModalProducto } from './modales/ModalProducto';
@@ -34,6 +35,7 @@ export function App() {
     urlStlSeleccionado,
     setUrlStlSeleccionado,
     todosLosProductos,
+    recargarMateras,
     agregarMateraLocal,
     actualizarMateraLocal,
     eliminarMateraLocal,
@@ -54,10 +56,17 @@ export function App() {
     sincronizarConCatalogo,
   } = usarCarrito(mostrarToast);
 
-  const [productoActivo, setProductoActivo] = useState<ProductoCatalogo | null>(null);
+  const [productoActivoId, setProductoActivoId] = useState<string | null>(null);
   const [carritoAbierto, setCarritoAbierto] = useState<boolean>(false);
   const [rastreoAbierto, setRastreoAbierto] = useState<boolean>(false);
   const [adminAbierto, setAdminAbierto] = useState<boolean>(false);
+  const [pestanaAdminInicial, setPestanaAdminInicial] = useState<PestanaModalAdmin>('inventario');
+  const [activarFiltroOfertasToken, setActivarFiltroOfertasToken] = useState<number>(0);
+
+  const productoActivo = useMemo(
+    () => (productoActivoId ? todosLosProductos.find((p) => p.id === productoActivoId) ?? null : null),
+    [productoActivoId, todosLosProductos]
+  );
   const [adminToken, setAdminToken] = useState<string>(() => {
     try {
       return sessionStorage.getItem('cruda_admin_token') || '';
@@ -96,6 +105,7 @@ export function App() {
         setRetornoWompi({ cargando: false, resultado: res });
         if (res.transaction.status === 'APPROVED' && res.amountMatches) {
           vaciarCarrito();
+          recargarMateras();
           mostrarToast('¡Pago aprobado en Wompi!');
         }
       })
@@ -110,7 +120,7 @@ export function App() {
     return () => {
       cancelado = true;
     };
-  }, [vaciarCarrito, mostrarToast]);
+  }, [vaciarCarrito, recargarMateras, mostrarToast]);
 
   useEffect(() => {
     if (!cargadoDesdeServidor) return;
@@ -119,6 +129,16 @@ export function App() {
 
   const irAColeccion = useCallback(() => {
     document.getElementById('coleccion')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
+
+  const irAOfertas = useCallback(() => {
+    setActivarFiltroOfertasToken((n) => n + 1);
+    document.getElementById('coleccion')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, []);
+
+  const abrirPanelAdmin = useCallback((pestana: PestanaModalAdmin) => {
+    setPestanaAdminInicial(pestana);
+    setAdminAbierto(true);
   }, []);
 
   const manejarIniciarSesionAdmin = useCallback(
@@ -166,9 +186,12 @@ export function App() {
         finish: item.finishName,
         colorHex: item.colorHex,
         unitPrice: item.priceCop,
+        originalUnitPrice: item.originalPriceCop,
+        discountPercent: item.discountPercent,
+        maxStock: item.maxStock,
         quantity: 1,
         isCustomStl: item.isCustomStl,
-        leadTimeDays: item.isCustomStl ? 10 : 5,
+        leadTimeDays: 3,
       });
       setCarritoAbierto(true);
     },
@@ -178,6 +201,12 @@ export function App() {
   return (
     <LimiteError>
       <div className="min-h-screen bg-[#111313] text-[#F1F0EB] font-sans selection:bg-[#B6A17E]/30 flex flex-col">
+        <BarraPromociones
+          productos={todosLosProductos}
+          alVerOfertas={irAOfertas}
+          alSeleccionarProducto={(prod) => setProductoActivoId(prod.id)}
+        />
+
         <Encabezado
           cantidadCarrito={cantidadTotal}
           alAbrirChatIa={() => setChatIaAbierto(true)}
@@ -209,7 +238,15 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setAdminAbierto(true)}
+                  onClick={() => abrirPanelAdmin('inventario')}
+                  className="px-3 py-1.5 border border-[#D95D24]/70 bg-[#D95D24]/15 hover:bg-[#D95D24] text-[#F1F0EB] inline-flex items-center gap-1 transition-colors"
+                >
+                  <Tag className="w-3.5 h-3.5 text-[#F38C5C]" />
+                  <span>Precios, Stock y Ofertas</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => abrirPanelAdmin('pedidos')}
                   className="px-3 py-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#F1F0EB] inline-flex items-center gap-1 transition-colors"
                 >
                   <Package className="w-3.5 h-3.5 text-[#B6A17E]" />
@@ -250,16 +287,17 @@ export function App() {
 
           <CatalogoSeccion
             productos={todosLosProductos}
-            alSeleccionarProducto={setProductoActivo}
+            alSeleccionarProducto={(prod: ProductoCatalogo) => setProductoActivoId(prod.id)}
             modoAdmin={Boolean(adminToken)}
             adminToken={adminToken}
             abrirCreacionDesdeBarra={abrirCreacionDesdeBarra}
+            activarFiltroOfertasToken={activarFiltroOfertasToken}
             alAgregarMatera={agregarMateraLocal}
             alActualizarMatera={actualizarMateraLocal}
             alEliminarMatera={eliminarMateraLocal}
             alTokenExpirado={() => {
               manejarCerrarSesionAdmin();
-              setAdminAbierto(true);
+              abrirPanelAdmin('inventario');
             }}
             notificar={mostrarToast}
           />
@@ -270,14 +308,14 @@ export function App() {
 
         <PiePagina
           alAbrirRastreo={() => setRastreoAbierto(true)}
-          alAbrirAdmin={() => (adminToken ? irAColeccion() : setAdminAbierto(true))}
+          alAbrirAdmin={() => abrirPanelAdmin('inventario')}
           alAbrirLegal={setDocumentoLegal}
           modoAdminActivo={Boolean(adminToken)}
         />
 
         <ModalProducto
           producto={productoActivo}
-          alCerrar={() => setProductoActivo(null)}
+          alCerrar={() => setProductoActivoId(null)}
           alAgregarAlCarrito={agregarAlCarrito}
         />
 
@@ -294,6 +332,7 @@ export function App() {
           alEliminarItem={eliminarDelCarrito}
           alVaciarCarrito={vaciarCarrito}
           alAbrirLegal={setDocumentoLegal}
+          alPedidoCreado={recargarMateras}
           notificar={mostrarToast}
         />
 
@@ -311,8 +350,12 @@ export function App() {
           abierto={adminAbierto}
           alCerrar={() => setAdminAbierto(false)}
           token={adminToken}
+          productos={todosLosProductos}
+          pestanaInicial={pestanaAdminInicial}
           alIniciarSesion={manejarIniciarSesionAdmin}
           alCerrarSesion={manejarCerrarSesionAdmin}
+          alActualizarMatera={actualizarMateraLocal}
+          alRecargarCatalogo={recargarMateras}
           notificar={mostrarToast}
         />
 

@@ -348,13 +348,15 @@ sistemaRutas.get('/sistema/estado', verificarTokenSistema, async (_req, res) => 
     },
     storage: {
       id: 'storage',
-      estado: tieneS3 ? 'operativo' : 'parcial',
-      etiquetaEstado: tieneS3 ? 'S3 Activo' : 'Disco local',
-      detalle: tieneS3
-        ? 'Bucket S3 configurado para persistencia escalable de imágenes, STL y soportes.'
-        : 'Almacenamiento local en disco operativo; bucket S3 pendiente para producción.',
+      estado: 'parcial',
+      etiquetaEstado: ES_VERCEL ? 'Efímero /tmp' : 'Disco local',
+      detalle: ES_VERCEL
+        ? 'En Vercel usa /tmp efímero; la integración SDK con S3/R2 aún está pendiente en código.'
+        : tieneS3
+          ? 'Variables S3 definidas, pero el backend aún guarda archivos en disco local /uploads (SDK S3 pendiente).'
+          : 'Almacenamiento local en disco operativo; bucket S3/R2 pendiente para producción.',
       metricas: [
-        { clave: 'Modo', valor: tieneS3 ? 'S3 Compatible' : 'Local /uploads' },
+        { clave: 'Modo real', valor: ES_VERCEL ? '/tmp efímero' : 'Local /uploads' },
         { clave: 'Archivos', valor: String(archivosUploads) },
       ],
       verificadoEn: ahora,

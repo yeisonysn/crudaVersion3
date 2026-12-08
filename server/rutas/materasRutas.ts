@@ -3,6 +3,8 @@ import { Router } from 'express';
 import multer from 'multer';
 import {
   construirVariantesDesdePrecioBase,
+  normalizarPorcentajeDescuento,
+  tieneDescuentoActivo,
   type OpcionVarianteProducto,
   type TipoGeometria,
 } from '../../compartido/catalogo.js';
@@ -159,6 +161,10 @@ function parsearVariantes(valor: unknown): OpcionVarianteProducto[] | null {
   return null;
 }
 
+function parsearBooleano(valor: unknown): boolean {
+  return valor === true || valor === 'true' || valor === '1' || valor === 1;
+}
+
 materasRutas.get('/materas', (_req, res) => {
   const activas = leerMateras().filter((m) => !m.deletedAt && m.isActive !== false);
   res.json(activas);
@@ -179,12 +185,14 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     nombre,
     descripcion,
     precio,
+    stock,
+    descuentoActivo,
+    porcentajeDescuento,
     color,
     categoria,
     acabado,
     dimensiones,
     pesoKg,
-    bajoPedido,
     tiempoFabricacionDias,
     geometryType,
   } = (req.body || {}) as Record<string, string | undefined>;
@@ -201,6 +209,27 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     res.status(400).json({ error: 'El precio debe ser un número entero válido en COP.' });
     return;
   }
+
+  let stockNumero = 1;
+  if (stock !== undefined && stock !== '') {
+    const candidatoStock = Number(stock);
+    if (!Number.isFinite(candidatoStock) || candidatoStock < 0) {
+      limpiarArchivosSubidos(archivoStl, archivosFotos);
+      res.status(400).json({ error: 'El stock debe ser un número entero mayor o igual a 0.' });
+      return;
+    }
+    stockNumero = Math.floor(candidatoStock);
+  }
+
+  const porcentajeRaw = porcentajeDescuento !== undefined ? Number(porcentajeDescuento) : 0;
+  if (porcentajeDescuento !== undefined && porcentajeDescuento !== '' && (!Number.isFinite(porcentajeRaw) || porcentajeRaw < 0 || porcentajeRaw > 90)) {
+    limpiarArchivosSubidos(archivoStl, archivosFotos);
+    res.status(400).json({ error: 'El porcentaje de descuento debe estar entre 0% y 90%.' });
+    return;
+  }
+  const porcentajeNormalizado = normalizarPorcentajeDescuento(porcentajeRaw);
+  const descuentoFinalActivo = tieneDescuentoActivo(parsearBooleano(descuentoActivo), porcentajeNormalizado);
+  const porcentajeFinal = descuentoFinalActivo ? porcentajeNormalizado : 0;
 
   const ahora = Date.now();
   const tipoGeometriaSolicitado =
@@ -226,16 +255,18 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     referencia,
     slug: `matera-${ahora}`,
     nombre: nombre.trim(),
-    descripcion: descripcion?.trim() || 'Matera personalizada en concreto UHPC.',
+    descripcion: descripcion?.trim() || 'Matera en concreto UHPC disponible para despacho.',
     precio: precioNumero,
+    descuentoActivo: descuentoFinalActivo,
+    porcentajeDescuento: porcentajeFinal,
     color: color || '#A7A7A2',
     categoria: categoria?.trim() || (archivoStl ? 'Personalizados STL' : 'Serie Monolítica'),
     acabado: acabado || 'Sellado Mate Suizo',
     dimensiones: dimensiones?.trim() || 'Ø 26 × H 30 cm',
     pesoKg: pesoKg ? parseFloat(pesoKg) : 8.2,
-    bajoPedido: bajoPedido !== 'false',
-    tiempoFabricacionDias: tiempoFabricacionDias ? parseInt(tiempoFabricacionDias, 10) : archivoStl ? 10 : 5,
-    stock: 5,
+    bajoPedido: false,
+    tiempoFabricacionDias: tiempoFabricacionDias ? parseInt(tiempoFabricacionDias, 10) : 3,
+    stock: stockNumero,
     isActive: true,
     deletedAt: null,
     geometryType: tipoGeometriaFinal,
@@ -299,6 +330,48 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
   }
   if (cuerpo.isActive !== undefined) {
     matera.isActive = cuerpo.isActive !== false && cuerpo.isActive !== 'false';
+  }
+  matera.bajoPedido = false;
+
+  if (cuerpo.stock !== undefined) {
+    const nuevoStock = Number(cuerpo.stock);
+    if (!Number.isFinite(nuevoStock) || nuevoStock < 0) {
+      limpiarArchivosSubidos(archivoStl, archivosFotos);
+      res.status(400).json({ error: 'El stock debe ser un número entero mayor o igual a 0.' });
+      return;
+    }
+    matera.stock = Math.floor(nuevoStock);
+  }
+
+  if (cuerpo.descuentoActivo !== undefined || cuerpo.porcentajeDescuento !== undefined) {
+    const activoSolicitado =
+      cuerpo.descuentoActivo !== undefined
+        ? parsearBooleano(cuerpo.descuentoActivo)
+        : Boolean(matera.descuentoActivo);
+
+    let porcentajeSolicitado = normalizarPorcentajeDescuento(matera.porcentajeDescuento);
+    if (cuerpo.porcentajeDescuento !== undefined && cuerpo.porcentajeDescuento !== '') {
+      const candidatoPct = Number(cuerpo.porcentajeDescuento);
+      if (!Number.isFinite(candidatoPct) || candidatoPct < 0 || candidatoPct > 90) {
+        limpiarArchivosSubidos(archivoStl, archivosFotos);
+        res.status(400).json({ error: 'El porcentaje de descuento debe estar entre 0% y 90%.' });
+        return;
+      }
+      porcentajeSolicitado = normalizarPorcentajeDescuento(candidatoPct);
+    }
+
+    if (!activoSolicitado) {
+      matera.descuentoActivo = false;
+      matera.porcentajeDescuento = 0;
+    } else {
+      if (porcentajeSolicitado < 1 || porcentajeSolicitado > 90) {
+        limpiarArchivosSubidos(archivoStl, archivosFotos);
+        res.status(400).json({ error: 'Para activar una promoción indica un porcentaje entre 1% y 90%.' });
+        return;
+      }
+      matera.descuentoActivo = true;
+      matera.porcentajeDescuento = porcentajeSolicitado;
+    }
   }
 
   if (cuerpo.precio !== undefined) {

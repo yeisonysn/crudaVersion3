@@ -36,11 +36,11 @@ export const ETIQUETAS_ESTADO_PEDIDO: Record<EstadoPedido, { etiqueta: string; d
   },
   PAID: {
     etiqueta: 'Pago confirmado',
-    descripcion: 'Confirmamos tu pago. Tu pieza entra a programación de taller.',
+    descripcion: 'Confirmamos tu pago. Reservamos tus piezas de inventario y pasan a alistamiento.',
   },
   IN_PRODUCTION: {
-    etiqueta: 'En fabricación y curado',
-    descripcion: 'Estamos fundiendo y curando tus materas en concreto UHPC.',
+    etiqueta: 'En alistamiento y sellado',
+    descripcion: 'Estamos revisando acabado, sellado y empaque en huacal de tus piezas en stock.',
   },
   READY: {
     etiqueta: 'Listas para despacho',

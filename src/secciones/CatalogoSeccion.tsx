@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
-import type { ProductoCatalogo } from '../../compartido/catalogo';
+import { Plus, Tag } from 'lucide-react';
+import { tieneDescuentoActivo, type ProductoCatalogo } from '../../compartido/catalogo';
 import { ProductCard } from '../componentes/ProductCard';
 import { eliminarMatera } from '../servicios/materasServicio';
 import type { MateraStlServidor } from '../tipos/tienda';
@@ -18,6 +18,7 @@ interface PropiedadesCatalogo {
   alEliminarMatera?: (id: string) => void;
   alTokenExpirado?: () => void;
   notificar?: (mensaje: string) => void;
+  activarFiltroOfertasToken?: number;
 }
 
 const CATEGORIAS_FILTRO = [
@@ -40,6 +41,7 @@ export const CatalogoSeccion: React.FC<PropiedadesCatalogo> = ({
   alEliminarMatera,
   alTokenExpirado,
   notificar,
+  activarFiltroOfertasToken = 0,
 }) => {
   const [categoriaActiva, setCategoriaActiva] = useState<string>('Todas');
   const [creandoInline, setCreandoInline] = useState<boolean>(false);
@@ -63,8 +65,33 @@ export const CatalogoSeccion: React.FC<PropiedadesCatalogo> = ({
     }
   }, [modoAdmin, abrirCreacionDesdeBarra]);
 
+  const cantidadEnOferta = useMemo(
+    () =>
+      productos.filter(
+        (p) => p.inStock && p.stockCount > 0 && tieneDescuentoActivo(p.discountActive, p.discountPercent)
+      ).length,
+    [productos]
+  );
+
+  useEffect(() => {
+    if (activarFiltroOfertasToken > 0 && cantidadEnOferta > 0) {
+      setCategoriaActiva('En oferta');
+    }
+  }, [activarFiltroOfertasToken, cantidadEnOferta]);
+
+  useEffect(() => {
+    if (categoriaActiva === 'En oferta' && cantidadEnOferta === 0) {
+      setCategoriaActiva('Todas');
+    }
+  }, [categoriaActiva, cantidadEnOferta]);
+
   const productosFiltrados = useMemo(() => {
     if (categoriaActiva === 'Todas') return productos;
+    if (categoriaActiva === 'En oferta') {
+      return productos.filter(
+        (p) => p.inStock && p.stockCount > 0 && tieneDescuentoActivo(p.discountActive, p.discountPercent)
+      );
+    }
     if (categoriaActiva === 'Modelos STL') {
       return productos.filter((p) => p.geometryType === 'stl' || Boolean(p.stlUrl));
     }
@@ -97,7 +124,7 @@ export const CatalogoSeccion: React.FC<PropiedadesCatalogo> = ({
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
           <div>
             <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#B6A17E] block mb-1.5">
-              Catálogo Permanente &amp; Diseños STL
+              Inventario Real Disponible · Despacho Inmediato desde Taller
             </span>
             <h2 className="font-serif text-4xl sm:text-[52px] leading-[1.02] tracking-[-0.02em] font-normal text-[#F1F0EB]">
               Colección de <em className="italic">Materas</em>
@@ -105,6 +132,21 @@ export const CatalogoSeccion: React.FC<PropiedadesCatalogo> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 font-sans text-[11px] font-medium uppercase tracking-[0.1em]">
+            {cantidadEnOferta > 0 && (
+              <button
+                type="button"
+                onClick={() => setCategoriaActiva('En oferta')}
+                className={`px-3.5 py-1.5 border inline-flex items-center gap-1.5 transition-colors ${
+                  categoriaActiva === 'En oferta'
+                    ? 'bg-[#D95D24] text-[#FDFCFA] border-[#D95D24] font-semibold'
+                    : 'bg-[#1C1614] text-[#F38C5C] border-[#D95D24]/60 hover:bg-[#D95D24] hover:text-[#FDFCFA]'
+                }`}
+              >
+                <Tag className="w-3 h-3" />
+                <span>En oferta ({cantidadEnOferta})</span>
+              </button>
+            )}
+
             {CATEGORIAS_FILTRO.map((cat) => (
               <button
                 key={cat}

@@ -6,9 +6,11 @@ import {
   ARCHIVO_MATERAS,
   DIRECTORIO_UPLOADS,
   DIRECTORIO_UPLOADS_ESTATICO,
+  ES_PRODUCCION,
   ES_VERCEL,
   ORIGENES_PERMITIDOS,
   PUERTO,
+  URL_PUBLICA_SITIO,
   inicializarAlmacenamiento,
 } from './configuracion/entorno.js';
 import { manejadorErroresGlobal } from './middlewares/manejoErrores.js';
@@ -25,10 +27,25 @@ import { wompiRutas } from './rutas/wompiRutas.js';
 inicializarAlmacenamiento();
 
 const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  next();
+});
 
 app.use(
   cors({
-    origin: ORIGENES_PERMITIDOS.length > 0 ? ORIGENES_PERMITIDOS : true,
+    origin:
+      ORIGENES_PERMITIDOS.length > 0
+        ? ORIGENES_PERMITIDOS
+        : ES_PRODUCCION
+          ? [URL_PUBLICA_SITIO]
+          : true,
     credentials: true,
   })
 );

@@ -125,10 +125,10 @@ export const ModalLegal: React.FC<PropiedadesModalLegal> = ({ documento, alCerra
               en taller o bajo modelo .STL pueden requerir confirmación técnica previa.
             </p>
             <p>
-              <strong>2. Tiempos de despacho y fabricación:</strong> Las referencias en stock se
-              despachan en <strong>3 a 6 días hábiles</strong>. Las piezas fabricadas bajo pedido y
-              modelos .STL requieren <strong>8 a 10 días hábiles</strong> para vaciado, curado en
-              concreto UHPC y sellado hidrófugo.
+              <strong>2. Disponibilidad y tiempos de despacho:</strong> CRUDA opera únicamente sobre
+              inventario real disponible en taller (sin esperas de fabricación bajo pedido). Los
+              despachos se realizan en <strong>2 a 5 días hábiles</strong> según la ciudad de
+              destino y alistamiento en huacal estructural.
             </p>
             <p>
               <strong>3. Envíos y embalaje:</strong> Despachamos en huacal estructural asegurado.
@@ -142,8 +142,8 @@ export const ModalLegal: React.FC<PropiedadesModalLegal> = ({ documento, alCerra
               (no cubre fisuras o roturas por golpes, caídas o manipulación indebida). Para
               productos estándar de catálogo aplica el derecho de retracto dentro de los 5 días
               hábiles posteriores a la entrega, siempre que la pieza se devuelva sin uso y en su
-              embalaje original; las piezas personalizadas bajo pedido (.STL o tono a medida) se
-              rigen por las excepciones legales de confección personalizada.
+              embalaje original; las piezas adquiridas con acabados especiales a medida se rigen
+              por las excepciones legales vigentes.
             </p>
           </>
         )}

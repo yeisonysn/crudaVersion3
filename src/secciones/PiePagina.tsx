@@ -8,6 +8,7 @@ import {
 } from '../../compartido/constantes';
 import { IconoFacebook, IconoInstagram } from '../componentes/IconosRedes';
 import type { TipoDocumentoLegal } from '../modales/ModalLegal';
+import { navegarA } from '../utilidades/navegacion';
 
 interface PropiedadesPiePagina {
   alAbrirRastreo: () => void;
@@ -92,11 +93,18 @@ export const PiePagina: React.FC<PropiedadesPiePagina> = ({
           <button
             type="button"
             onClick={alAbrirAdmin}
-            className={`hover:underline transition-colors ${
-              modoAdminActivo ? 'text-[#B6A17E]' : 'text-[#A7A7A2] hover:text-[#F1F0EB]'
-            }`}
+            className={`hover:underline transition-colors ${modoAdminActivo ? 'text-[#B6A17E]' : 'text-[#A7A7A2] hover:text-[#F1F0EB]'
+              }`}
           >
             {modoAdminActivo ? 'Modo Admin (Activo)' : 'Modo Admin'}
+          </button>
+          <button
+            type="button"
+            onClick={() => navegarA('/mapa')}
+            className="inline-flex items-center gap-1.5 text-[#A7A7A2] hover:text-[#B6A17E] transition-colors"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            <span>Mapa del Sistema</span>
           </button>
         </div>
 

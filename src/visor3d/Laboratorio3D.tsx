@@ -13,9 +13,11 @@ import {
   ACABADOS_COLORES,
   COLECCION_PERMANENTE,
   MULTIPLICADORES_ESCALA,
+  calcularPrecioConDescuento,
   calcularPrecioStlPorEscala,
   obtenerPrecioBaseCatalogo,
   obtenerRecargoAcabado,
+  tieneDescuentoActivo,
   type ProductoCatalogo,
   type TallaProducto,
 } from '../../compartido/catalogo';
@@ -129,6 +131,9 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
     COLECCION_PERMANENTE.find(
       (p) => p.reference.toUpperCase() === modeloProcedural.codigo.toUpperCase()
     );
+  const productoCatalogoActivo = esStl && stlActivo
+    ? productosCatalogo?.find((p) => p.id === stlActivo.id)
+    : productoProceduralCatalogo;
   const varianteProceduralActiva = productoProceduralCatalogo?.variants.find(
     (v) => v.size === escalaSeleccionada
   );
@@ -146,9 +151,31 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
       ? `${varianteProceduralActiva.weightKg} kg`
       : MULTIPLICADORES_ESCALA[escalaSeleccionada].weight;
 
-  const precioCalculado = esStl && stlActivo
+  const stockDisponible = productoCatalogoActivo
+    ? Math.max(0, productoCatalogoActivo.stockCount)
+    : esStl && stlActivo
+      ? Math.max(0, Math.floor(Number(stlActivo.stock ?? 0)))
+      : 5;
+  const agotado = stockDisponible <= 0;
+
+  const precioOriginalCalculado = esStl && stlActivo
     ? calcularPrecioStlPorEscala(stlActivo.precio, escalaSeleccionada, acabadoActivo)
     : precioProceduralBase + obtenerRecargoAcabado(acabadoActivo);
+
+  const descuentoActivo =
+    !agotado &&
+    tieneDescuentoActivo(
+      productoCatalogoActivo?.discountActive ?? stlActivo?.descuentoActivo,
+      productoCatalogoActivo?.discountPercent ?? stlActivo?.porcentajeDescuento
+    );
+  const porcentajeDescuento = descuentoActivo
+    ? productoCatalogoActivo?.discountPercent ?? stlActivo?.porcentajeDescuento ?? 0
+    : 0;
+  const precioCalculado = calcularPrecioConDescuento(
+    precioOriginalCalculado,
+    descuentoActivo,
+    porcentajeDescuento
+  );
 
   const manejarCotizarWhatsapp = () => {
     const texto = crearMensajeLaboratorioWhatsapp({
@@ -164,6 +191,7 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
   };
 
   const manejarAgregarCarrito = () => {
+    if (agotado) return;
     const productId = esStl && stlActivo ? stlActivo.id : modeloProcedural.codigo.toLowerCase();
     const sku = `${codigoModelo}-${escalaSeleccionada}-${colorActivo.replace('#', '').toUpperCase()}`;
     onAddCustomToCart({
@@ -171,6 +199,9 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
       name: tituloModelo,
       sku,
       priceCop: precioCalculado,
+      originalPriceCop: descuentoActivo ? precioOriginalCalculado : undefined,
+      discountPercent: descuentoActivo ? porcentajeDescuento : undefined,
+      maxStock: stockDisponible,
       colorHex: colorActivo,
       finishName: acabadoActivo,
       size: escalaSeleccionada,
@@ -262,11 +293,10 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
                     key={sz}
                     type="button"
                     onClick={() => setEscalaSeleccionada(sz)}
-                    className={`py-2 px-3 font-mono text-xs uppercase transition-all border ${
-                      escalaSeleccionada === sz
-                        ? 'border-[#D95D24] bg-[#D95D24] text-white font-bold shadow-sm'
-                        : 'border-white/20 bg-white/5 text-[#C4CFD6] hover:border-white'
-                    }`}
+                    className={`py-2 px-3 font-mono text-xs uppercase transition-all border ${escalaSeleccionada === sz
+                      ? 'border-[#D95D24] bg-[#D95D24] text-white font-bold shadow-sm'
+                      : 'border-white/20 bg-white/5 text-[#C4CFD6] hover:border-white'
+                      }`}
                   >
                     {sz}
                   </button>
@@ -274,11 +304,34 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
               </div>
             </div>
 
-            <div className="pt-3 border-t border-white/15">
-              <span className="block font-mono text-[10px] uppercase tracking-widest text-[#9AA8B2]">
-                Precio estimado
-              </span>
-              <div className="mt-1 font-serif text-[34px] leading-none font-normal tracking-[-0.015em] text-white">
+            <div className="pt-3 border-t border-white/15 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[10px] uppercase tracking-widest text-[#9AA8B2]">
+                  {descuentoActivo ? 'Precio promoción' : 'Precio'}
+                </span>
+                <span
+                  className={`font-mono text-[10px] px-2 py-0.5 border ${
+                    agotado
+                      ? 'border-red-500/40 bg-red-950/50 text-red-300'
+                      : stockDisponible <= 2
+                        ? 'border-amber-500/40 bg-amber-950/50 text-amber-300'
+                        : 'border-emerald-500/40 bg-emerald-950/50 text-emerald-300'
+                  }`}
+                >
+                  {agotado ? 'Agotado' : `Stock: ${stockDisponible} uds`}
+                </span>
+              </div>
+              {descuentoActivo && (
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs text-[#9AA8B2] line-through decoration-[#D95D24] decoration-2">
+                    ${formatearPrecioCop(precioOriginalCalculado)} COP
+                  </span>
+                  <span className="px-1.5 py-0.5 bg-[#D95D24] text-white font-mono text-[10px] font-bold">
+                    -{porcentajeDescuento}% OFF
+                  </span>
+                </div>
+              )}
+              <div className="font-serif text-[34px] leading-none font-normal tracking-[-0.015em] text-white">
                 ${formatearPrecioCop(precioCalculado)}{' '}
                 <span className="text-xs font-mono font-normal tracking-[0.08em] text-[#B6A17E]">COP</span>
               </div>
@@ -367,11 +420,10 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
                         setModoLab('stl-model');
                         onSelectStlUrl(m.archivoUrl || '');
                       }}
-                      className={`w-full text-left py-2 px-3 border-l-2 transition-all flex items-center justify-between gap-2 ${
-                        activo
-                          ? 'border-[#D95D24] bg-white/10 text-white font-semibold'
-                          : 'border-transparent hover:border-white/40 text-[#B4C0C8] hover:text-white hover:bg-white/5'
-                      }`}
+                      className={`w-full text-left py-2 px-3 border-l-2 transition-all flex items-center justify-between gap-2 ${activo
+                        ? 'border-[#D95D24] bg-white/10 text-white font-semibold'
+                        : 'border-transparent hover:border-white/40 text-[#B4C0C8] hover:text-white hover:bg-white/5'
+                        }`}
                     >
                       <span className="text-xs truncate">{m.nombre}</span>
                       <span className="font-mono text-[10px] shrink-0 text-[#9AA8B2]">
@@ -391,11 +443,10 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
                         setModoElegidoManual(true);
                         setModoLab(proc.id);
                       }}
-                      className={`w-full text-left py-1.5 px-3 border-l-2 transition-all text-xs ${
-                        activo
-                          ? 'border-[#D95D24] bg-white/10 text-white font-semibold'
-                          : 'border-transparent hover:border-white/40 text-[#B4C0C8] hover:text-white hover:bg-white/5'
-                      }`}
+                      className={`w-full text-left py-1.5 px-3 border-l-2 transition-all text-xs ${activo
+                        ? 'border-[#D95D24] bg-white/10 text-white font-semibold'
+                        : 'border-transparent hover:border-white/40 text-[#B4C0C8] hover:text-white hover:bg-white/5'
+                        }`}
                     >
                       {proc.label}
                     </button>
@@ -424,25 +475,22 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
                     >
                       <div className="flex items-center gap-2.5">
                         <span
-                          className={`w-4 h-4 rounded-full border transition-transform ${
-                            seleccionado ? 'border-white scale-110 ring-2 ring-white/30' : 'border-white/25'
-                          }`}
+                          className={`w-4 h-4 rounded-full border transition-transform ${seleccionado ? 'border-white scale-110 ring-2 ring-white/30' : 'border-white/25'
+                            }`}
                           style={{ backgroundColor: c.hex }}
                         />
                         <span
-                          className={`text-xs transition-colors ${
-                            seleccionado ? 'font-bold text-white' : 'text-[#B4C0C8] group-hover:text-white'
-                          }`}
+                          className={`text-xs transition-colors ${seleccionado ? 'font-bold text-white' : 'text-[#B4C0C8] group-hover:text-white'
+                            }`}
                         >
                           {c.name}
                         </span>
                       </div>
                       <span
-                        className={`h-[2px] transition-all ${
-                          seleccionado
-                            ? 'w-7 bg-[#D95D24]'
-                            : 'w-0 bg-transparent group-hover:w-3 group-hover:bg-white/40'
-                        }`}
+                        className={`h-[2px] transition-all ${seleccionado
+                          ? 'w-7 bg-[#D95D24]'
+                          : 'w-0 bg-transparent group-hover:w-3 group-hover:bg-white/40'
+                          }`}
                       />
                     </button>
                   );
@@ -473,11 +521,12 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
             <div className="pt-1 space-y-2">
               <button
                 type="button"
+                disabled={agotado}
                 onClick={manejarAgregarCarrito}
-                className="w-full py-3 px-4 bg-[#D95D24] hover:bg-[#BF4E1B] text-white font-mono text-[11px] uppercase tracking-widest font-bold flex items-center justify-center gap-2 transition-colors shadow-sm"
+                className="w-full py-3 px-4 bg-[#D95D24] hover:bg-[#BF4E1B] disabled:bg-[#2A2E30] disabled:text-[#8C8C87] disabled:cursor-not-allowed text-white font-mono text-[11px] uppercase tracking-widest font-bold flex items-center justify-center gap-2 transition-colors shadow-sm"
               >
                 <ShoppingBag className="w-4 h-4" aria-hidden="true" />
-                <span>Añadir al Carrito</span>
+                <span>{agotado ? 'Sin stock disponible' : 'Añadir al Carrito'}</span>
               </button>
 
               <button
@@ -496,9 +545,8 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
       {/* Overlay DOM nativo durante sesión WebXR */}
       <div
         id="cruda-ar-dom-overlay"
-        className={`fixed inset-0 pointer-events-none z-50 flex flex-col justify-between p-6 ${
-          arActivo ? 'block' : 'hidden'
-        }`}
+        className={`fixed inset-0 pointer-events-none z-50 flex flex-col justify-between p-6 ${arActivo ? 'block' : 'hidden'
+          }`}
       >
         <div className="pointer-events-auto bg-[#111313]/90 backdrop-blur px-4 py-2.5 border border-[#B6A17E]/40 text-center max-w-md mx-auto">
           <p className="font-mono text-xs text-[#F1F0EB]">{guiaAr}</p>

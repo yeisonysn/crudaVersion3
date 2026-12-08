@@ -1,5 +1,9 @@
 import fs from 'fs';
-import { COLECCION_PERMANENTE } from '../../compartido/catalogo.js';
+import {
+  COLECCION_PERMANENTE,
+  normalizarPorcentajeDescuento,
+  tieneDescuentoActivo,
+} from '../../compartido/catalogo.js';
 import { ID_TIENDA_PRINCIPAL } from '../../compartido/constantes.js';
 import { ARCHIVO_CONTACTOS, ARCHIVO_MATERAS, ARCHIVO_PEDIDOS } from '../configuracion/entorno.js';
 import type { Matera, PedidoRegistro, RegistroContacto } from '../tipos/modelos.js';
@@ -38,6 +42,30 @@ export function asegurarCatalogoBaseEnMateras(): Matera[] {
     return actuales;
   }
 
+  let huboNormalizacion = false;
+  for (const m of actuales) {
+    if (m.bajoPedido !== false) {
+      m.bajoPedido = false;
+      huboNormalizacion = true;
+    }
+    const stockNormalizado =
+      typeof m.stock === 'number' && Number.isFinite(m.stock)
+        ? Math.max(0, Math.floor(m.stock))
+        : 5;
+    if (m.stock !== stockNormalizado) {
+      m.stock = stockNormalizado;
+      huboNormalizacion = true;
+    }
+    const pctNormalizado = normalizarPorcentajeDescuento(m.porcentajeDescuento);
+    const descActivo = tieneDescuentoActivo(m.descuentoActivo, pctNormalizado);
+    const pctFinal = descActivo ? pctNormalizado : 0;
+    if (m.descuentoActivo !== descActivo || m.porcentajeDescuento !== pctFinal) {
+      m.descuentoActivo = descActivo;
+      m.porcentajeDescuento = pctFinal;
+      huboNormalizacion = true;
+    }
+  }
+
   const existentesPorId = new Set(actuales.map((m) => m.id));
   const faltantes: Matera[] = [];
 
@@ -57,11 +85,13 @@ export function asegurarCatalogoBaseEnMateras(): Matera[] {
         descripcion: p.description,
         notasArquitectonicas: p.architecturalNotes,
         precio: p.basePriceCop,
+        descuentoActivo: false,
+        porcentajeDescuento: 0,
         color: p.defaultColorHex,
         categoria: p.collection,
         dimensiones: varPrincipal?.dimensions,
         pesoKg: varPrincipal?.weightKg,
-        bajoPedido: p.madeToOrder,
+        bajoPedido: false,
         tiempoFabricacionDias: p.leadTimeDays,
         stock: p.stockCount,
         isActive: true,
@@ -79,7 +109,7 @@ export function asegurarCatalogoBaseEnMateras(): Matera[] {
   }
 
   catalogoBaseVerificado = true;
-  if (faltantes.length === 0) {
+  if (faltantes.length === 0 && !huboNormalizacion) {
     return actuales;
   }
 

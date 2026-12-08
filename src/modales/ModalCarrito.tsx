@@ -32,6 +32,7 @@ interface PropiedadesModalCarrito {
   alEliminarItem: (cartItemId: string) => void;
   alVaciarCarrito: () => void;
   alAbrirLegal: (doc: TipoDocumentoLegal) => void;
+  alPedidoCreado?: () => void;
   notificar: (mensaje: string) => void;
 }
 
@@ -59,6 +60,7 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
   alEliminarItem,
   alVaciarCarrito,
   alAbrirLegal,
+  alPedidoCreado,
   notificar,
 }) => {
   const dialogoRef = useRef<HTMLDialogElement>(null);
@@ -105,6 +107,13 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
       .then(setEstadoWompiServidor)
       .catch(() => {});
   }, [abierto, estadoWompiServidor]);
+
+  const ahorroTotal = carrito.reduce((acc, it) => {
+    if (it.originalUnitPrice && it.originalUnitPrice > it.unitPrice) {
+      return acc + (it.originalUnitPrice - it.unitPrice) * it.quantity;
+    }
+    return acc;
+  }, 0);
 
   const faltaEnvioGratis = Math.max(0, UMBRAL_ENVIO_GRATIS_COP - subtotal);
   const calificaEnvioGratisBogota = subtotal >= UMBRAL_ENVIO_GRATIS_COP;
@@ -179,10 +188,13 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
         setPedidoCreado(orden);
         setEstadoPagoWompi({ status: 'UNCONFIGURED' });
         alVaciarCarrito();
+        alPedidoCreado?.();
         setPaso('confirmation');
         notificar('Pedido registrado. Coordina el pago por WhatsApp.');
         return;
       }
+
+      alPedidoCreado?.();
 
       const urlDirecta = construirUrlWebCheckoutWompi(wompiCheckout, clienteLimpio);
       setUrlFallbackWompi(urlDirecta);
@@ -287,13 +299,27 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
                   className="flex items-center justify-between border-b border-[#EAE5DC] pb-2 text-xs"
                 >
                   <div>
-                    <h4 className="font-serif font-bold text-sm text-[#111313]">{item.name}</h4>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <h4 className="font-serif font-bold text-sm text-[#111313]">{item.name}</h4>
+                      {item.discountPercent && item.discountPercent > 0 && (
+                        <span className="px-1.5 py-0.5 bg-[#D95D24] text-[#FDFCFA] font-mono text-[9px] font-bold">
+                          -{item.discountPercent}%
+                        </span>
+                      )}
+                    </div>
                     <p className="font-mono text-[10px] text-[#8C8C87]">
                       Escala {item.size} · {item.finish}
                     </p>
-                    <span className="font-mono text-xs font-semibold text-[#111313]">
-                      ${formatearPrecioCop(item.unitPrice * item.quantity)} COP
-                    </span>
+                    <div className="flex items-baseline gap-1.5 flex-wrap">
+                      {item.originalUnitPrice && item.originalUnitPrice > item.unitPrice && (
+                        <span className="font-mono text-[10px] text-[#8C8C87] line-through decoration-[#D95D24]">
+                          ${formatearPrecioCop(item.originalUnitPrice * item.quantity)}
+                        </span>
+                      )}
+                      <span className="font-mono text-xs font-semibold text-[#111313]">
+                        ${formatearPrecioCop(item.unitPrice * item.quantity)} COP
+                      </span>
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -309,8 +335,14 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
                       <span className="px-2 font-mono">{item.quantity}</span>
                       <button
                         type="button"
+                        disabled={
+                          item.maxStock !== undefined &&
+                          carrito
+                            .filter((i) => i.productId === item.productId)
+                            .reduce((acc, i) => acc + i.quantity, 0) >= item.maxStock
+                        }
                         onClick={() => alActualizarCantidad(item.cartItemId, 1)}
-                        className="px-2 py-0.5 hover:bg-[#EAE5DC]"
+                        className="px-2 py-0.5 hover:bg-[#EAE5DC] disabled:opacity-35"
                         aria-label="Sumar unidad"
                       >
                         <Plus className="w-3 h-3" />
@@ -348,6 +380,13 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
                   />
                 </div>
               </div>
+
+              {ahorroTotal > 0 && (
+                <div className="flex justify-between font-mono text-[11px] text-[#B54210] font-semibold">
+                  <span>Ahorro por promociones</span>
+                  <span>-${formatearPrecioCop(ahorroTotal)} COP</span>
+                </div>
+              )}
 
               <div className="flex justify-between font-serif text-lg font-bold text-[#111313]">
                 <span>Subtotal</span>

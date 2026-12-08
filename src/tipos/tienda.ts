@@ -17,6 +17,8 @@ export interface MateraStlServidor {
   descripcion?: string;
   notasArquitectonicas?: string;
   precio: number;
+  descuentoActivo?: boolean;
+  porcentajeDescuento?: number;
   color?: string;
   categoria?: ColeccionProducto | string;
   dimensiones?: string;
@@ -45,6 +47,9 @@ export interface ItemCarrito {
   finish: string;
   colorHex: string;
   unitPrice: number;
+  originalUnitPrice?: number;
+  discountPercent?: number;
+  maxStock?: number;
   quantity: number;
   isCustomStl?: boolean;
   leadTimeDays: number;
@@ -113,6 +118,9 @@ export interface ArticuloPersonalizadoLab {
   name: string;
   sku: string;
   priceCop: number;
+  originalPriceCop?: number;
+  discountPercent?: number;
+  maxStock?: number;
   colorHex: string;
   finishName: string;
   size: TallaProducto;

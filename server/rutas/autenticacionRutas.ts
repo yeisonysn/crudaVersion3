@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { ID_TIENDA_PRINCIPAL } from '../../compartido/constantes.js';
 import {
   ADMIN_CONFIGURADO,
+  BACK_CONFIGURADO,
   CLAVE_ADMIN,
   CLAVE_BACK,
   SECRETO_JWT,
@@ -36,9 +37,9 @@ autenticacionRutas.post('/admin/login', limitadorLogin, (req, res) => {
 
   const usuarioLimpio = username.trim();
 
-  // Acceso exclusivo de solo lectura al Mapa del Sistema (ej. back / 1234)
-  const esUsuarioBack = usuarioLimpio.toLowerCase() === USUARIO_BACK.toLowerCase();
-  if (esUsuarioBack && compararSeguro(password, CLAVE_BACK)) {
+  // Acceso exclusivo de solo lectura al Mapa del Sistema (deshabilitado con claves débiles en producción)
+  const esUsuarioBack = Boolean(USUARIO_BACK) && usuarioLimpio.toLowerCase() === USUARIO_BACK.toLowerCase();
+  if (BACK_CONFIGURADO && esUsuarioBack && compararSeguro(password, CLAVE_BACK)) {
     const tokenBack = jwt.sign(
       { role: 'BACK', username: USUARIO_BACK, storeId: ID_TIENDA_PRINCIPAL },
       SECRETO_JWT_BACK,

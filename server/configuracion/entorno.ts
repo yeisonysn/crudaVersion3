@@ -12,16 +12,24 @@ const RAIZ_SERVIDOR = path.resolve(__dirname, '..');
 
 export const ES_VERCEL = Boolean(process.env.VERCEL);
 export const ES_PRODUCCION = ES_VERCEL || process.env.NODE_ENV === 'production';
+export const MODO_PRUEBAS_AUTH = process.env.STRICT_PRODUCTION_AUTH !== 'true';
 export const PUERTO = Number(process.env.PORT) || 4000;
 
-export const USUARIO_ADMIN = (process.env.ADMIN_USER || '').trim();
-export const CLAVE_ADMIN = (process.env.ADMIN_PASSWORD || '').trim();
-export const SECRETO_JWT = (process.env.JWT_SECRET || '').trim();
+const limpiarEnv = (valor?: string): string => (valor || '').trim().replace(/^['"]|['"]$/g, '');
 
-export const USUARIO_BACK = (process.env.BACK_USER || 'back').trim();
-export const CLAVE_BACK = (process.env.BACK_PASSWORD || '1234').trim();
-export const SECRETO_JWT_BACK =
-  SECRETO_JWT || (process.env.BACK_JWT_SECRET || '').trim() || 'cruda-mapa-back-secret-2026';
+export const USUARIO_ADMIN = (process.env.ADMIN_USER || (MODO_PRUEBAS_AUTH ? 'admin' : '')).trim();
+export const CLAVE_ADMIN = (process.env.ADMIN_PASSWORD || (MODO_PRUEBAS_AUTH ? '1234' : '')).trim();
+export const SECRETO_JWT = (
+  process.env.JWT_SECRET || (MODO_PRUEBAS_AUTH ? 'cruda-pruebas-jwt-secret-2026' : '')
+).trim();
+
+export const USUARIO_BACK = (process.env.BACK_USER || (MODO_PRUEBAS_AUTH ? 'back' : '')).trim();
+export const CLAVE_BACK = (process.env.BACK_PASSWORD || (MODO_PRUEBAS_AUTH ? '1234' : '')).trim();
+export const SECRETO_JWT_BACK = (
+  SECRETO_JWT ||
+  (process.env.BACK_JWT_SECRET || '').trim() ||
+  (MODO_PRUEBAS_AUTH ? 'cruda-mapa-back-secret-2026' : '')
+).trim();
 
 const CLAVES_ADMIN_DEBILES = new Set(['1234', 'admin', 'password', '123456', 'changeme']);
 const SECRETOS_JWT_DEBILES = new Set([
@@ -38,7 +46,16 @@ export const ADMIN_TIENE_CREDENCIALES_DEBILES =
 
 export const ADMIN_CONFIGURADO =
   Boolean(USUARIO_ADMIN && CLAVE_ADMIN && SECRETO_JWT) &&
-  (!ES_PRODUCCION || !ADMIN_TIENE_CREDENCIALES_DEBILES);
+  (MODO_PRUEBAS_AUTH || !ES_PRODUCCION || !ADMIN_TIENE_CREDENCIALES_DEBILES);
+
+export const BACK_TIENE_CREDENCIALES_DEBILES =
+  CLAVES_ADMIN_DEBILES.has(CLAVE_BACK.toLowerCase()) ||
+  SECRETOS_JWT_DEBILES.has(SECRETO_JWT_BACK) ||
+  (Boolean(SECRETO_JWT_BACK) && SECRETO_JWT_BACK.length < 16);
+
+export const BACK_CONFIGURADO =
+  Boolean(USUARIO_BACK && CLAVE_BACK && SECRETO_JWT_BACK) &&
+  (MODO_PRUEBAS_AUTH || !ES_PRODUCCION || !BACK_TIENE_CREDENCIALES_DEBILES);
 
 export const DIRECTORIO_UPLOADS_ESTATICO = path.join(RAIZ_SERVIDOR, 'uploads');
 export const DIRECTORIO_DATOS_ESTATICO = path.join(RAIZ_SERVIDOR, 'data');
@@ -61,7 +78,7 @@ export const ORIGENES_PERMITIDOS = (process.env.CORS_ORIGINS || '')
   .map((o) => o.trim())
   .filter(Boolean);
 
-const limpiarEnv = (valor?: string): string => (valor || '').trim().replace(/^['"]|['"]$/g, '');
+export const SECRETO_WEBHOOK_N8N = limpiarEnv(process.env.N8N_WEBHOOK_SECRET);
 
 export const WOMPI_PUBLIC_KEY = limpiarEnv(process.env.WOMPI_PUBLIC_KEY);
 export const WOMPI_PRIVATE_KEY = limpiarEnv(process.env.WOMPI_PRIVATE_KEY);

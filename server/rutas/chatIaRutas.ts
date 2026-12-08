@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { URL_WEBHOOK_CHAT_N8N } from '../configuracion/entorno.js';
+import { SECRETO_WEBHOOK_N8N, URL_WEBHOOK_CHAT_N8N } from '../configuracion/entorno.js';
 import { crearLimitadorPeticiones } from '../middlewares/limitePeticiones.js';
 import { obtenerMensajeError } from '../middlewares/manejoErrores.js';
 
@@ -50,9 +50,14 @@ chatIaRutas.post('/ai-chat', limitadorChat, async (req, res) => {
     const controller = new AbortController();
     const temporizador = setTimeout(() => controller.abort(), 25000);
 
+    const headersN8n: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (SECRETO_WEBHOOK_N8N) {
+      headersN8n['X-CRUDA-Secret'] = SECRETO_WEBHOOK_N8N;
+    }
+
     const respuestaN8n = await fetch(URL_WEBHOOK_CHAT_N8N, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: headersN8n,
       body: JSON.stringify({
         action: 'sendMessage',
         sessionId: sesionLimpia,

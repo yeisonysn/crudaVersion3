@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   calcularCostoEnvio,
+  calcularPrecioConDescuento,
   calcularPrecioStlPorEscala,
   obtenerRecargoAcabado,
+  tieneDescuentoActivo,
   type ProductoCatalogo,
   type ZonaEnvioId,
 } from '../../compartido/catalogo';
@@ -32,10 +34,37 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
 
   const agregarAlCarrito = useCallback(
     (item: Omit<ItemCarrito, 'cartItemId'>) => {
+      if (item.maxStock !== undefined && item.maxStock <= 0) {
+        notificar?.(`"${item.name}" está agotado en este momento.`);
+        return;
+      }
+
       const colorNormalizado = item.colorHex.toLowerCase();
-      let fueActualizado = false;
+      let mensajeResultado = `"${item.name}" añadido al carrito.`;
+      let modificado = false;
 
       setCarrito((prev) => {
+        const totalProductoEnCarrito = prev
+          .filter((existente) => existente.productId === item.productId)
+          .reduce((acc, existente) => acc + existente.quantity, 0);
+
+        const limiteStock = item.maxStock !== undefined ? Math.max(0, item.maxStock) : 50;
+        const disponibleRestante = Math.max(0, Math.min(50 - totalProductoEnCarrito, limiteStock - totalProductoEnCarrito));
+
+        if (item.maxStock !== undefined && disponibleRestante <= 0) {
+          mensajeResultado = `Ya tienes el máximo disponible en stock (${item.maxStock} uds) de "${item.name}".`;
+          return prev;
+        }
+
+        const cantidadAAgregar = Math.max(
+          1,
+          Math.min(item.quantity, item.maxStock !== undefined ? disponibleRestante : 50)
+        );
+
+        if (item.maxStock !== undefined && cantidadAAgregar < item.quantity) {
+          mensajeResultado = `Se agregaron ${cantidadAAgregar} ud(s) de "${item.name}" (límite por inventario disponible: ${item.maxStock}).`;
+        }
+
         const indiceExistente = prev.findIndex(
           (existente) =>
             existente.productId === item.productId &&
@@ -44,39 +73,68 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
             existente.colorHex.toLowerCase() === colorNormalizado
         );
 
+        modificado = true;
         if (indiceExistente !== -1) {
-          fueActualizado = true;
+          if (cantidadAAgregar === item.quantity) {
+            mensajeResultado = `Cantidad actualizada de "${item.name}" en el carrito.`;
+          }
           return prev.map((existente, idx) =>
             idx === indiceExistente
-              ? { ...existente, quantity: Math.min(50, existente.quantity + item.quantity) }
+              ? {
+                  ...existente,
+                  unitPrice: item.unitPrice,
+                  originalUnitPrice: item.originalUnitPrice,
+                  discountPercent: item.discountPercent,
+                  maxStock: item.maxStock ?? existente.maxStock,
+                  quantity: Math.min(50, existente.quantity + cantidadAAgregar),
+                }
               : existente
           );
         }
 
         const cartItemId = `${item.productId}-${item.size}-${item.finish}-${Date.now()}`;
-        return [...prev, { ...item, quantity: Math.min(50, Math.max(1, item.quantity)), cartItemId }];
+        return [...prev, { ...item, quantity: cantidadAAgregar, cartItemId }];
       });
 
-      notificar?.(
-        fueActualizado
-          ? `Cantidad actualizada de "${item.name}" en el carrito.`
-          : `"${item.name}" añadido al carrito.`
-      );
+      if (modificado || mensajeResultado) {
+        notificar?.(mensajeResultado);
+      }
     },
     [notificar]
   );
 
-  const actualizarCantidad = useCallback((cartItemId: string, delta: number) => {
-    setCarrito((prev) =>
-      prev
-        .map((item) => {
-          if (item.cartItemId !== cartItemId) return item;
-          const nuevaCantidad = Math.min(50, item.quantity + delta);
-          return nuevaCantidad > 0 ? { ...item, quantity: nuevaCantidad } : null;
-        })
-        .filter((item): item is ItemCarrito => item !== null)
-    );
-  }, []);
+  const actualizarCantidad = useCallback(
+    (cartItemId: string, delta: number) => {
+      let avisoLimite: string | null = null;
+      setCarrito((prev) => {
+        const objetivo = prev.find((i) => i.cartItemId === cartItemId);
+        if (!objetivo) return prev;
+
+        if (delta > 0 && objetivo.maxStock !== undefined) {
+          const totalEnCarrito = prev
+            .filter((i) => i.productId === objetivo.productId)
+            .reduce((acc, i) => acc + i.quantity, 0);
+          if (totalEnCarrito + delta > objetivo.maxStock) {
+            avisoLimite = `Stock máximo alcanzado para "${objetivo.name}" (${objetivo.maxStock} uds disponibles).`;
+            return prev;
+          }
+        }
+
+        return prev
+          .map((item) => {
+            if (item.cartItemId !== cartItemId) return item;
+            const nuevaCantidad = Math.min(50, item.quantity + delta);
+            return nuevaCantidad > 0 ? { ...item, quantity: nuevaCantidad } : null;
+          })
+          .filter((item): item is ItemCarrito => item !== null);
+      });
+
+      if (avisoLimite) {
+        notificar?.(avisoLimite);
+      }
+    },
+    [notificar]
+  );
 
   const eliminarDelCarrito = useCallback((cartItemId: string) => {
     setCarrito((prev) => prev.filter((item) => item.cartItemId !== cartItemId));
@@ -94,36 +152,71 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
         if (prev.length === 0) return prev;
         let huboCambios = false;
         let eliminados = 0;
+        let ajustadosPorStock = 0;
+        const usadoPorProducto = new Map<string, number>();
 
         const siguiente = prev
           .map((item) => {
             const prod = productos.find(
               (p) => p.id === item.productId || item.sku.toUpperCase().startsWith(`${p.reference.toUpperCase()}-`)
             );
-            if (!prod) {
+            if (!prod || prod.stockCount <= 0) {
               huboCambios = true;
               eliminados += 1;
               return null;
             }
+
+            const yaUsado = usadoPorProducto.get(prod.id) || 0;
+            const disponibleParaLinea = Math.max(0, prod.stockCount - yaUsado);
+            if (disponibleParaLinea <= 0) {
+              huboCambios = true;
+              eliminados += 1;
+              return null;
+            }
+
+            const cantidadFinal = Math.min(item.quantity, disponibleParaLinea);
+            if (cantidadFinal !== item.quantity) {
+              huboCambios = true;
+              ajustadosPorStock += 1;
+            }
+            usadoPorProducto.set(prod.id, yaUsado + cantidadFinal);
+
             const variante = prod.variants.find((v) => v.size === item.size);
             const precioBase = variante
               ? variante.priceCop
               : calcularPrecioStlPorEscala(prod.basePriceCop, item.size);
-            const precioActualizado = precioBase + obtenerRecargoAcabado(item.finish);
-            if (precioActualizado !== item.unitPrice || prod.name !== item.name) {
+            const precioOriginal = precioBase + obtenerRecargoAcabado(item.finish);
+            const descActivo = tieneDescuentoActivo(prod.discountActive, prod.discountPercent);
+            const pct = descActivo ? prod.discountPercent || 0 : 0;
+            const precioActualizado = calcularPrecioConDescuento(precioOriginal, descActivo, pct);
+            const originalActualizado = descActivo ? precioOriginal : undefined;
+            const discountPercentActualizado = descActivo ? pct : undefined;
+
+            if (
+              precioActualizado !== item.unitPrice ||
+              originalActualizado !== item.originalUnitPrice ||
+              discountPercentActualizado !== item.discountPercent ||
+              item.maxStock !== prod.stockCount ||
+              cantidadFinal !== item.quantity ||
+              prod.name !== item.name
+            ) {
               huboCambios = true;
               return {
                 ...item,
                 name: prod.name,
                 unitPrice: precioActualizado,
+                originalUnitPrice: originalActualizado,
+                discountPercent: discountPercentActualizado,
+                maxStock: prod.stockCount,
+                quantity: cantidadFinal,
               };
             }
             return item;
           })
           .filter((it): it is ItemCarrito => it !== null);
 
-        if (eliminados > 0) {
-          notificar?.('Se actualizó tu carrito según disponibilidad del catálogo.');
+        if (eliminados > 0 || ajustadosPorStock > 0) {
+          notificar?.('Tu carrito se ajustó automáticamente al inventario real disponible.');
         }
 
         return huboCambios ? siguiente : prev;

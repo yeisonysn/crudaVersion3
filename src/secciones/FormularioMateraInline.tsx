@@ -13,7 +13,10 @@ import {
 } from 'lucide-react';
 import {
   ACABADOS_COLORES,
+  calcularPrecioConDescuento,
   calcularPrecioStlPorEscala,
+  normalizarPorcentajeDescuento,
+  tieneDescuentoActivo,
   type ColeccionProducto,
   type ProductoCatalogo,
 } from '../../compartido/catalogo';
@@ -64,6 +67,13 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
 
   const [nombre, setNombre] = useState<string>(productoInicial?.name || '');
   const [precio, setPrecio] = useState<string>(String(productoInicial?.basePriceCop ?? 45000));
+  const [stock, setStock] = useState<string>(String(productoInicial?.stockCount ?? 3));
+  const [descuentoActivo, setDescuentoActivo] = useState<boolean>(
+    tieneDescuentoActivo(productoInicial?.discountActive, productoInicial?.discountPercent)
+  );
+  const [porcentajeDescuento, setPorcentajeDescuento] = useState<string>(
+    String(productoInicial?.discountPercent && productoInicial.discountPercent > 0 ? productoInicial.discountPercent : 15)
+  );
   const [categoria, setCategoria] = useState<ColeccionProducto>(
     productoInicial?.collection || 'Personalizados STL'
   );
@@ -106,6 +116,10 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
   }, []);
 
   const precioNumerico = Math.max(0, Math.round(Number(precio) || 0));
+  const stockNumerico = Math.max(0, Math.floor(Number(stock) || 0));
+  const porcentajeNumerico = normalizarPorcentajeDescuento(porcentajeDescuento);
+  const promoPreviewActiva = descuentoActivo && porcentajeNumerico > 0;
+  const precioFinalM = calcularPrecioConDescuento(precioNumerico, promoPreviewActiva, porcentajeNumerico);
 
   const manejarSeleccionFotos = (e: React.ChangeEvent<HTMLInputElement>) => {
     const lista = Array.from(e.target.files || []);
@@ -161,6 +175,14 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
       setError('Ingresa un precio válido en COP.');
       return;
     }
+    if (!Number.isFinite(Number(stock)) || Number(stock) < 0) {
+      setError('Ingresa un stock válido (0 o mayor).');
+      return;
+    }
+    if (descuentoActivo && (porcentajeNumerico < 1 || porcentajeNumerico > 90)) {
+      setError('Para aplicar promoción indica un porcentaje entre 1% y 90%.');
+      return;
+    }
 
     setGuardando(true);
     setError(null);
@@ -169,6 +191,9 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
       const fd = new FormData();
       fd.append('nombre', nombre.trim());
       fd.append('precio', String(precioNumerico));
+      fd.append('stock', String(stockNumerico));
+      fd.append('descuentoActivo', descuentoActivo ? 'true' : 'false');
+      fd.append('porcentajeDescuento', descuentoActivo ? String(porcentajeNumerico) : '0');
       fd.append('categoria', categoria);
       fd.append('descripcion', descripcion.trim());
       fd.append('color', color);
@@ -257,7 +282,7 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
           <div>
             <label className="block font-mono text-[10px] uppercase tracking-wider text-[#A7A7A2] mb-1">
               Precio Base M (COP) *
@@ -275,6 +300,21 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
 
           <div>
             <label className="block font-mono text-[10px] uppercase tracking-wider text-[#A7A7A2] mb-1">
+              Stock (uds) *
+            </label>
+            <input
+              type="number"
+              required
+              min="0"
+              step="1"
+              value={stock}
+              onChange={(e) => setStock(e.target.value)}
+              className="w-full bg-[#111313] border border-[#2A2E30] focus:border-[#B6A17E] px-2.5 py-2 font-mono text-[#F1F0EB] outline-none"
+            />
+          </div>
+
+          <div className="col-span-2 sm:col-span-1">
+            <label className="block font-mono text-[10px] uppercase tracking-wider text-[#A7A7A2] mb-1">
               Colección
             </label>
             <select
@@ -291,12 +331,52 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
           </div>
         </div>
 
+        <div className="p-2.5 bg-[#111313] border border-[#2A2E30] space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[#F1F0EB]">
+              Promoción / Descuento
+            </span>
+            <button
+              type="button"
+              onClick={() => setDescuentoActivo((v) => !v)}
+              className={`px-2.5 py-0.5 font-mono text-[10px] uppercase border transition-colors ${
+                descuentoActivo
+                  ? 'bg-[#D95D24] border-[#D95D24] text-white font-bold'
+                  : 'bg-[#181B1C] border-[#2A2E30] text-[#A7A7A2]'
+              }`}
+            >
+              {descuentoActivo ? 'Activo' : 'Sin descuento'}
+            </button>
+          </div>
+
+          {descuentoActivo && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <div className="flex items-center gap-1.5">
+                <label className="font-mono text-[10px] text-[#A7A7A2]">% OFF:</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="90"
+                  step="1"
+                  value={porcentajeDescuento}
+                  onChange={(e) => setPorcentajeDescuento(e.target.value)}
+                  className="w-16 bg-[#181B1C] border border-[#B6A17E]/60 px-2 py-1 font-mono text-xs text-[#F1F0EB] outline-none"
+                />
+              </div>
+              <div className="font-mono text-[10px] flex items-center gap-1.5">
+                <span className="text-[#8C8C87] line-through">${formatearPrecioCop(precioNumerico)}</span>
+                <span className="text-[#F38C5C] font-bold">→ ${formatearPrecioCop(precioFinalM)} COP</span>
+              </div>
+            </div>
+          )}
+        </div>
+
         <div className="px-2.5 py-1.5 bg-[#111313] border border-[#2A2E30] font-mono text-[10px] text-[#A7A7A2] flex flex-wrap items-center justify-between gap-1">
           <span>Wompi S/M/L:</span>
           <span className="text-[#B6A17E]">
-            S ${formatearPrecioCop(calcularPrecioStlPorEscala(precioNumerico, 'S'))} · M $
-            {formatearPrecioCop(calcularPrecioStlPorEscala(precioNumerico, 'M'))} · L $
-            {formatearPrecioCop(calcularPrecioStlPorEscala(precioNumerico, 'L'))}
+            S ${formatearPrecioCop(calcularPrecioConDescuento(calcularPrecioStlPorEscala(precioNumerico, 'S'), promoPreviewActiva, porcentajeNumerico))} · M $
+            {formatearPrecioCop(calcularPrecioConDescuento(calcularPrecioStlPorEscala(precioNumerico, 'M'), promoPreviewActiva, porcentajeNumerico))} · L $
+            {formatearPrecioCop(calcularPrecioConDescuento(calcularPrecioStlPorEscala(precioNumerico, 'L'), promoPreviewActiva, porcentajeNumerico))}
           </span>
         </div>
 

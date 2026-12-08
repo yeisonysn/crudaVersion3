@@ -1,6 +1,11 @@
 import type express from 'express';
 import jwt from 'jsonwebtoken';
-import { ADMIN_CONFIGURADO, SECRETO_JWT, SECRETO_JWT_BACK } from '../configuracion/entorno.js';
+import {
+  ADMIN_CONFIGURADO,
+  BACK_CONFIGURADO,
+  SECRETO_JWT,
+  SECRETO_JWT_BACK,
+} from '../configuracion/entorno.js';
 
 function extraerRol(payload: unknown): string | null {
   if (!payload || typeof payload !== 'object') return null;
@@ -58,14 +63,16 @@ export function verificarTokenSistema(
     }
   }
 
-  try {
-    const payload = jwt.verify(token, SECRETO_JWT_BACK);
-    if (extraerRol(payload) === 'BACK') {
-      next();
-      return;
+  if (BACK_CONFIGURADO && SECRETO_JWT_BACK) {
+    try {
+      const payload = jwt.verify(token, SECRETO_JWT_BACK);
+      if (extraerRol(payload) === 'BACK') {
+        next();
+        return;
+      }
+    } catch {
+      // Token inválido
     }
-  } catch {
-    // Token inválido
   }
 
   res.status(401).json({ error: 'Sesión expirada o token inválido. Inicia sesión nuevamente.' });

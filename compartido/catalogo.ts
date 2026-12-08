@@ -21,6 +21,8 @@ export interface OpcionVarianteProducto {
   priceCop: number;
   stock?: number;
   stockByColor?: Record<string, number>;
+  discountActive?: boolean;
+  discountPercent?: number;
   skuSuffix: string;
 }
 
@@ -739,6 +741,12 @@ export function normalizarVariantesPersonalizadas(
     const labelRaw = typeof obj.label === 'string' ? obj.label.trim() : '';
     const label = sizeLimpio === 'UNICA' ? 'Medida única' : labelRaw || sizeLimpio;
 
+    const tieneDescExplicito = obj.discountActive !== undefined;
+    const descPctNorm = normalizarPorcentajeDescuento(obj.discountPercent);
+    const descActBool =
+      obj.discountActive === true || obj.discountActive === 'true';
+    const descActivoVar = descActBool && descPctNorm > 0;
+
     resultado.push({
       size: sizeLimpio,
       label,
@@ -747,6 +755,12 @@ export function normalizarVariantesPersonalizadas(
       priceCop: precioValido,
       ...(tieneStockExplicito ? { stock: stockValor } : {}),
       ...(stockPorColorNorm ? { stockByColor: stockPorColorNorm } : {}),
+      ...(tieneDescExplicito
+        ? {
+            discountActive: descActivoVar,
+            discountPercent: descActivoVar ? descPctNorm : 0,
+          }
+        : {}),
       skuSuffix: generarSufijoSkuTalla(sizeLimpio),
     });
   }
@@ -823,6 +837,134 @@ export function calcularPrecioConDescuento(
   }
   const pct = normalizarPorcentajeDescuento(porcentajeDescuento);
   return Math.max(0, Math.round((base * (100 - pct)) / 100));
+}
+
+export function derivarColoresDesdeVariantes(
+  variantes: readonly OpcionVarianteProducto[],
+  colorRespaldoHex?: string
+): string[] {
+  const conStock = new Set<string>();
+  const clavesPresentes = new Set<string>();
+
+  for (const v of variantes) {
+    if (!v.stockByColor) continue;
+    for (const [rawKey, rawCant] of Object.entries(v.stockByColor)) {
+      const cid = resolverIdAcabado(rawKey);
+      if (!cid) continue;
+      clavesPresentes.add(cid);
+      if (typeof rawCant === 'number' && Number.isFinite(rawCant) && rawCant > 0) {
+        conStock.add(cid);
+      }
+    }
+  }
+
+  if (conStock.size > 0) {
+    return ACABADOS_COLORES.filter((c) => conStock.has(c.id)).map((c) => c.id);
+  }
+  if (clavesPresentes.size > 0) {
+    return ACABADOS_COLORES.filter((c) => clavesPresentes.has(c.id)).map((c) => c.id);
+  }
+  return [obtenerAcabadoPorHex(colorRespaldoHex).id];
+}
+
+export function obtenerDescuentoVariante(
+  variante?: OpcionVarianteProducto,
+  prodDescActivo?: boolean,
+  prodDescPct?: number
+): { activo: boolean; porcentaje: number } {
+  if (variante && typeof variante.discountActive === 'boolean') {
+    const pct = normalizarPorcentajeDescuento(variante.discountPercent);
+    const activo = variante.discountActive && pct > 0;
+    return { activo, porcentaje: activo ? pct : 0 };
+  }
+  const pct = normalizarPorcentajeDescuento(prodDescPct);
+  const activo = tieneDescuentoActivo(prodDescActivo, pct);
+  return { activo, porcentaje: activo ? pct : 0 };
+}
+
+export function resumirDescuentoProducto(
+  variantes?: readonly OpcionVarianteProducto[],
+  fallbackActivo?: boolean,
+  fallbackPct?: number
+): { discountActive: boolean; discountPercent: number } {
+  if (variantes && variantes.some((v) => typeof v.discountActive === 'boolean')) {
+    let maxPct = 0;
+    for (const v of variantes) {
+      if (v.discountActive) {
+        const p = normalizarPorcentajeDescuento(v.discountPercent);
+        if (p > maxPct) maxPct = p;
+      }
+    }
+    return { discountActive: maxPct > 0, discountPercent: maxPct };
+  }
+  const pct = normalizarPorcentajeDescuento(fallbackPct);
+  const activo = tieneDescuentoActivo(fallbackActivo, pct);
+  return { discountActive: activo, discountPercent: activo ? pct : 0 };
+}
+
+export function productoTieneAlgunaOfertaEnStock(p: ProductoCatalogo): boolean {
+  if (!p.inStock || p.stockCount <= 0) return false;
+  if (p.variants.length === 0) {
+    return tieneDescuentoActivo(p.discountActive, p.discountPercent);
+  }
+  return p.variants.some((v) => {
+    const stockVar = obtenerStockVariante(v, p.stockCount);
+    if (stockVar <= 0) return false;
+    return obtenerDescuentoVariante(v, p.discountActive, p.discountPercent).activo;
+  });
+}
+
+export interface OfertaVarianteActiva {
+  id: string;
+  producto: ProductoCatalogo;
+  variante: OpcionVarianteProducto;
+  acabadoInicial: OpcionAcabadoColor;
+  stockVariante: number;
+  porcentaje: number;
+  precioOriginal: number;
+  precioPromo: number;
+}
+
+export function obtenerOfertasVariantesActivas(
+  productos: readonly ProductoCatalogo[]
+): OfertaVarianteActiva[] {
+  const ofertas: OfertaVarianteActiva[] = [];
+
+  for (const p of productos) {
+    if (!p.inStock || p.stockCount <= 0) continue;
+    const acabadosProd = obtenerAcabadosDisponibles(p.availableColorIds, p.defaultColorHex);
+
+    for (const v of p.variants) {
+      const stockVariante = obtenerStockVariante(v, p.stockCount);
+      if (stockVariante <= 0) continue;
+      const { activo, porcentaje } = obtenerDescuentoVariante(
+        v,
+        p.discountActive,
+        p.discountPercent
+      );
+      if (!activo || porcentaje <= 0) continue;
+
+      const acabadoInicial = obtenerPrimerAcabadoDisponibleEnVariante(
+        v,
+        acabadosProd,
+        p.defaultColorHex
+      );
+      const precioOriginal = v.priceCop + acabadoInicial.surchargeCop;
+      const precioPromo = calcularPrecioConDescuento(precioOriginal, true, porcentaje);
+      ofertas.push({
+        id: `${p.id}::${v.size}`,
+        producto: p,
+        variante: v,
+        acabadoInicial,
+        stockVariante,
+        porcentaje,
+        precioOriginal,
+        precioPromo,
+      });
+    }
+  }
+
+  return ofertas.sort((a, b) => b.porcentaje - a.porcentaje);
 }
 
 export const TODOS_LOS_IDS_COLORES: readonly string[] = ACABADOS_COLORES.map((c) => c.id);

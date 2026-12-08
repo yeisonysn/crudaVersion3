@@ -5,9 +5,9 @@ import {
   calcularPrecioStlPorEscala,
   esAcabadoDisponible,
   formatearEtiquetaTalla,
+  obtenerDescuentoVariante,
   obtenerRecargoAcabado,
   obtenerStockPorColor,
-  tieneDescuentoActivo,
   type ProductoCatalogo,
   type ZonaEnvioId,
 } from '../../compartido/catalogo';
@@ -219,8 +219,11 @@ export function usarCarrito(notificar?: (mensaje: string) => void) {
               ? variante.priceCop
               : calcularPrecioStlPorEscala(prod.basePriceCop, sizeFinal);
             const precioOriginal = precioBase + obtenerRecargoAcabado(item.finish);
-            const descActivo = tieneDescuentoActivo(prod.discountActive, prod.discountPercent);
-            const pct = descActivo ? prod.discountPercent || 0 : 0;
+            const { activo: descActivo, porcentaje: pct } = obtenerDescuentoVariante(
+              variante,
+              prod.discountActive,
+              prod.discountPercent
+            );
             const precioActualizado = calcularPrecioConDescuento(precioOriginal, descActivo, pct);
             const originalActualizado = descActivo ? precioOriginal : undefined;
             const discountPercentActualizado = descActivo ? pct : undefined;

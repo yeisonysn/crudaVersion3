@@ -6,6 +6,7 @@ import {
   asegurarStockPorColorEnVariantes,
   calcularStockTotalVariantes,
   construirVariantesDesdePrecioBase,
+  derivarColoresDesdeVariantes,
   distribuirStockEnColores,
   distribuirStockEnVariantes,
   normalizarColoresDisponibles,
@@ -15,6 +16,7 @@ import {
   obtenerAcabadoPorHex,
   obtenerVariantePrincipal,
   recalcularPreciosVariantesExistentes,
+  resumirDescuentoProducto,
   tieneDescuentoActivo,
   type OpcionVarianteProducto,
   type TipoGeometria,
@@ -266,15 +268,12 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
   const coloresFinales =
     coloresSolicitadosRaw !== null
       ? normalizarColoresDisponibles(coloresSolicitadosRaw)
-      : [...TODOS_LOS_IDS_COLORES];
+      : null;
   if (coloresSolicitadosRaw !== null && !coloresFinales) {
     limpiarArchivosSubidos(archivoStl, archivosFotos);
     res.status(400).json({ error: 'Selecciona al menos un color disponible para la matera.' });
     return;
   }
-  const listaColoresFinal = coloresFinales ?? [...TODOS_LOS_IDS_COLORES];
-  const colorPrincipalFinal = obtenerAcabadoInicial(listaColoresFinal, color).hex;
-  const colorPrincipalId = obtenerAcabadoPorHex(colorPrincipalFinal).id;
 
   const pesoNumero = pesoKg ? parseFloat(pesoKg) : 8.2;
   const variantesCustom = normalizarVariantesPersonalizadas(
@@ -283,13 +282,21 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     dimensiones?.trim(),
     Number.isFinite(pesoNumero) ? pesoNumero : 8.2,
     stockNumero,
-    listaColoresFinal
+    coloresFinales ?? undefined
   );
   if (variantes !== undefined && variantes !== '' && !variantesCustom) {
     limpiarArchivosSubidos(archivoStl, archivosFotos);
     res.status(400).json({ error: 'Debes definir al menos una medida o talla válida.' });
     return;
   }
+
+  const listaColoresFinal =
+    coloresFinales ??
+    (variantesCustom && variantesCustom.some((v) => v.stockByColor && Object.keys(v.stockByColor).length > 0)
+      ? derivarColoresDesdeVariantes(variantesCustom, color)
+      : [...TODOS_LOS_IDS_COLORES]);
+  const colorPrincipalFinal = obtenerAcabadoInicial(listaColoresFinal, color).hex;
+  const colorPrincipalId = obtenerAcabadoPorHex(colorPrincipalFinal).id;
 
   const variantesFinales = asegurarStockPorColorEnVariantes(
     variantesCustom ?? construirVariantesDesdePrecioBase(precioNumero, undefined, stockNumero),
@@ -298,6 +305,11 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
   );
   const variantePrincipal = obtenerVariantePrincipal(variantesFinales);
   const stockTotalFinal = calcularStockTotalVariantes(variantesFinales, stockNumero);
+  const resumenDescuento = resumirDescuentoProducto(
+    variantesFinales,
+    descuentoFinalActivo,
+    porcentajeFinal
+  );
 
   const nuevaMatera: Matera = {
     id: `mat-${ahora}`,
@@ -308,8 +320,8 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     nombre: nombre.trim(),
     descripcion: descripcion?.trim() || 'Matera en concreto UHPC disponible para despacho.',
     precio: variantePrincipal ? variantePrincipal.priceCop : precioNumero,
-    descuentoActivo: descuentoFinalActivo,
-    porcentajeDescuento: porcentajeFinal,
+    descuentoActivo: resumenDescuento.discountActive,
+    porcentajeDescuento: resumenDescuento.discountPercent,
     color: colorPrincipalFinal,
     coloresDisponibles: listaColoresFinal,
     categoria: categoria?.trim() || (archivoStl ? 'Personalizados STL' : 'Serie Monolítica'),
@@ -446,11 +458,12 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
     }
   }
 
-  const coloresActualizados =
+  const tieneColoresExplicitos = cuerpo.coloresDisponibles !== undefined;
+  let coloresActualizados =
     matera.coloresDisponibles && matera.coloresDisponibles.length > 0
       ? matera.coloresDisponibles
       : [...TODOS_LOS_IDS_COLORES];
-  const colorInicialId = obtenerAcabadoPorHex(matera.color).id;
+  let colorInicialId = obtenerAcabadoPorHex(matera.color).id;
 
   const tieneVariantesEnCuerpo = cuerpo.variantes !== undefined && cuerpo.variantes !== '';
   const variantesExplicitasRaw = tieneVariantesEnCuerpo ? parsearVariantes(cuerpo.variantes) : null;
@@ -461,7 +474,7 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
         matera.dimensiones,
         matera.pesoKg,
         stockSolicitado ?? matera.stock ?? 0,
-        coloresActualizados
+        tieneColoresExplicitos ? coloresActualizados : undefined
       )
     : null;
 
@@ -469,6 +482,17 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
     limpiarArchivosSubidos(archivoStl, archivosFotos);
     res.status(400).json({ error: 'Debes definir al menos una medida o talla válida.' });
     return;
+  }
+
+  if (
+    variantesNormalizadas &&
+    !tieneColoresExplicitos &&
+    variantesNormalizadas.some((v) => v.stockByColor && Object.keys(v.stockByColor).length > 0)
+  ) {
+    coloresActualizados = derivarColoresDesdeVariantes(variantesNormalizadas, matera.color);
+    matera.coloresDisponibles = coloresActualizados;
+    matera.color = obtenerAcabadoInicial(coloresActualizados, matera.color).hex;
+    colorInicialId = obtenerAcabadoPorHex(matera.color).id;
   }
 
   if (cuerpo.precio !== undefined) {
@@ -517,6 +541,34 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
       matera.precio = varPrincipal.priceCop;
       matera.dimensiones = varPrincipal.dimensions;
       matera.pesoKg = varPrincipal.weightKg;
+    }
+  }
+
+  if (matera.variantes && matera.variantes.length > 0) {
+    if (
+      variantesNormalizadas &&
+      matera.variantes.some((v) => typeof v.discountActive === 'boolean')
+    ) {
+      const resumenDesc = resumirDescuentoProducto(
+        matera.variantes,
+        matera.descuentoActivo,
+        matera.porcentajeDescuento
+      );
+      matera.descuentoActivo = resumenDesc.discountActive;
+      matera.porcentajeDescuento = resumenDesc.discountPercent;
+    } else if (
+      !tieneVariantesEnCuerpo &&
+      (cuerpo.descuentoActivo !== undefined || cuerpo.porcentajeDescuento !== undefined)
+    ) {
+      matera.variantes = matera.variantes.map((v) =>
+        typeof v.discountActive === 'boolean'
+          ? {
+              ...v,
+              discountActive: Boolean(matera.descuentoActivo),
+              discountPercent: matera.descuentoActivo ? matera.porcentajeDescuento || 0 : 0,
+            }
+          : v
+      );
     }
   }
 

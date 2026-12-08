@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Plus, Tag } from 'lucide-react';
 import {
-  tieneDescuentoActivo,
+  productoTieneAlgunaOfertaEnStock,
   type OpcionAcabadoColor,
   type OpcionVarianteProducto,
   type ProductoCatalogo,
@@ -74,10 +74,7 @@ export const CatalogoSeccion: React.FC<PropiedadesCatalogo> = ({
   }, [modoAdmin, abrirCreacionDesdeBarra]);
 
   const cantidadEnOferta = useMemo(
-    () =>
-      productos.filter(
-        (p) => p.inStock && p.stockCount > 0 && tieneDescuentoActivo(p.discountActive, p.discountPercent)
-      ).length,
+    () => productos.filter((p) => productoTieneAlgunaOfertaEnStock(p)).length,
     [productos]
   );
 
@@ -96,9 +93,7 @@ export const CatalogoSeccion: React.FC<PropiedadesCatalogo> = ({
   const productosFiltrados = useMemo(() => {
     if (categoriaActiva === 'Todas') return productos;
     if (categoriaActiva === 'En oferta') {
-      return productos.filter(
-        (p) => p.inStock && p.stockCount > 0 && tieneDescuentoActivo(p.discountActive, p.discountPercent)
-      );
+      return productos.filter((p) => productoTieneAlgunaOfertaEnStock(p));
     }
     if (categoriaActiva === 'Modelos STL') {
       return productos.filter((p) => p.geometryType === 'stl' || Boolean(p.stlUrl));

@@ -1,36 +1,35 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, Sparkles, Tag, X } from 'lucide-react';
 import {
-  calcularPrecioConDescuento,
-  obtenerPrimeraVarianteDisponible,
-  obtenerStockVariante,
-  tieneDescuentoActivo,
+  formatearEtiquetaTalla,
+  obtenerOfertasVariantesActivas,
   type ProductoCatalogo,
+  type TallaProducto,
 } from '../../compartido/catalogo';
 import { formatearPrecioCop } from '../utilidades/formato';
 
 interface PropiedadesBarraPromociones {
   productos: ProductoCatalogo[];
   alVerOfertas: () => void;
-  alSeleccionarProducto: (producto: ProductoCatalogo) => void;
+  alSeleccionarProducto: (
+    producto: ProductoCatalogo,
+    tallaInicial?: TallaProducto,
+    acabadoInicialId?: string
+  ) => void;
+  alCambiarModo?: (modo: 'dinamico' | 'clasico') => void;
 }
 
 export const BarraPromociones: React.FC<PropiedadesBarraPromociones> = ({
   productos,
   alVerOfertas,
   alSeleccionarProducto,
+  alCambiarModo,
 }) => {
   const [oculta, setOculta] = useState<boolean>(false);
   const [indice, setIndice] = useState<number>(0);
 
   const ofertas = useMemo(
-    () =>
-      productos.filter(
-        (p) =>
-          p.inStock &&
-          p.stockCount > 0 &&
-          tieneDescuentoActivo(p.discountActive, p.discountPercent)
-      ),
+    () => obtenerOfertasVariantesActivas(productos),
     [productos]
   );
 
@@ -56,12 +55,7 @@ export const BarraPromociones: React.FC<PropiedadesBarraPromociones> = ({
   }
 
   const ofertaActual = ofertas[indice] || ofertas[0];
-  const varianteOferta = obtenerPrimeraVarianteDisponible(ofertaActual.variants);
-  const stockOferta = obtenerStockVariante(varianteOferta, ofertaActual.stockCount);
-  const pct = ofertaActual.discountPercent || 0;
-  const precioOriginal = varianteOferta?.priceCop ?? ofertaActual.basePriceCop;
-  const precioPromo = calcularPrecioConDescuento(precioOriginal, true, pct);
-  const maxPct = Math.max(...ofertas.map((o) => o.discountPercent || 0));
+  const maxPct = Math.max(...ofertas.map((o) => o.porcentaje));
 
   return (
     <div
@@ -73,7 +67,7 @@ export const BarraPromociones: React.FC<PropiedadesBarraPromociones> = ({
         <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
           <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#D95D24] text-[#FDFCFA] font-mono text-[10px] font-bold uppercase tracking-wider shadow-sm shrink-0">
             <Tag className="w-3 h-3" />
-            <span>-{pct}% OFF</span>
+            <span>-{ofertaActual.porcentaje}% OFF</span>
           </span>
 
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs min-w-0">
@@ -84,23 +78,33 @@ export const BarraPromociones: React.FC<PropiedadesBarraPromociones> = ({
 
             <button
               type="button"
-              onClick={() => alSeleccionarProducto(ofertaActual)}
-              className="font-serif text-sm sm:text-[15px] text-[#F1F0EB] hover:text-[#B6A17E] underline-offset-4 hover:underline transition-colors truncate max-w-[210px] sm:max-w-none text-left"
+              onClick={() =>
+                alSeleccionarProducto(
+                  ofertaActual.producto,
+                  ofertaActual.variante.size,
+                  ofertaActual.acabadoInicial.id
+                )
+              }
+              className="font-serif text-sm sm:text-[15px] text-[#F1F0EB] hover:text-[#B6A17E] underline-offset-4 hover:underline transition-colors truncate max-w-[200px] sm:max-w-none text-left"
             >
-              {ofertaActual.name}
+              {ofertaActual.producto.name}
             </button>
+
+            <span className="px-1.5 py-0.5 bg-[#111313] border border-[#B6A17E]/50 font-mono text-[9px] uppercase text-[#F1F0EB] font-semibold">
+              {formatearEtiquetaTalla(ofertaActual.variante.size)}
+            </span>
 
             <span className="inline-flex items-baseline gap-1.5 font-mono">
               <span className="text-[11px] text-[#8C8C87] line-through decoration-[#D95D24] decoration-2">
-                ${formatearPrecioCop(precioOriginal)}
+                ${formatearPrecioCop(ofertaActual.precioOriginal)}
               </span>
               <span className="text-xs sm:text-[13px] font-bold text-[#F1F0EB]">
-                ${formatearPrecioCop(precioPromo)} COP
+                ${formatearPrecioCop(ofertaActual.precioPromo)} COP
               </span>
             </span>
 
             <span className="hidden md:inline font-mono text-[10px] text-emerald-300/90">
-              · {stockOferta} disp.
+              · {ofertaActual.stockVariante} disp.
             </span>
           </div>
         </div>
@@ -113,13 +117,25 @@ export const BarraPromociones: React.FC<PropiedadesBarraPromociones> = ({
                   key={o.id}
                   type="button"
                   onClick={() => setIndice(idx)}
-                  aria-label={`Ver promoción ${idx + 1}: ${o.name}`}
+                  aria-label={`Ver promoción ${idx + 1}: ${o.producto.name} (${formatearEtiquetaTalla(o.variante.size)})`}
                   className={`h-1.5 rounded-full transition-all ${
                     idx === indice ? 'w-4 bg-[#D95D24]' : 'w-1.5 bg-[#A7A7A2]/40 hover:bg-[#B6A17E]'
                   }`}
                 />
               ))}
             </div>
+          )}
+
+          {alCambiarModo && (
+            <button
+              type="button"
+              onClick={() => alCambiarModo('dinamico')}
+              className="hidden sm:inline-flex items-center gap-1 px-2 py-1 border border-[#2A2E30] hover:border-[#B6A17E] text-[#A7A7A2] hover:text-[#F1F0EB] font-mono text-[10px] uppercase transition-colors"
+              title="Probar el borrador de vitrina dinámica en movimiento"
+            >
+              <Sparkles className="w-3 h-3 text-[#D95D24]" />
+              <span>Vitrina dinámica</span>
+            </button>
           )}
 
           <button

@@ -101,6 +101,17 @@
     scrollbar-width: none;
   }
 
+  .cruda-promo-track {
+    animation: crudaPromoMarquee 32s linear infinite;
+    will-change: transform;
+  }
+
+  .cruda-promo-track:hover,
+  .cruda-promo-track:focus-within,
+  .cruda-promo-track--paused {
+    animation-play-state: paused;
+  }
+
   .brand-glow-instagram {
     transition: border-color 300ms ease, box-shadow 300ms ease, transform 300ms ease;
     box-shadow: 0 0 0 1px rgba(225, 48, 108, 0.08);
@@ -272,7 +283,19 @@
   }
 }
 
+@keyframes crudaPromoMarquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .cruda-promo-track {
+    animation: none;
+  }
   .testigo-pulso-verde,
   .testigo-pulso-ambar,
   .testigo-pulso-rojo,

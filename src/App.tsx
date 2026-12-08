@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, CheckCircle2, Clock3, LogOut, Package, Plus, ShieldCheck, Tag, X, XCircle } from 'lucide-react';
+import { Activity, CheckCircle2, Clock3, LogOut, Package, Plus, ShieldCheck, Sparkles, Tag, X, XCircle } from 'lucide-react';
 import {
   calcularPrecioConDescuento,
   formatearEtiquetaTalla,
+  obtenerDescuentoVariante,
   obtenerStockPorColor,
-  tieneDescuentoActivo,
   type OpcionAcabadoColor,
   type OpcionVarianteProducto,
   type ProductoCatalogo,
@@ -14,6 +14,7 @@ import { TELEFONO_WHATSAPP } from '../compartido/constantes';
 import { DrawerChatIa } from './chat/DrawerChatIa';
 import { BarraPromociones } from './componentes/BarraPromociones';
 import { LimiteError } from './componentes/LimiteError';
+import { VitrinaPromocionesDinamica } from './componentes/VitrinaPromocionesDinamica';
 import { usarCarrito } from './hooks/usarCarrito';
 import { usarCatalogoStl } from './hooks/usarCatalogoStl';
 import { usarToast } from './hooks/usarToast';
@@ -73,6 +74,23 @@ export function App() {
   const [adminAbierto, setAdminAbierto] = useState<boolean>(false);
   const [pestanaAdminInicial, setPestanaAdminInicial] = useState<PestanaModalAdmin>('inventario');
   const [activarFiltroOfertasToken, setActivarFiltroOfertasToken] = useState<number>(0);
+  const [modoVistaPromociones, setModoVistaPromociones] = useState<'dinamico' | 'clasico'>(() => {
+    try {
+      const guardado = localStorage.getItem('cruda_promo_view_v1');
+      return guardado === 'clasico' ? 'clasico' : 'dinamico';
+    } catch {
+      return 'dinamico';
+    }
+  });
+
+  const cambiarModoVistaPromociones = useCallback((modo: 'dinamico' | 'clasico') => {
+    setModoVistaPromociones(modo);
+    try {
+      localStorage.setItem('cruda_promo_view_v1', modo);
+    } catch {
+      // Ignorar errores de almacenamiento
+    }
+  }, []);
 
   const productoActivo = useMemo(
     () => (productoActivoId ? todosLosProductos.find((p) => p.id === productoActivoId) ?? null : null),
@@ -156,8 +174,11 @@ export function App() {
         );
         return;
       }
-      const descuentoActivo = tieneDescuentoActivo(producto.discountActive, producto.discountPercent);
-      const pct = descuentoActivo ? producto.discountPercent || 0 : 0;
+      const { activo: descuentoActivo, porcentaje: pct } = obtenerDescuentoVariante(
+        variante,
+        producto.discountActive,
+        producto.discountPercent
+      );
       const precioOriginal = variante.priceCop + acabado.surchargeCop;
       const precioFinal = calcularPrecioConDescuento(precioOriginal, descuentoActivo, pct);
 
@@ -254,11 +275,16 @@ export function App() {
   return (
     <LimiteError>
       <div className="min-h-screen bg-[#111313] text-[#F1F0EB] font-sans selection:bg-[#B6A17E]/30 flex flex-col">
-        <BarraPromociones
-          productos={todosLosProductos}
-          alVerOfertas={irAOfertas}
-          alSeleccionarProducto={(prod) => abrirDetalleProducto(prod)}
-        />
+        {modoVistaPromociones === 'clasico' && (
+          <BarraPromociones
+            productos={todosLosProductos}
+            alVerOfertas={irAOfertas}
+            alSeleccionarProducto={(prod, tallaIni, acabadoIni) =>
+              abrirDetalleProducto(prod, tallaIni, acabadoIni)
+            }
+            alCambiarModo={cambiarModoVistaPromociones}
+          />
+        )}
 
         <Encabezado
           cantidadCarrito={cantidadTotal}
@@ -307,6 +333,21 @@ export function App() {
                 </button>
                 <button
                   type="button"
+                  onClick={() =>
+                    cambiarModoVistaPromociones(
+                      modoVistaPromociones === 'dinamico' ? 'clasico' : 'dinamico'
+                    )
+                  }
+                  className="px-2.5 py-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#A7A7A2] hover:text-[#F1F0EB] inline-flex items-center gap-1 transition-colors"
+                  title="Alternar visualización de promociones entre vitrina dinámica y barra superior clásica"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#D95D24]" />
+                  <span>
+                    {modoVistaPromociones === 'dinamico' ? 'Ofertas: Vitrina' : 'Ofertas: Clásica'}
+                  </span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => navegarA('/mapa')}
                   className="px-3 py-1.5 border border-[#2A2E30] hover:border-emerald-400/70 text-[#F1F0EB] inline-flex items-center gap-1.5 transition-colors"
                 >
@@ -328,6 +369,17 @@ export function App() {
 
         <main className="flex-1">
           <PortadaHero />
+
+          {modoVistaPromociones === 'dinamico' && (
+            <VitrinaPromocionesDinamica
+              productos={todosLosProductos}
+              alVerOfertas={irAOfertas}
+              alSeleccionarOferta={(prod, tallaIni, acabadoIni) =>
+                abrirDetalleProducto(prod, tallaIni, acabadoIni)
+              }
+              alCambiarModo={cambiarModoVistaPromociones}
+            />
+          )}
 
           <Laboratorio3D
             stlMateras={materasStl}

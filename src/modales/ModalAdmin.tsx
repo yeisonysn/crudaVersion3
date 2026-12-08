@@ -18,6 +18,7 @@ import {
   ACABADOS_COLORES,
   MULTIPLICADORES_ESCALA,
   calcularPrecioConDescuento,
+  derivarColoresDesdeVariantes,
   distribuirStockEnColores,
   formatearEtiquetaTalla,
   generarSufijoSkuTalla,
@@ -26,11 +27,13 @@ import {
   obtenerAcabadoInicial,
   obtenerAcabadoPorHex,
   obtenerAcabadosDisponibles,
+  obtenerDescuentoVariante,
   obtenerStockPorColor,
   obtenerStockVariante,
   obtenerVariantePrincipal,
+  productoTieneAlgunaOfertaEnStock,
   recalcularPreciosVariantesExistentes,
-  tieneDescuentoActivo,
+  resumirDescuentoProducto,
   type OpcionVarianteProducto,
   type ProductoCatalogo,
 } from '../../compartido/catalogo';
@@ -57,13 +60,13 @@ interface BorradorVarianteAdmin {
   weightKg: string;
   priceCop: string;
   stockByColor: Record<string, string>;
+  discountActive: boolean;
+  discountPercent: string;
 }
 
 interface BorradorInventario {
   precio: string;
   variantes: BorradorVarianteAdmin[];
-  coloresDisponibles: string[];
-  descuentoActivo: boolean;
   porcentajeDescuento: string;
 }
 
@@ -111,24 +114,33 @@ function mapearVariantesABorrador(
   precioRespaldo: number,
   stockRespaldo: number,
   coloresDisponibles: readonly string[],
-  colorInicialId: string
+  colorInicialId: string,
+  descProdActivo = false,
+  descProdPct = 0
 ): BorradorVarianteAdmin[] {
   if (variantes.length > 0) {
-    return variantes.map((v, idx) => ({
-      uid: `var-init-${idx}-${v.size}`,
-      size: v.size,
-      label: v.label || v.size,
-      dimensions: v.dimensions || MULTIPLICADORES_ESCALA.M.dimensions,
-      weightKg: String(v.weightKg ?? 8.2),
-      priceCop: String(v.priceCop),
-      stockByColor: crearMapaStockVarianteAdmin(
-        obtenerStockVariante(v, stockRespaldo),
-        coloresDisponibles,
-        colorInicialId,
-        v.stockByColor
-      ),
-    }));
+    return variantes.map((v, idx) => {
+      const { activo, porcentaje } = obtenerDescuentoVariante(v, descProdActivo, descProdPct);
+      return {
+        uid: `var-init-${idx}-${v.size}`,
+        size: v.size,
+        label: v.label || v.size,
+        dimensions: v.dimensions || MULTIPLICADORES_ESCALA.M.dimensions,
+        weightKg: String(v.weightKg ?? 8.2),
+        priceCop: String(v.priceCop),
+        stockByColor: crearMapaStockVarianteAdmin(
+          obtenerStockVariante(v, stockRespaldo),
+          coloresDisponibles,
+          colorInicialId,
+          v.stockByColor
+        ),
+        discountActive: activo,
+        discountPercent: String(porcentaje > 0 ? porcentaje : descProdPct > 0 ? descProdPct : 15),
+      };
+    });
   }
+  const pctDef = normalizarPorcentajeDescuento(descProdPct);
+  const activoDef = Boolean(descProdActivo) && pctDef > 0;
   return [
     {
       uid: 'var-init-0-UNICA',
@@ -142,12 +154,13 @@ function mapearVariantesABorrador(
         coloresDisponibles,
         colorInicialId
       ),
+      discountActive: activoDef,
+      discountPercent: String(pctDef > 0 ? pctDef : 15),
     },
   ];
 }
 
 function crearBorradorDesdeProducto(p: ProductoCatalogo): BorradorInventario {
-  const descOk = tieneDescuentoActivo(p.discountActive, p.discountPercent);
   const coloresDisponibles = obtenerAcabadosDisponibles(
     p.availableColorIds,
     p.defaultColorHex
@@ -156,6 +169,7 @@ function crearBorradorDesdeProducto(p: ProductoCatalogo): BorradorInventario {
     p.availableColorIds,
     p.defaultColorHex
   ).id;
+  const resumen = resumirDescuentoProducto(p.variants, p.discountActive, p.discountPercent);
   return {
     precio: String(p.basePriceCop),
     variantes: mapearVariantesABorrador(
@@ -163,27 +177,24 @@ function crearBorradorDesdeProducto(p: ProductoCatalogo): BorradorInventario {
       p.basePriceCop,
       p.stockCount,
       coloresDisponibles,
-      colorInicialId
+      colorInicialId,
+      p.discountActive,
+      p.discountPercent
     ),
-    coloresDisponibles,
-    descuentoActivo: descOk,
-    porcentajeDescuento: String(descOk && p.discountPercent ? p.discountPercent : 15),
+    porcentajeDescuento: String(resumen.discountPercent > 0 ? resumen.discountPercent : 15),
   };
 }
 
-function calcularStockVarianteBorrador(
-  v: BorradorVarianteAdmin,
-  coloresDisponibles: readonly string[]
-): number {
-  return coloresDisponibles.reduce(
-    (acc, cid) => acc + Math.max(0, Math.floor(Number(v.stockByColor[cid]) || 0)),
+function calcularStockVarianteBorrador(v: BorradorVarianteAdmin): number {
+  return ACABADOS_COLORES.reduce(
+    (acc, c) => acc + Math.max(0, Math.floor(Number(v.stockByColor[c.id]) || 0)),
     0
   );
 }
 
 function calcularStockBorrador(b: BorradorInventario): number {
   return b.variantes.reduce(
-    (acc, v) => acc + calcularStockVarianteBorrador(v, b.coloresDisponibles),
+    (acc, v) => acc + calcularStockVarianteBorrador(v),
     0
   );
 }
@@ -193,11 +204,13 @@ function convertirBorradorAVariantes(borrador: BorradorInventario): OpcionVarian
     const sizeLimpio = limpiarNombreTalla(v.size) || 'Estándar';
     const stockByColorNum: Record<string, number> = {};
     let stockSum = 0;
-    for (const cid of borrador.coloresDisponibles) {
-      const val = Math.max(0, Math.floor(Number(v.stockByColor[cid]) || 0));
-      stockByColorNum[cid] = val;
+    for (const c of ACABADOS_COLORES) {
+      const val = Math.max(0, Math.floor(Number(v.stockByColor[c.id]) || 0));
+      stockByColorNum[c.id] = val;
       stockSum += val;
     }
+    const pctVar = normalizarPorcentajeDescuento(v.discountPercent);
+    const descOk = v.discountActive && pctVar > 0;
     return {
       size: sizeLimpio,
       label: sizeLimpio === 'UNICA' ? 'Medida única' : v.label.trim() || sizeLimpio,
@@ -206,6 +219,8 @@ function convertirBorradorAVariantes(borrador: BorradorInventario): OpcionVarian
       priceCop: Math.max(0, Math.round(Number(v.priceCop) || 0)),
       stock: stockSum,
       stockByColor: stockByColorNum,
+      discountActive: descOk,
+      discountPercent: descOk ? pctVar : 0,
       skuSuffix: generarSufijoSkuTalla(sizeLimpio),
     };
   });
@@ -321,7 +336,7 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
       });
       if (s === 0) agotadas += 1;
       else if (s <= 2 || tieneTallaAgotada || tieneTallaBaja) stockBajo += 1;
-      if (tieneDescuentoActivo(p.discountActive, p.discountPercent)) enOferta += 1;
+      if (productoTieneAlgunaOfertaEnStock(p)) enOferta += 1;
     }
 
     return {
@@ -337,7 +352,9 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
     if (filtroInventario === 'ofertas') {
       return productos.filter((p) => {
         const b = borradores[p.id];
-        return b ? b.descuentoActivo : tieneDescuentoActivo(p.discountActive, p.discountPercent);
+        return b
+          ? b.variantes.some((v) => v.discountActive && normalizarPorcentajeDescuento(v.discountPercent) > 0)
+          : productoTieneAlgunaOfertaEnStock(p);
       });
     }
     if (filtroInventario === 'critico') {
@@ -349,16 +366,6 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
     }
     return productos;
   }, [productos, filtroInventario, borradores]);
-
-  const actualizarBorrador = (id: string, prod: ProductoCatalogo, cambios: Partial<BorradorInventario>) => {
-    setBorradores((prev) => {
-      const base = prev[id] ?? crearBorradorDesdeProducto(prod);
-      return {
-        ...prev,
-        [id]: { ...base, ...cambios },
-      };
-    });
-  };
 
   const actualizarPrecioBaseBorrador = (prod: ProductoCatalogo, valorPrecio: string) => {
     setBorradores((prev) => {
@@ -463,10 +470,11 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
       }
       const ultima = base.variantes[base.variantes.length - 1];
       const num = base.variantes.length + 1;
-      const colorInicialId = obtenerAcabadoInicial(
-        base.coloresDisponibles,
+      const coloresActuales = derivarColoresDesdeVariantes(
+        convertirBorradorAVariantes(base),
         prod.defaultColorHex
-      ).id;
+      );
+      const colorInicialId = obtenerAcabadoInicial(coloresActuales, prod.defaultColorHex).id;
       const nueva: BorradorVarianteAdmin = {
         uid: crearUidVarianteAdmin(),
         size: `Medida ${num}`,
@@ -474,7 +482,9 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
         dimensions: ultima?.dimensions || MULTIPLICADORES_ESCALA.M.dimensions,
         weightKg: ultima?.weightKg || '8.2',
         priceCop: ultima?.priceCop || base.precio || '45000',
-        stockByColor: crearMapaStockVarianteAdmin(2, base.coloresDisponibles, colorInicialId),
+        stockByColor: crearMapaStockVarianteAdmin(2, [colorInicialId], colorInicialId),
+        discountActive: false,
+        discountPercent: base.porcentajeDescuento || '15',
       };
       return {
         ...prev,
@@ -508,31 +518,45 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
     });
   };
 
-  const alternarColorDisponible = (prod: ProductoCatalogo, colorId: string) => {
+  const alternarPromoTodasVariantes = (prod: ProductoCatalogo) => {
     setBorradores((prev) => {
       const base = prev[prod.id] ?? crearBorradorDesdeProducto(prod);
-      const actuales = base.coloresDisponibles;
-      if (actuales.includes(colorId)) {
-        if (actuales.length <= 1) {
-          notificar(`"${prod.name}" debe tener al menos 1 color disponible.`);
-          return prev;
-        }
-        return {
-          ...prev,
-          [prod.id]: {
-            ...base,
-            coloresDisponibles: actuales.filter((id) => id !== colorId),
-          },
-        };
-      }
-      const ordenados = ACABADOS_COLORES.filter(
-        (c) => actuales.includes(c.id) || c.id === colorId
-      ).map((c) => c.id);
+      const algunaActiva = base.variantes.some((v) => v.discountActive);
+      const activar = !algunaActiva;
+      const pctStr =
+        normalizarPorcentajeDescuento(base.porcentajeDescuento) > 0
+          ? base.porcentajeDescuento
+          : '15';
       return {
         ...prev,
         [prod.id]: {
           ...base,
-          coloresDisponibles: ordenados,
+          porcentajeDescuento: pctStr,
+          variantes: base.variantes.map((v) => ({
+            ...v,
+            discountActive: activar,
+            discountPercent: activar
+              ? normalizarPorcentajeDescuento(v.discountPercent) > 0
+                ? v.discountPercent
+                : pctStr
+              : v.discountPercent,
+          })),
+        },
+      };
+    });
+  };
+
+  const actualizarPorcentajeGlobalBorrador = (prod: ProductoCatalogo, valorPct: string) => {
+    setBorradores((prev) => {
+      const base = prev[prod.id] ?? crearBorradorDesdeProducto(prod);
+      return {
+        ...prev,
+        [prod.id]: {
+          ...base,
+          porcentajeDescuento: valorPct,
+          variantes: base.variantes.map((v) =>
+            v.discountActive ? { ...v, discountPercent: valorPct } : v
+          ),
         },
       };
     });
@@ -566,10 +590,17 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
         notificar(`Ingresa un precio válido (0 o mayor) para "${sizeLimpio}" en "${prod.name}".`);
         return;
       }
-      for (const cid of borrador.coloresDisponibles) {
-        const stockColor = Number(v.stockByColor[cid] ?? '0');
+      for (const c of ACABADOS_COLORES) {
+        const stockColor = Number(v.stockByColor[c.id] ?? '0');
         if (!Number.isFinite(stockColor) || stockColor < 0) {
           notificar(`Ingresa un stock válido (0 o mayor) para "${sizeLimpio}" en "${prod.name}".`);
+          return;
+        }
+      }
+      if (v.discountActive) {
+        const pctVar = normalizarPorcentajeDescuento(v.discountPercent);
+        if (pctVar < 1 || pctVar > 90) {
+          notificar(`Para activar descuento en "${sizeLimpio}" de "${prod.name}" indica entre 1% y 90%.`);
           return;
         }
       }
@@ -584,12 +615,11 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
     }
 
     const stockTotal = variantesActualizadas.reduce((acc, v) => acc + (v.stock ?? 0), 0);
-
-    const pctNum = normalizarPorcentajeDescuento(borrador.porcentajeDescuento);
-    if (borrador.descuentoActivo && (pctNum < 1 || pctNum > 90)) {
-      notificar(`Para activar descuento en "${prod.name}" indica entre 1% y 90%.`);
-      return;
-    }
+    const coloresDerivados = derivarColoresDesdeVariantes(
+      variantesActualizadas,
+      prod.defaultColorHex
+    );
+    const resumenDesc = resumirDescuentoProducto(variantesActualizadas);
 
     setGuardandoMateraId(prod.id);
     try {
@@ -598,10 +628,10 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
         stock: stockTotal,
         variantes: variantesActualizadas,
         ...(varPrincipal ? { dimensiones: varPrincipal.dimensions, pesoKg: varPrincipal.weightKg } : {}),
-        coloresDisponibles: borrador.coloresDisponibles,
-        color: obtenerAcabadoInicial(borrador.coloresDisponibles, prod.defaultColorHex).hex,
-        descuentoActivo: borrador.descuentoActivo,
-        porcentajeDescuento: borrador.descuentoActivo ? pctNum : 0,
+        coloresDisponibles: coloresDerivados,
+        color: obtenerAcabadoInicial(coloresDerivados, prod.defaultColorHex).hex,
+        descuentoActivo: resumenDesc.discountActive,
+        porcentajeDescuento: resumenDesc.discountPercent,
       });
 
       alActualizarMatera(actualizada);
@@ -615,18 +645,15 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
         actualizada.precio,
         Math.max(0, Number(actualizada.stock ?? 0)),
         nuevosColores,
-        colorInicialId
+        colorInicialId,
+        actualizada.descuentoActivo,
+        actualizada.porcentajeDescuento
       );
       setBorradores((prev) => ({
         ...prev,
         [prod.id]: {
           precio: String(actualizada.precio),
           variantes: nuevasVariantesBorrador,
-          coloresDisponibles: nuevosColores,
-          descuentoActivo: tieneDescuentoActivo(
-            actualizada.descuentoActivo,
-            actualizada.porcentajeDescuento
-          ),
           porcentajeDescuento: String(
             actualizada.porcentajeDescuento && actualizada.porcentajeDescuento > 0
               ? actualizada.porcentajeDescuento
@@ -875,12 +902,28 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                     const b = borradores[prod.id] ?? crearBorradorDesdeProducto(prod);
                     const precioNum = Math.max(0, Math.round(Number(b.precio) || 0));
                     const stockNum = calcularStockBorrador(b);
+                    const variantesBorradorConv = convertirBorradorAVariantes(b);
+                    const coloresActivosBorrador = derivarColoresDesdeVariantes(
+                      variantesBorradorConv,
+                      prod.defaultColorHex
+                    );
                     const pctNum = normalizarPorcentajeDescuento(b.porcentajeDescuento);
-                    const promoActiva = b.descuentoActivo && pctNum > 0;
-                    const precioFinal = calcularPrecioConDescuento(precioNum, promoActiva, pctNum);
+                    const varPrincipalB =
+                      obtenerVariantePrincipal(variantesBorradorConv) || variantesBorradorConv[0];
+                    const descPrincipalB = obtenerDescuentoVariante(varPrincipalB);
+                    const promoPrincipalActiva = descPrincipalB.activo;
+                    const precioFinalPrincipal = calcularPrecioConDescuento(
+                      precioNum,
+                      promoPrincipalActiva,
+                      descPrincipalB.porcentaje
+                    );
+                    const cantidadEnPromo = b.variantes.filter(
+                      (v) => v.discountActive && normalizarPorcentajeDescuento(v.discountPercent) > 0
+                    ).length;
+                    const todasEnPromo =
+                      b.variantes.length > 0 && cantidadEnPromo === b.variantes.length;
+                    const promoParcial = cantidadEnPromo > 0 && !todasEnPromo;
 
-                    const descActual = tieneDescuentoActivo(prod.discountActive, prod.discountPercent);
-                    const pctActual = descActual ? prod.discountPercent || 0 : 0;
                     const cambioEnVariantes =
                       b.variantes.length !== prod.variants.length ||
                       b.variantes.some((vb, idx) => {
@@ -889,33 +932,34 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                         const sizeLim = limpiarNombreTalla(vb.size);
                         const pesoNum = Math.max(0.1, Math.round((parseFloat(vb.weightKg) || 8.2) * 10) / 10);
                         const precioVar = Math.max(0, Math.round(Number(vb.priceCop) || 0));
-                        const cambioEnColorDeTalla = b.coloresDisponibles.some(
-                          (cid) =>
-                            Math.max(0, Math.floor(Number(vb.stockByColor[cid]) || 0)) !==
-                            obtenerStockPorColor(vp, cid, prod.stockCount)
+                        const descActualVar = obtenerDescuentoVariante(
+                          vp,
+                          prod.discountActive,
+                          prod.discountPercent
+                        );
+                        const pctVarB = normalizarPorcentajeDescuento(vb.discountPercent);
+                        const descBAct = vb.discountActive && pctVarB > 0;
+                        const cambioDescVar =
+                          descBAct !== descActualVar.activo ||
+                          (descBAct && pctVarB !== descActualVar.porcentaje);
+                        const cambioEnColorDeTalla = ACABADOS_COLORES.some(
+                          (c) =>
+                            Math.max(0, Math.floor(Number(vb.stockByColor[c.id]) || 0)) !==
+                            obtenerStockPorColor(vp, c.id, prod.stockCount)
                         );
                         return (
                           sizeLim !== vp.size ||
                           vb.dimensions.trim() !== vp.dimensions.trim() ||
                           pesoNum !== vp.weightKg ||
                           precioVar !== vp.priceCop ||
+                          cambioDescVar ||
                           cambioEnColorDeTalla
                         );
                       });
-                    const coloresActuales = obtenerAcabadosDisponibles(
-                      prod.availableColorIds,
-                      prod.defaultColorHex
-                    ).map((c) => c.id);
-                    const cambioEnColores =
-                      b.coloresDisponibles.length !== coloresActuales.length ||
-                      b.coloresDisponibles.some((c, idx) => coloresActuales[idx] !== c);
                     const hayCambios =
                       precioNum !== prod.basePriceCop ||
                       stockNum !== Math.max(0, prod.stockCount) ||
-                      cambioEnVariantes ||
-                      cambioEnColores ||
-                      b.descuentoActivo !== descActual ||
-                      (b.descuentoActivo && pctNum !== pctActual);
+                      cambioEnVariantes;
 
                     const tamanosDesplegados = Boolean(tamanosAbiertos[prod.id]);
                     const guardando = guardandoMateraId === prod.id;
@@ -971,13 +1015,13 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                               </label>
                               <div className="flex flex-wrap items-center gap-1.5">
                                 {b.variantes.map((v) => {
-                                  const totalTalla = calcularStockVarianteBorrador(v, b.coloresDisponibles);
+                                  const totalTalla = calcularStockVarianteBorrador(v);
                                   const etiquetaCorta =
                                     (v.size || '').trim().toUpperCase() === 'UNICA'
                                       ? 'Única'
                                       : v.size.trim() || '—';
                                   const acabadosActivos = ACABADOS_COLORES.filter((c) =>
-                                    b.coloresDisponibles.includes(c.id)
+                                    coloresActivosBorrador.includes(c.id)
                                   );
                                   return (
                                     <div
@@ -1089,22 +1133,24 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                               </label>
                               <button
                                 type="button"
-                                onClick={() =>
-                                  actualizarBorrador(prod.id, prod, {
-                                    descuentoActivo: !b.descuentoActivo,
-                                  })
-                                }
+                                onClick={() => alternarPromoTodasVariantes(prod)}
                                 className={`px-3 py-1.5 font-mono text-[10px] uppercase border transition-colors ${
-                                  b.descuentoActivo
+                                  todasEnPromo
                                     ? 'bg-[#D95D24] border-[#D95D24] text-white font-bold'
-                                    : 'bg-white border-[#D8D3C8] text-[#5C5C57] hover:border-[#111313]'
+                                    : promoParcial
+                                      ? 'bg-[#D95D24]/20 border-[#D95D24] text-[#B54210] font-bold'
+                                      : 'bg-white border-[#D8D3C8] text-[#5C5C57] hover:border-[#111313]'
                                 }`}
                               >
-                                {b.descuentoActivo ? 'Sí · Promo' : 'No'}
+                                {todasEnPromo
+                                  ? 'Sí · Todos'
+                                  : promoParcial
+                                    ? `Parcial (${cantidadEnPromo}/${b.variantes.length})`
+                                    : 'No'}
                               </button>
                             </div>
 
-                            {b.descuentoActivo && (
+                            {cantidadEnPromo > 0 && (
                               <div>
                                 <label className="block font-mono text-[9px] uppercase text-[#8C8C87] mb-1">
                                   % Desc (1–90)
@@ -1117,11 +1163,9 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                                     step="1"
                                     value={b.porcentajeDescuento}
                                     onChange={(e) =>
-                                      actualizarBorrador(prod.id, prod, {
-                                        porcentajeDescuento: e.target.value,
-                                      })
+                                      actualizarPorcentajeGlobalBorrador(prod, e.target.value)
                                     }
-                                    className="w-14 bg-white border border-[#D95D24]/60 px-2 py-1.5 font-mono text-xs font-bold text-[#B54210] outline-none"
+                                    className="w-14 bg-white border border-[#D95D24]/60 px-2 py-1.5 font-mono text-xs font-bold text-[#B54210] outline-none [color-scheme:light]"
                                   />
                                   <div className="hidden sm:flex items-center gap-0.5">
                                     {DESCUENTOS_RAPIDOS.map((q) => (
@@ -1129,9 +1173,7 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                                         key={q}
                                         type="button"
                                         onClick={() =>
-                                          actualizarBorrador(prod.id, prod, {
-                                            porcentajeDescuento: String(q),
-                                          })
+                                          actualizarPorcentajeGlobalBorrador(prod, String(q))
                                         }
                                         className={`px-1.5 py-1 font-mono text-[9px] border ${
                                           pctNum === q
@@ -1149,28 +1191,44 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
 
                             <div>
                               <label className="block font-mono text-[9px] uppercase text-[#8C8C87] mb-1">
-                                Colores disp. ({b.coloresDisponibles.length}/6)
+                                Promo por tamaño
                               </label>
-                              <div className="flex items-center gap-1">
-                                {ACABADOS_COLORES.map((c) => {
-                                  const activo = b.coloresDisponibles.includes(c.id);
+                              <div className="flex flex-wrap items-center gap-1">
+                                {b.variantes.map((v) => {
+                                  const etiquetaCorta =
+                                    (v.size || '').trim().toUpperCase() === 'UNICA'
+                                      ? 'Única'
+                                      : v.size.trim() || '—';
+                                  const pctVar = normalizarPorcentajeDescuento(v.discountPercent);
+                                  const promoVarActiva = v.discountActive && pctVar > 0;
                                   return (
                                     <button
-                                      key={c.id}
+                                      key={v.uid}
                                       type="button"
-                                      onClick={() => alternarColorDisponible(prod, c.id)}
-                                      title={`${c.name} (${activo ? 'Disponible — clic para quitar' : 'No disponible — clic para activar'})`}
-                                      aria-label={`${c.name}: ${activo ? 'disponible' : 'no disponible'}`}
-                                      className={`w-6 h-6 border flex items-center justify-center transition-all ${
-                                        activo
-                                          ? 'border-[#111313] ring-1 ring-[#111313] opacity-100 scale-100'
-                                          : 'border-dashed border-[#C7C2B8] opacity-30 hover:opacity-70 scale-90'
+                                      onClick={() =>
+                                        actualizarCampoVariante(prod, v.uid, {
+                                          discountActive: !v.discountActive,
+                                          discountPercent:
+                                            !v.discountActive && pctVar <= 0
+                                              ? pctNum > 0
+                                                ? String(pctNum)
+                                                : '15'
+                                              : v.discountPercent,
+                                        })
+                                      }
+                                      title={
+                                        promoVarActiva
+                                          ? `Quitar promoción de ${etiquetaCorta}`
+                                          : `Activar promoción en ${etiquetaCorta}`
+                                      }
+                                      className={`px-2 py-1 font-mono text-[10px] uppercase border transition-colors ${
+                                        promoVarActiva
+                                          ? 'bg-[#D95D24] border-[#D95D24] text-white font-bold'
+                                          : 'bg-white border-[#D8D3C8] text-[#5C5C57] hover:border-[#111313]'
                                       }`}
-                                      style={{ backgroundColor: c.hex }}
                                     >
-                                      {activo && (
-                                        <Check className="w-3 h-3 text-[#FDFCFA] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]" />
-                                      )}
+                                      {etiquetaCorta}
+                                      {promoVarActiva ? ` -${pctVar}%` : ''}
                                     </button>
                                   );
                                 })}
@@ -1237,9 +1295,8 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
 
                             <div className="space-y-2">
                               {b.variantes.map((v, idx) => {
-                                const acabadosActivos = ACABADOS_COLORES.filter((c) =>
-                                  b.coloresDisponibles.includes(c.id)
-                                );
+                                const pctVar = normalizarPorcentajeDescuento(v.discountPercent);
+                                const promoVarOk = v.discountActive && pctVar > 0;
                                 return (
                                   <div
                                     key={v.uid}
@@ -1307,7 +1364,7 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                                       </div>
                                       <div className="flex items-end justify-between gap-1.5">
                                         <span className="font-mono text-[10px] font-bold text-[#111313]">
-                                          Total: {calcularStockVarianteBorrador(v, b.coloresDisponibles)} uds
+                                          Total: {calcularStockVarianteBorrador(v)} uds
                                         </span>
                                         {b.variantes.length > 1 && (
                                           <button
@@ -1323,42 +1380,89 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                                       </div>
                                     </div>
 
-                                    <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#EAE5DC]">
-                                      <span className="font-mono text-[9px] uppercase text-[#5C5C57]">
-                                        Stock por color:
-                                      </span>
-                                      {acabadosActivos.map((c) => {
-                                        const valStr = v.stockByColor[c.id] ?? '0';
-                                        return (
-                                          <div
-                                            key={c.id}
-                                            className="inline-flex items-center gap-1.5 bg-white border border-[#D8D3C8] px-2 py-0.5"
-                                          >
-                                            <span
-                                              className="w-2.5 h-2.5 rounded-full border border-black/20"
-                                              style={{ backgroundColor: c.hex }}
-                                            />
-                                            <span className="font-mono text-[10px] text-[#111313]">
-                                              {c.name.split(' ')[0]}
-                                            </span>
+                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#EAE5DC]">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="font-mono text-[9px] uppercase text-[#5C5C57]">
+                                          Stock por color:
+                                        </span>
+                                        {ACABADOS_COLORES.map((c) => {
+                                          const valStr = v.stockByColor[c.id] ?? '0';
+                                          const valNum = Math.max(0, Math.floor(Number(valStr) || 0));
+                                          return (
+                                            <div
+                                              key={c.id}
+                                              className={`inline-flex items-center gap-1 bg-white border px-1.5 py-0.5 ${
+                                                valNum > 0 ? 'border-[#8C7A5E]' : 'border-[#EAE5DC] opacity-75'
+                                              }`}
+                                            >
+                                              <span
+                                                className="w-2.5 h-2.5 rounded-full border border-black/20"
+                                                style={{ backgroundColor: c.hex }}
+                                              />
+                                              <span className="font-mono text-[9px] text-[#111313]">
+                                                {c.name.split(' ')[0]}
+                                              </span>
+                                              <input
+                                                type="number"
+                                                min="0"
+                                                step="1"
+                                                value={valStr}
+                                                onChange={(e) =>
+                                                  actualizarStockColorVariante(
+                                                    prod,
+                                                    v.uid,
+                                                    c.id,
+                                                    e.target.value
+                                                  )
+                                                }
+                                                className="w-10 bg-[#FAF8F5] text-[#111313] border border-[#EAE5DC] text-center py-0.5 font-mono text-[10px] font-bold outline-none [color-scheme:light]"
+                                              />
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+
+                                      <div className="flex items-center gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            actualizarCampoVariante(prod, v.uid, {
+                                              discountActive: !v.discountActive,
+                                              discountPercent:
+                                                !v.discountActive && pctVar <= 0
+                                                  ? pctNum > 0
+                                                    ? String(pctNum)
+                                                    : '15'
+                                                  : v.discountPercent,
+                                            })
+                                          }
+                                          className={`px-2 py-0.5 font-mono text-[9px] uppercase border transition-colors ${
+                                            promoVarOk
+                                              ? 'bg-[#D95D24] border-[#D95D24] text-white font-bold'
+                                              : 'bg-white border-[#D8D3C8] text-[#5C5C57] hover:border-[#111313]'
+                                          }`}
+                                        >
+                                          {promoVarOk ? 'En promo' : 'Sin promo'}
+                                        </button>
+                                        {v.discountActive && (
+                                          <div className="inline-flex items-center gap-0.5">
                                             <input
                                               type="number"
-                                              min="0"
+                                              min="1"
+                                              max="90"
                                               step="1"
-                                              value={valStr}
+                                              value={v.discountPercent}
                                               onChange={(e) =>
-                                                actualizarStockColorVariante(
-                                                  prod,
-                                                  v.uid,
-                                                  c.id,
-                                                  e.target.value
-                                                )
+                                                actualizarCampoVariante(prod, v.uid, {
+                                                  discountPercent: e.target.value,
+                                                })
                                               }
-                                              className="w-11 bg-[#FAF8F5] text-[#111313] border border-[#EAE5DC] text-center py-0.5 font-mono text-[10px] font-bold outline-none [color-scheme:light]"
+                                              className="w-11 bg-white text-[#B54210] border border-[#D95D24]/60 text-center py-0.5 font-mono text-[10px] font-bold outline-none [color-scheme:light]"
                                             />
+                                            <span className="font-mono text-[9px] text-[#5C5C57]">%</span>
                                           </div>
-                                        );
-                                      })}
+                                        )}
+                                      </div>
                                     </div>
                                   </div>
                                 );
@@ -1371,34 +1475,39 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                         <div className="mt-2.5 pt-2 border-t border-[#EAE5DC] flex flex-wrap items-center justify-between gap-2 font-mono text-[10px]">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-[#8C8C87]">Vista cliente:</span>
-                            {promoActiva ? (
+                            {promoPrincipalActiva ? (
                               <>
                                 <span className="line-through decoration-[#D95D24] text-[#8C8C87]">
                                   ${formatearPrecioCop(precioNum)}
                                 </span>
                                 <span className="font-bold text-[#111313]">
-                                  ${formatearPrecioCop(precioFinal)} COP
+                                  ${formatearPrecioCop(precioFinalPrincipal)} COP
                                 </span>
                                 <span className="px-1.5 py-0.5 bg-[#D95D24] text-white text-[9px] font-bold">
-                                  -{pctNum}% OFF
+                                  -{descPrincipalB.porcentaje}% OFF
                                 </span>
                               </>
                             ) : (
                               <span className="font-semibold text-[#111313]">
-                                ${formatearPrecioCop(precioNum)} COP (precio regular)
+                                ${formatearPrecioCop(precioNum)} COP{cantidadEnPromo > 0 ? ' (promo en otros tamaños)' : ' (precio regular)'}
                               </span>
                             )}
                           </div>
 
                           <span className="text-[#8C8C87]">
-                            {convertirBorradorAVariantes(b)
+                            {variantesBorradorConv
                               .map((v) => {
                                 const etiqueta =
                                   v.size === 'UNICA'
                                     ? `Medida única (${v.dimensions})`
                                     : `${formatearEtiquetaTalla(v.size)} (${v.dimensions})`;
-                                const precioVar = calcularPrecioConDescuento(v.priceCop, promoActiva, pctNum);
-                                return `${etiqueta}: $${formatearPrecioCop(precioVar)}`;
+                                const descVar = obtenerDescuentoVariante(v);
+                                const precioVar = calcularPrecioConDescuento(
+                                  v.priceCop,
+                                  descVar.activo,
+                                  descVar.porcentaje
+                                );
+                                return `${etiqueta}: $${formatearPrecioCop(precioVar)}${descVar.activo ? ` (-${descVar.porcentaje}%)` : ''}`;
                               })
                               .join(' · ')}
                           </span>

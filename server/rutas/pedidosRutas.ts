@@ -11,6 +11,7 @@ import {
   formatearEtiquetaTalla,
   limpiarNombreTalla,
   normalizarPorcentajeDescuento,
+  obtenerDescuentoVariante,
   obtenerRecargoAcabado,
   obtenerStockPorColor,
   obtenerStockVariante,
@@ -200,13 +201,11 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
       ? variante.priceCop
       : calcularPrecioStlPorEscala(productoServidor.precio, tallaFinal);
     const precioOriginalUnitario = precioBaseTalla + recargoAcabado;
-    const descuentoOk = tieneDescuentoActivo(
+    const { activo: descuentoOk, porcentaje: porcentajeAplicado } = obtenerDescuentoVariante(
+      variante,
       productoServidor.descuentoActivo,
       productoServidor.porcentajeDescuento
     );
-    const porcentajeAplicado = descuentoOk
-      ? normalizarPorcentajeDescuento(productoServidor.porcentajeDescuento)
-      : 0;
     const precioUnitarioVerificado = calcularPrecioConDescuento(
       precioOriginalUnitario,
       descuentoOk,

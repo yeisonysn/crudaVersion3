@@ -5,10 +5,12 @@ import {
   asegurarStockPorColorEnVariantes,
   calcularStockTotalVariantes,
   construirVariantesDesdePrecioBase,
+  derivarColoresDesdeVariantes,
   normalizarPorcentajeDescuento,
   obtenerAcabadoInicial,
   obtenerAcabadoPorHex,
   obtenerAcabadosDisponibles,
+  resumirDescuentoProducto,
   tieneDescuentoActivo,
   type ColeccionProducto,
   type ProductoCatalogo,
@@ -47,25 +49,32 @@ function mapearMateraAProducto(m: MateraStlServidor): ProductoCatalogo {
         ? 'Personalizados STL'
         : 'Serie Monolítica';
 
-  const defaultColorHex = obtenerAcabadoInicial(m.coloresDisponibles, m.color).hex;
-  const availableColorIds = obtenerAcabadosDisponibles(m.coloresDisponibles, m.color).map(
-    (c) => c.id
-  );
-  const colorInicialId = obtenerAcabadoPorHex(defaultColorHex).id;
-
   const stockFallback = Math.max(0, Math.floor(Number(m.stock ?? 0)));
   const variantesRaw =
     Array.isArray(m.variantes) && m.variantes.length > 0
       ? m.variantes
       : construirVariantesDesdePrecioBase(precioBase, undefined, stockFallback);
+
+  const tieneStockPorColor = variantesRaw.some(
+    (v) => v.stockByColor && Object.keys(v.stockByColor).length > 0
+  );
+  const availableColorIds = tieneStockPorColor
+    ? derivarColoresDesdeVariantes(variantesRaw, m.color)
+    : obtenerAcabadosDisponibles(m.coloresDisponibles, m.color).map((c) => c.id);
+  const defaultColorHex = obtenerAcabadoInicial(availableColorIds, m.color).hex;
+  const colorInicialId = obtenerAcabadoPorHex(defaultColorHex).id;
+
   const variantes = asegurarStockPorColorEnVariantes(
     asegurarStockEnVariantes(variantesRaw, stockFallback),
     availableColorIds,
     colorInicialId
   );
   const stockReal = calcularStockTotalVariantes(variantes, stockFallback);
-  const porcentajeDescuento = normalizarPorcentajeDescuento(m.porcentajeDescuento);
-  const descuentoActivo = tieneDescuentoActivo(m.descuentoActivo, porcentajeDescuento);
+  const resumenDesc = resumirDescuentoProducto(
+    variantes,
+    tieneDescuentoActivo(m.descuentoActivo, normalizarPorcentajeDescuento(m.porcentajeDescuento)),
+    normalizarPorcentajeDescuento(m.porcentajeDescuento)
+  );
 
   return {
     id: m.id,
@@ -85,8 +94,8 @@ function mapearMateraAProducto(m: MateraStlServidor): ProductoCatalogo {
       m.notasArquitectonicas ||
       'Matriz parametrizada fabricada bajo tolerancia de 0.5 mm en concreto UHPC sellado.',
     basePriceCop: precioBase,
-    discountActive: descuentoActivo,
-    discountPercent: descuentoActivo ? porcentajeDescuento : 0,
+    discountActive: resumenDesc.discountActive,
+    discountPercent: resumenDesc.discountPercent,
     inStock: stockReal > 0,
     stockCount: stockReal,
     madeToOrder: false,

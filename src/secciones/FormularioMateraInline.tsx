@@ -21,6 +21,7 @@ import {
   calcularPrecioConDescuento,
   calcularPrecioStlPorEscala,
   calcularStockTotalVariantes,
+  derivarColoresDesdeVariantes,
   distribuirStockEnColores,
   formatearEtiquetaTalla,
   generarSufijoSkuTalla,
@@ -29,9 +30,10 @@ import {
   obtenerAcabadoInicial,
   obtenerAcabadoPorHex,
   obtenerAcabadosDisponibles,
+  obtenerDescuentoVariante,
   obtenerStockVariante,
   obtenerVariantePrincipal,
-  tieneDescuentoActivo,
+  resumirDescuentoProducto,
   type ColeccionProducto,
   type OpcionVarianteProducto,
   type ProductoCatalogo,
@@ -68,6 +70,8 @@ interface EstadoFilaTamano {
   size: string;
   priceCop: string;
   stockByColor: Record<string, string>;
+  discountActive: boolean;
+  discountPercent: string;
   dimensions: string;
   weightKg: string;
   label: string;
@@ -106,20 +110,35 @@ function inicializarFilasTamanos(producto?: ProductoCatalogo): EstadoFilaTamano[
     : TODOS_LOS_IDS_COLORES[0];
 
   if (producto && producto.variants.length > 0) {
-    return producto.variants.map((v, idx) => ({
-      uid: `tam-init-${idx}-${v.size}`,
-      size: v.size,
-      label: v.label || v.size,
-      priceCop: String(v.priceCop),
-      stockByColor: crearMapaStockInicial(
-        obtenerStockVariante(v, producto.stockCount),
-        coloresActivos,
-        colorInicialId,
-        v.stockByColor
-      ),
-      dimensions: v.dimensions || MULTIPLICADORES_ESCALA.M.dimensions,
-      weightKg: String(v.weightKg ?? 8.2),
-    }));
+    return producto.variants.map((v, idx) => {
+      const { activo, porcentaje } = obtenerDescuentoVariante(
+        v,
+        producto.discountActive,
+        producto.discountPercent
+      );
+      return {
+        uid: `tam-init-${idx}-${v.size}`,
+        size: v.size,
+        label: v.label || v.size,
+        priceCop: String(v.priceCop),
+        stockByColor: crearMapaStockInicial(
+          obtenerStockVariante(v, producto.stockCount),
+          coloresActivos,
+          colorInicialId,
+          v.stockByColor
+        ),
+        discountActive: activo,
+        discountPercent: String(
+          porcentaje > 0
+            ? porcentaje
+            : producto.discountPercent && producto.discountPercent > 0
+              ? producto.discountPercent
+              : 15
+        ),
+        dimensions: v.dimensions || MULTIPLICADORES_ESCALA.M.dimensions,
+        weightKg: String(v.weightKg ?? 8.2),
+      };
+    });
   }
 
   return [
@@ -129,6 +148,8 @@ function inicializarFilasTamanos(producto?: ProductoCatalogo): EstadoFilaTamano[
       label: 'Estándar',
       priceCop: String(producto?.basePriceCop ?? 45000),
       stockByColor: crearMapaStockInicial(producto?.stockCount ?? 3, coloresActivos, colorInicialId),
+      discountActive: false,
+      discountPercent: '15',
       dimensions: 'Ø 26 × H 30 cm',
       weightKg: '8.2',
     },
@@ -157,25 +178,13 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
   const [filasTamanos, setFilasTamanos] = useState<EstadoFilaTamano[]>(() =>
     inicializarFilasTamanos(productoInicial)
   );
-  const [descuentoActivo, setDescuentoActivo] = useState<boolean>(
-    tieneDescuentoActivo(productoInicial?.discountActive, productoInicial?.discountPercent)
-  );
-  const [porcentajeDescuento, setPorcentajeDescuento] = useState<string>(
+  const [porcentajeDescuentoGlobal, setPorcentajeDescuentoGlobal] = useState<string>(
     String(productoInicial?.discountPercent && productoInicial.discountPercent > 0 ? productoInicial.discountPercent : 15)
   );
   const [categoria, setCategoria] = useState<ColeccionProducto>(
     productoInicial?.collection || 'Personalizados STL'
   );
   const [descripcion, setDescripcion] = useState<string>(productoInicial?.description || '');
-  const [coloresDisponibles, setColoresDisponibles] = useState<string[]>(() => {
-    if (productoInicial) {
-      return obtenerAcabadosDisponibles(
-        productoInicial.availableColorIds,
-        productoInicial.defaultColorHex
-      ).map((c) => c.id);
-    }
-    return [...TODOS_LOS_IDS_COLORES];
-  });
   const [color, setColor] = useState<string>(() =>
     obtenerAcabadoInicial(productoInicial?.availableColorIds, productoInicial?.defaultColorHex).hex
   );
@@ -215,18 +224,19 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
     };
   }, []);
 
-  const porcentajeNumerico = normalizarPorcentajeDescuento(porcentajeDescuento);
-  const promoPreviewActiva = descuentoActivo && porcentajeNumerico > 0;
+  const porcentajeGlobalNumerico = normalizarPorcentajeDescuento(porcentajeDescuentoGlobal);
 
   const variantesPreview: OpcionVarianteProducto[] = filasTamanos.map((fila) => {
     const sizeLimpio = limpiarNombreTalla(fila.size) || 'Estándar';
     const stockByColorNum: Record<string, number> = {};
     let stockSum = 0;
-    for (const cid of coloresDisponibles) {
-      const val = Math.max(0, Math.floor(Number(fila.stockByColor[cid]) || 0));
-      stockByColorNum[cid] = val;
+    for (const c of ACABADOS_COLORES) {
+      const val = Math.max(0, Math.floor(Number(fila.stockByColor[c.id]) || 0));
+      stockByColorNum[c.id] = val;
       stockSum += val;
     }
+    const pctFila = normalizarPorcentajeDescuento(fila.discountPercent);
+    const promoFilaOk = fila.discountActive && pctFila > 0;
     return {
       size: sizeLimpio,
       label: sizeLimpio === 'UNICA' ? 'Medida única' : fila.label.trim() || sizeLimpio,
@@ -235,15 +245,18 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
       priceCop: Math.max(0, Math.round(Number(fila.priceCop) || 0)),
       stock: stockSum,
       stockByColor: stockByColorNum,
+      discountActive: promoFilaOk,
+      discountPercent: promoFilaOk ? pctFila : 0,
       skuSuffix: generarSufijoSkuTalla(sizeLimpio),
     };
   });
 
+  const coloresDerivadosPreview = derivarColoresDesdeVariantes(variantesPreview, color);
   const stockTotalPreview = calcularStockTotalVariantes(variantesPreview, 0);
+  const cantidadTamanosEnPromo = variantesPreview.filter((v) => v.discountActive).length;
 
   const variantePrincipalPreview = obtenerVariantePrincipal(variantesPreview);
   const precioPrincipalPreview = variantePrincipalPreview?.priceCop ?? 0;
-  const precioFinalM = calcularPrecioConDescuento(precioPrincipalPreview, promoPreviewActiva, porcentajeNumerico);
 
   const actualizarFilaTamano = (uid: string, cambios: Partial<EstadoFilaTamano>) => {
     setFilasTamanos((prev) =>
@@ -267,6 +280,17 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
     );
   };
 
+  const aplicarPromoATodosTamanos = (activar: boolean, pct?: string) => {
+    const pctStr = pct ?? (porcentajeGlobalNumerico > 0 ? String(porcentajeGlobalNumerico) : '15');
+    setFilasTamanos((prev) =>
+      prev.map((fila) => ({
+        ...fila,
+        discountActive: activar,
+        discountPercent: pctStr,
+      }))
+    );
+  };
+
   const agregarTamano = () => {
     const colorInicialId = obtenerAcabadoPorHex(color).id;
     setFilasTamanos((prev) => {
@@ -280,7 +304,9 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
           size: `Medida ${baseNum}`,
           label: `Medida ${baseNum}`,
           priceCop: ultima?.priceCop || '45000',
-          stockByColor: crearMapaStockInicial(2, coloresDisponibles, colorInicialId),
+          stockByColor: crearMapaStockInicial(2, [colorInicialId], colorInicialId),
+          discountActive: false,
+          discountPercent: porcentajeDescuentoGlobal || '15',
           dimensions: ultima?.dimensions || 'Ø 26 × H 30 cm',
           weightKg: ultima?.weightKg || '8.2',
         },
@@ -301,7 +327,9 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
           size: s,
           label: `Escala ${s}`,
           priceCop: String(calcularPrecioStlPorEscala(basePrecio, s)),
-          stockByColor: crearMapaStockInicial(2, coloresDisponibles, colorInicialId),
+          stockByColor: crearMapaStockInicial(2, [colorInicialId], colorInicialId),
+          discountActive: false,
+          discountPercent: porcentajeDescuentoGlobal || '15',
           dimensions: MULTIPLICADORES_ESCALA[s].dimensions,
           weightKg: String(parseFloat(MULTIPLICADORES_ESCALA[s].weight)),
         });
@@ -401,19 +429,25 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
         setError(`Ingresa un precio válido (0 o mayor) para "${sizeLimpio}".`);
         return;
       }
-      for (const cid of coloresDisponibles) {
-        const rawStockColor = fila.stockByColor[cid] ?? '0';
+      for (const c of ACABADOS_COLORES) {
+        const rawStockColor = fila.stockByColor[c.id] ?? '0';
         const stockColorNum = Number(rawStockColor);
         if (!Number.isFinite(stockColorNum) || stockColorNum < 0) {
           setError(`Ingresa un stock válido (0 o mayor) para "${sizeLimpio}".`);
           return;
         }
       }
+      if (fila.discountActive) {
+        const pctFila = normalizarPorcentajeDescuento(fila.discountPercent);
+        if (pctFila < 1 || pctFila > 90) {
+          setError(`Para activar promoción en "${sizeLimpio}" indica entre 1% y 90%.`);
+          return;
+        }
+      }
     }
-    if (descuentoActivo && (porcentajeNumerico < 1 || porcentajeNumerico > 90)) {
-      setError('Para aplicar promoción indica un porcentaje entre 1% y 90%.');
-      return;
-    }
+
+    const coloresDerivadosSubmit = derivarColoresDesdeVariantes(variantesPreview, color);
+    const resumenDescSubmit = resumirDescuentoProducto(variantesPreview);
 
     setGuardando(true);
     setError(null);
@@ -426,12 +460,12 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
       fd.append('pesoKg', String(variantePrincipalPreview?.weightKg ?? 8.2));
       fd.append('variantes', JSON.stringify(variantesPreview));
       fd.append('stock', String(stockTotalPreview));
-      fd.append('descuentoActivo', descuentoActivo ? 'true' : 'false');
-      fd.append('porcentajeDescuento', descuentoActivo ? String(porcentajeNumerico) : '0');
+      fd.append('descuentoActivo', resumenDescSubmit.discountActive ? 'true' : 'false');
+      fd.append('porcentajeDescuento', String(resumenDescSubmit.discountPercent));
       fd.append('categoria', categoria);
       fd.append('descripcion', descripcion.trim());
-      fd.append('coloresDisponibles', JSON.stringify(coloresDisponibles));
-      fd.append('color', obtenerAcabadoInicial(coloresDisponibles, color).hex);
+      fd.append('coloresDisponibles', JSON.stringify(coloresDerivadosSubmit));
+      fd.append('color', obtenerAcabadoInicial(coloresDerivadosSubmit, color).hex);
 
       if (archivoStl) {
         fd.append('stl', archivoStl);
@@ -574,12 +608,17 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
 
           <div className="space-y-1.5">
             {filasTamanos.map((fila, idx) => {
-              const stockFilaNum = coloresDisponibles.reduce(
-                (acc, cid) => acc + Math.max(0, Math.floor(Number(fila.stockByColor[cid]) || 0)),
+              const stockFilaNum = ACABADOS_COLORES.reduce(
+                (acc, c) => acc + Math.max(0, Math.floor(Number(fila.stockByColor[c.id]) || 0)),
                 0
               );
-              const acabadosActivosFila = ACABADOS_COLORES.filter((c) =>
-                coloresDisponibles.includes(c.id)
+              const pctFilaNum = normalizarPorcentajeDescuento(fila.discountPercent);
+              const promoFilaActiva = fila.discountActive && pctFilaNum > 0;
+              const precioFilaNum = Math.max(0, Math.round(Number(fila.priceCop) || 0));
+              const precioFilaPromo = calcularPrecioConDescuento(
+                precioFilaNum,
+                promoFilaActiva,
+                pctFilaNum
               );
               return (
                 <div
@@ -684,17 +723,19 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
                   </div>
                   <div className="pt-1 border-t border-[#2A2E30]/80 space-y-1">
                     <span className="block font-mono text-[8px] uppercase tracking-wider text-[#8C8C87]">
-                      Stock por color en este tamaño
+                      Stock por color en este tamaño (0 = no disponible)
                     </span>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      {acabadosActivosFila.map((c) => {
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                      {ACABADOS_COLORES.map((c) => {
                         const valStr = fila.stockByColor[c.id] ?? '0';
                         const valNum = Math.max(0, Math.floor(Number(valStr) || 0));
                         return (
                           <div
                             key={c.id}
                             className={`flex items-center justify-between gap-1.5 px-1.5 py-1 border bg-[#111313] ${
-                              valNum === 0 ? 'border-red-500/35' : 'border-[#2A2E30]'
+                              valNum === 0
+                                ? 'border-[#242829] opacity-65'
+                                : 'border-[#B6A17E]/45'
                             }`}
                           >
                             <div className="flex items-center gap-1.5 min-w-0">
@@ -718,12 +759,56 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
                                 actualizarStockColorFila(fila.uid, c.id, e.target.value)
                               }
                               aria-label={`Stock color ${c.name} en ${fila.size}`}
-                              className="w-11 bg-[#181B1C] border border-[#2A2E30] focus:border-[#B6A17E] px-1 py-0.5 text-center font-mono text-[10px] text-[#F1F0EB] outline-none"
+                              className="w-10 bg-[#181B1C] border border-[#2A2E30] focus:border-[#B6A17E] px-1 py-0.5 text-center font-mono text-[10px] text-[#F1F0EB] outline-none"
                             />
                           </div>
                         );
                       })}
                     </div>
+                  </div>
+                  <div className="pt-1 border-t border-[#2A2E30]/80 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          actualizarFilaTamano(fila.uid, { discountActive: !fila.discountActive })
+                        }
+                        className={`px-2 py-0.5 font-mono text-[9px] uppercase border transition-colors ${
+                          fila.discountActive
+                            ? 'bg-[#D95D24] border-[#D95D24] text-white font-bold'
+                            : 'bg-[#111313] border-[#2A2E30] text-[#A7A7A2] hover:text-[#F1F0EB]'
+                        }`}
+                      >
+                        {fila.discountActive ? 'Promo activa' : 'Sin promo'}
+                      </button>
+                      {fila.discountActive && (
+                        <div className="flex items-center gap-1">
+                          <span className="font-mono text-[9px] text-[#A7A7A2]">%</span>
+                          <input
+                            type="number"
+                            min="1"
+                            max="90"
+                            step="1"
+                            value={fila.discountPercent}
+                            onChange={(e) =>
+                              actualizarFilaTamano(fila.uid, { discountPercent: e.target.value })
+                            }
+                            aria-label={`Porcentaje descuento para ${fila.size}`}
+                            className="w-12 bg-[#111313] border border-[#D95D24]/60 px-1.5 py-0.5 font-mono text-[10px] text-[#F38C5C] font-bold outline-none"
+                          />
+                        </div>
+                      )}
+                    </div>
+                    {promoFilaActiva && (
+                      <div className="font-mono text-[9px] flex items-center gap-1">
+                        <span className="text-[#8C8C87] line-through">
+                          ${formatearPrecioCop(precioFilaNum)}
+                        </span>
+                        <span className="text-[#F38C5C] font-bold">
+                          → ${formatearPrecioCop(precioFilaPromo)}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -732,55 +817,52 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
         </div>
 
         <div className="p-2.5 bg-[#111313] border border-[#2A2E30] space-y-2">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-mono text-[10px] uppercase tracking-wider text-[#F1F0EB]">
-              Promoción / Descuento
+              Promoción rápida ({cantidadTamanosEnPromo}/{variantesPreview.length} tamaños)
             </span>
-            <button
-              type="button"
-              onClick={() => setDescuentoActivo((v) => !v)}
-              className={`px-2.5 py-0.5 font-mono text-[10px] uppercase border transition-colors ${
-                descuentoActivo
-                  ? 'bg-[#D95D24] border-[#D95D24] text-white font-bold'
-                  : 'bg-[#181B1C] border-[#2A2E30] text-[#A7A7A2]'
-              }`}
-            >
-              {descuentoActivo ? 'Activo' : 'Sin descuento'}
-            </button>
-          </div>
-
-          {descuentoActivo && (
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div className="flex items-center gap-1.5">
-                <label className="font-mono text-[10px] text-[#A7A7A2]">% OFF:</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="90"
-                  step="1"
-                  value={porcentajeDescuento}
-                  onChange={(e) => setPorcentajeDescuento(e.target.value)}
-                  className="w-16 bg-[#181B1C] border border-[#B6A17E]/60 px-2 py-1 font-mono text-xs text-[#F1F0EB] outline-none"
-                />
-              </div>
-              <div className="font-mono text-[10px] flex items-center gap-1.5">
-                <span className="text-[#8C8C87] line-through">${formatearPrecioCop(precioPrincipalPreview)}</span>
-                <span className="text-[#F38C5C] font-bold">→ ${formatearPrecioCop(precioFinalM)} COP</span>
-              </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                min="1"
+                max="90"
+                step="1"
+                value={porcentajeDescuentoGlobal}
+                onChange={(e) => setPorcentajeDescuentoGlobal(e.target.value)}
+                aria-label="Porcentaje global para aplicar a todos"
+                className="w-12 bg-[#181B1C] border border-[#B6A17E]/50 px-1.5 py-0.5 font-mono text-[10px] text-[#F1F0EB] outline-none"
+              />
+              <span className="font-mono text-[10px] text-[#A7A7A2]">%</span>
+              <button
+                type="button"
+                onClick={() => aplicarPromoATodosTamanos(true)}
+                className="px-2 py-0.5 bg-[#D95D24] hover:bg-[#BF4E1B] text-white font-mono text-[9px] uppercase font-bold transition-colors"
+              >
+                Aplicar a todos
+              </button>
+              {cantidadTamanosEnPromo > 0 && (
+                <button
+                  type="button"
+                  onClick={() => aplicarPromoATodosTamanos(false)}
+                  className="px-2 py-0.5 bg-[#181B1C] border border-[#2A2E30] hover:border-red-400 text-[#A7A7A2] hover:text-red-300 font-mono text-[9px] uppercase transition-colors"
+                >
+                  Quitar todos
+                </button>
+              )}
             </div>
-          )}
+          </div>
         </div>
 
         <div className="px-2.5 py-1.5 bg-[#111313] border border-[#2A2E30] font-mono text-[10px] text-[#A7A7A2] flex flex-wrap items-center justify-between gap-1">
           <span>Wompi:</span>
           <span className="text-[#B6A17E]">
             {variantesPreview
-              .map(
-                (v) =>
-                  `${formatearEtiquetaTalla(v.size)}: $${formatearPrecioCop(
-                    calcularPrecioConDescuento(v.priceCop, promoPreviewActiva, porcentajeNumerico)
-                  )}`
-              )
+              .map((v) => {
+                const { activo: descVar, porcentaje: pctVar } = obtenerDescuentoVariante(v);
+                return `${formatearEtiquetaTalla(v.size)}: $${formatearPrecioCop(
+                  calcularPrecioConDescuento(v.priceCop, descVar, pctVar)
+                )}${descVar ? ` (-${pctVar}%)` : ''}`;
+              })
               .join(' · ')}
           </span>
         </div>
@@ -798,82 +880,37 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
           />
         </div>
 
-        <div className="p-2.5 bg-[#111313] border border-[#2A2E30] space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-[#B6A17E]">
-              Colores Disponibles ({coloresDisponibles.length})
+        <div className="px-2.5 py-2 bg-[#111313] border border-[#2A2E30] flex flex-wrap items-center justify-between gap-2">
+          <div className="font-mono text-[10px]">
+            <span className="uppercase tracking-wider text-[#B6A17E] block">
+              Color inicial 3D
             </span>
-            <span className="font-mono text-[9px] text-[#8C8C87]">
-              Mínimo 1 activo
+            <span className="text-[9px] text-[#8C8C87]">
+              Colores activos se toman del stock de arriba ({coloresDerivadosPreview.length})
             </span>
           </div>
-
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="flex items-center gap-1.5">
             {ACABADOS_COLORES.map((acabado) => {
-              const disponible = coloresDisponibles.includes(acabado.id);
+              const tieneStockEnAlguno = coloresDerivadosPreview.includes(acabado.id);
               const esPrincipal = color.toLowerCase() === acabado.hex.toLowerCase();
               return (
-                <div
+                <button
                   key={acabado.id}
-                  className={`flex items-center justify-between gap-1.5 px-2 py-1.5 border transition-colors ${
-                    disponible
-                      ? esPrincipal
-                        ? 'border-[#B6A17E] bg-[#1D2021]'
-                        : 'border-[#3A3E40] bg-[#181B1C]'
-                      : 'border-[#242829] bg-[#121415] opacity-55'
+                  type="button"
+                  onClick={() => setColor(acabado.hex)}
+                  title={`${acabado.name}${tieneStockEnAlguno ? ' (con stock)' : ' (sin stock)'}`}
+                  aria-label={`Color inicial 3D ${acabado.name}`}
+                  className={`w-6 h-6 rounded-full border flex items-center justify-center transition-all ${
+                    esPrincipal
+                      ? 'border-[#B6A17E] ring-2 ring-[#B6A17E] scale-110'
+                      : tieneStockEnAlguno
+                        ? 'border-white/40 opacity-90 hover:opacity-100'
+                        : 'border-white/15 opacity-30 hover:opacity-60'
                   }`}
+                  style={{ backgroundColor: acabado.hex }}
                 >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setColoresDisponibles((prev) => {
-                        if (prev.includes(acabado.id)) {
-                          if (prev.length <= 1) return prev;
-                          const siguiente = prev.filter((id) => id !== acabado.id);
-                          if (color.toLowerCase() === acabado.hex.toLowerCase()) {
-                            setColor(obtenerAcabadoInicial(siguiente).hex);
-                          }
-                          return siguiente;
-                        }
-                        return ACABADOS_COLORES.filter(
-                          (c) => prev.includes(c.id) || c.id === acabado.id
-                        ).map((c) => c.id);
-                      });
-                    }}
-                    className="flex items-center gap-2 min-w-0 flex-1 text-left"
-                  >
-                    <span
-                      className={`w-4 h-4 shrink-0 border flex items-center justify-center ${
-                        disponible ? 'border-white/70' : 'border-white/20'
-                      }`}
-                      style={{ backgroundColor: acabado.hex }}
-                    >
-                      {disponible && <Check className="w-2.5 h-2.5 text-[#111313] drop-shadow" />}
-                    </span>
-                    <span
-                      className={`font-mono text-[9px] truncate ${
-                        disponible ? 'text-[#F1F0EB] font-semibold' : 'text-[#8C8C87] line-through'
-                      }`}
-                    >
-                      {acabado.name}
-                    </span>
-                  </button>
-
-                  {disponible && (
-                    <button
-                      type="button"
-                      onClick={() => setColor(acabado.hex)}
-                      title="Usar como color inicial en la vista 3D"
-                      className={`px-1.5 py-0.5 font-mono text-[8px] uppercase border shrink-0 transition-colors ${
-                        esPrincipal
-                          ? 'bg-[#B6A17E] text-[#111313] border-[#B6A17E] font-bold'
-                          : 'border-[#2A2E30] text-[#8C8C87] hover:text-[#F1F0EB]'
-                      }`}
-                    >
-                      {esPrincipal ? '3D' : 'Fijar'}
-                    </button>
-                  )}
-                </div>
+                  {esPrincipal && <Check className="w-3 h-3 text-[#111313] drop-shadow" />}
+                </button>
               );
             })}
           </div>

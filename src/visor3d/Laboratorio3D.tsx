@@ -18,6 +18,7 @@ import {
   generarSufijoSkuTalla,
   obtenerAcabadoInicial,
   obtenerAcabadosDisponibles,
+  obtenerDescuentoVariante,
   obtenerEscalaBase,
   obtenerPrecioBaseCatalogo,
   obtenerPrimerAcabadoDisponibleEnVariante,
@@ -26,7 +27,6 @@ import {
   obtenerStockPorColor,
   obtenerStockVariante,
   obtenerVariantePrincipal,
-  tieneDescuentoActivo,
   type ProductoCatalogo,
   type TallaProducto,
 } from '../../compartido/catalogo';
@@ -226,15 +226,13 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
         ? calcularPrecioStlPorEscala(stlActivo.precio, escalaSeleccionada, acabadoActivo)
         : precioProceduralBase + obtenerRecargoAcabado(acabadoActivo);
 
-  const descuentoActivo =
-    !agotado &&
-    tieneDescuentoActivo(
-      productoCatalogoActivo?.discountActive ?? stlActivo?.descuentoActivo,
-      productoCatalogoActivo?.discountPercent ?? stlActivo?.porcentajeDescuento
-    );
-  const porcentajeDescuento = descuentoActivo
-    ? productoCatalogoActivo?.discountPercent ?? stlActivo?.porcentajeDescuento ?? 0
-    : 0;
+  const descLab = obtenerDescuentoVariante(
+    varianteCatalogoActiva,
+    productoCatalogoActivo?.discountActive ?? stlActivo?.descuentoActivo,
+    productoCatalogoActivo?.discountPercent ?? stlActivo?.porcentajeDescuento
+  );
+  const descuentoActivo = !agotado && descLab.activo;
+  const porcentajeDescuento = descuentoActivo ? descLab.porcentaje : 0;
   const precioCalculado = calcularPrecioConDescuento(
     precioOriginalCalculado,
     descuentoActivo,

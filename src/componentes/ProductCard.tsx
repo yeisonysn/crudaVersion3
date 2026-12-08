@@ -5,12 +5,12 @@ import {
   formatearEtiquetaTalla,
   obtenerAcabadoInicial,
   obtenerAcabadosDisponibles,
+  obtenerDescuentoVariante,
   obtenerPrimerAcabadoDisponibleEnVariante,
   obtenerPrimeraVarianteDisponible,
   obtenerStockPorColor,
   obtenerStockVariante,
   obtenerVariantePrincipal,
-  tieneDescuentoActivo,
   type OpcionAcabadoColor,
   type OpcionVarianteProducto,
   type ProductoCatalogo,
@@ -111,9 +111,13 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
   const totalVistas = 1 + fotos.length;
   const [indiceActivo, setIndiceActivo] = useState<number>(0);
 
-  const descuentoActivo =
-    !varianteAgotada && tieneDescuentoActivo(producto.discountActive, producto.discountPercent);
-  const porcentajeDescuento = descuentoActivo ? producto.discountPercent || 0 : 0;
+  const { activo: descVarActivo, porcentaje: descVarPct } = obtenerDescuentoVariante(
+    varianteActiva,
+    producto.discountActive,
+    producto.discountPercent
+  );
+  const descuentoActivo = !varianteAgotada && descVarActivo;
+  const porcentajeDescuento = descuentoActivo ? descVarPct : 0;
   const precioOriginal = (varianteActiva?.priceCop ?? producto.basePriceCop) + acabadoActivo.surchargeCop;
   const precioFinal = calcularPrecioConDescuento(
     precioOriginal,
@@ -418,6 +422,11 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                 const seleccionada = v.size === varianteActiva?.size;
                 const stockV = obtenerStockVariante(v, producto.stockCount);
                 const sinStockV = stockV <= 0;
+                const descV = obtenerDescuentoVariante(
+                  v,
+                  producto.discountActive,
+                  producto.discountPercent
+                );
                 return (
                   <button
                     key={v.size}
@@ -440,6 +449,15 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                       {v.size.trim().toUpperCase() === 'UNICA' ? 'Única' : v.size}
                       {v.dimensions ? ` · ${v.dimensions}` : ''}
                     </span>
+                    {!sinStockV && descV.activo && (
+                      <span
+                        className={`ml-1 px-1 py-0.2 text-[8px] font-bold ${
+                          seleccionada ? 'bg-[#D95D24] text-white' : 'bg-[#D95D24]/25 text-[#F38C5C]'
+                        }`}
+                      >
+                        -{descV.porcentaje}%
+                      </span>
+                    )}
                     {sinStockV && <span className="ml-1 text-[8px] text-red-300">· Agot.</span>}
                   </button>
                 );

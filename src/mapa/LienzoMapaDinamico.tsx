@@ -19,9 +19,11 @@ import {
   CONEXIONES_ARQUITECTURA,
   CONFIG_TESTIGOS,
   CONFIG_TIPOS_CUERDA,
+  FLUJOS_CRUDA,
   NODOS_ARQUITECTURA,
   type DefinicionConexion,
   type MapaProceso,
+  type ResultadoResaltado,
   type TipoDatoCuerda,
 } from './datosMapa';
 import { IconoNodo } from './IconoNodo';
@@ -35,6 +37,8 @@ interface PropiedadesLienzoMapa {
   pasoActivoIdx: number;
   nodoSeleccionado: IdNodoSistema | null;
   alSeleccionarNodo: (id: IdNodoSistema | null) => void;
+  alCambiarNodoHover: (id: IdNodoSistema | null) => void;
+  resaltadoEcosistema: ResultadoResaltado;
   filtroEstado: EstadoTestigo | 'todos';
   modoSimulacion: boolean;
 }
@@ -107,6 +111,8 @@ export const LienzoMapaDinamico: React.FC<PropiedadesLienzoMapa> = ({
   pasoActivoIdx,
   nodoSeleccionado,
   alSeleccionarNodo,
+  alCambiarNodoHover,
+  resaltadoEcosistema,
   filtroEstado,
   modoSimulacion,
 }) => {
@@ -117,7 +123,6 @@ export const LienzoMapaDinamico: React.FC<PropiedadesLienzoMapa> = ({
     scale: 0.72,
   });
   const [ajusteInicialHecho, setAjusteInicialHecho] = useState<boolean>(false);
-  const [nodoHover, setNodoHover] = useState<IdNodoSistema | null>(null);
   const [cuerdaHover, setCuerdaHover] = useState<string | null>(null);
   const [mostrarEtiquetasCuerdas, setMostrarEtiquetasCuerdas] = useState<boolean>(false);
   const [leyendaAbierta, setLeyendaAbierta] = useState<boolean>(true);
@@ -309,7 +314,13 @@ export const LienzoMapaDinamico: React.FC<PropiedadesLienzoMapa> = ({
     return mapa;
   }, [mapaActivo]);
 
-  const nodoFoco = nodoHover || nodoSeleccionado;
+  const flujoPorColor = useMemo(() => {
+    const mapa = new Map<string, string>();
+    for (const flujo of FLUJOS_CRUDA) {
+      mapa.set(flujo.colorAcento, flujo.id);
+    }
+    return mapa;
+  }, []);
 
   const obtenerEstadoEfectivo = useCallback(
     (id: IdNodoSistema): EstadoTestigo => {
@@ -376,6 +387,20 @@ export const LienzoMapaDinamico: React.FC<PropiedadesLienzoMapa> = ({
                 </marker>
               );
             })}
+            {FLUJOS_CRUDA.map((flujo) => (
+              <marker
+                key={`flecha-flujo-${flujo.id}`}
+                id={`flecha-flujo-${flujo.id}`}
+                viewBox="0 0 10 10"
+                refX="8"
+                refY="5"
+                markerWidth="5.5"
+                markerHeight="5.5"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill={flujo.colorAcento} />
+              </marker>
+            ))}
             <marker
               id="flecha-apagada"
               viewBox="0 0 10 10"
@@ -440,32 +465,56 @@ export const LienzoMapaDinamico: React.FC<PropiedadesLienzoMapa> = ({
               const enProceso = !esModoProceso || setConexionesProceso.has(con.id);
               const esSalidaPasoActual =
                 Boolean(pasoActual?.conexionSalidaId) && pasoActual?.conexionSalidaId === con.id;
-              const conectadaAFoco =
-                nodoFoco !== null && (con.desde === nodoFoco || con.hacia === nodoFoco);
-              const hovered = cuerdaHover === con.id;
+              const enResaltadoEcosistema =
+                !esModoProceso &&
+                resaltadoEcosistema.activo &&
+                resaltadoEcosistema.conexionesResaltadas.has(con.id);
+              const hovered = !esModoProceso && cuerdaHover === con.id;
               const rota = esCuerdaConFallo(con);
 
-              const resaltada = esSalidaPasoActual || conectadaAFoco || hovered;
+              const resaltada = esSalidaPasoActual || enResaltadoEcosistema || hovered;
               const atenuada =
-                (esModoProceso && !enProceso && !conectadaAFoco) ||
-                (nodoFoco !== null && !conectadaAFoco && !esSalidaPasoActual);
+                (esModoProceso && !enProceso) ||
+                (!esModoProceso && resaltadoEcosistema.activo && !enResaltadoEcosistema && !hovered);
 
-              const trazoColor = rota ? '#EF4444' : tipoCfg.color;
-              const opacidad = atenuada ? 0.14 : resaltada ? 0.96 : 0.56;
-              const grosor = esSalidaPasoActual ? 3.2 : resaltada ? 2.6 : 1.7;
-              const animarFlujo = !rota && !atenuada && (esSalidaPasoActual || enProceso || conectadaAFoco);
+              const colorFlujoResaltado = enResaltadoEcosistema
+                ? resaltadoEcosistema.colorPorConexion.get(con.id)
+                : esModoProceso && enProceso
+                  ? mapaActivo.colorAcento
+                  : undefined;
+
+              const trazoColor = rota ? '#EF4444' : colorFlujoResaltado || tipoCfg.color;
+              const idFlujoMarcador = colorFlujoResaltado
+                ? flujoPorColor.get(colorFlujoResaltado)
+                : undefined;
+              const markerEndId = rota
+                ? 'url(#flecha-apagada)'
+                : idFlujoMarcador
+                  ? `url(#flecha-flujo-${idFlujoMarcador})`
+                  : `url(#flecha-${con.tipoDato})`;
+
+              const opacidad = atenuada ? 0.12 : resaltada ? 0.96 : 0.58;
+              const grosor = esSalidaPasoActual ? 3.2 : resaltada ? 2.7 : 1.7;
+              const animarFlujo =
+                !rota && !atenuada && (esSalidaPasoActual || enProceso || enResaltadoEcosistema);
               const duracion = esSalidaPasoActual ? '1.6s' : `${2.4 + (idx % 4) * 0.45}s`;
               const mostrarEtiqueta =
                 hovered ||
                 esSalidaPasoActual ||
-                conectadaAFoco ||
+                enResaltadoEcosistema ||
                 (mostrarEtiquetasCuerdas && !atenuada);
 
               return (
                 <g
                   key={con.id}
-                  onMouseEnter={() => setCuerdaHover(con.id)}
-                  onMouseLeave={() => setCuerdaHover((prev) => (prev === con.id ? null : prev))}
+                  onPointerEnter={(e) => {
+                    if (e.pointerType !== 'mouse' || esModoProceso) return;
+                    setCuerdaHover(con.id);
+                  }}
+                  onPointerLeave={(e) => {
+                    if (e.pointerType !== 'mouse') return;
+                    setCuerdaHover((prev) => (prev === con.id ? null : prev));
+                  }}
                   className="cursor-pointer"
                 >
                   {/* Área invisible más ancha para facilitar hover */}
@@ -479,6 +528,7 @@ export const LienzoMapaDinamico: React.FC<PropiedadesLienzoMapa> = ({
                       stroke={trazoColor}
                       strokeOpacity={0.22}
                       strokeWidth={8}
+                      style={{ transition: 'stroke-opacity 200ms ease, stroke 200ms ease' }}
                     />
                   )}
 
@@ -491,7 +541,11 @@ export const LienzoMapaDinamico: React.FC<PropiedadesLienzoMapa> = ({
                     strokeOpacity={opacidad}
                     strokeWidth={grosor}
                     strokeDasharray={rota ? '6 6' : esSalidaPasoActual ? undefined : 'none'}
-                    markerEnd={rota ? 'url(#flecha-apagada)' : `url(#flecha-${con.tipoDato})`}
+                    markerEnd={markerEndId}
+                    style={{
+                      transition:
+                        'stroke-opacity 200ms ease, stroke 200ms ease, stroke-width 200ms ease',
+                    }}
                   />
 
                   {/* Pulso viajero representando datos en movimiento */}
@@ -564,17 +618,34 @@ export const LienzoMapaDinamico: React.FC<PropiedadesLienzoMapa> = ({
           const seleccionado = nodoSeleccionado === nodo.id;
           const coincideFiltro = filtroEstado === 'todos' || estadoEfectivo === filtroEstado;
 
+          const enResaltadoEcosistema =
+            !esModoProceso &&
+            resaltadoEcosistema.activo &&
+            resaltadoEcosistema.nodosResaltados.has(nodo.id);
+          const esNodoOrigenResaltado =
+            !esModoProceso && resaltadoEcosistema.nodoOrigen === nodo.id;
+
           const atenuado =
-            !coincideFiltro || (esModoProceso && !enProceso && !seleccionado && nodoHover !== nodo.id);
+            !coincideFiltro ||
+            (esModoProceso && !enProceso) ||
+            (!esModoProceso && resaltadoEcosistema.activo && !enResaltadoEcosistema);
 
           return (
             <div
               key={nodo.id}
               role="button"
               tabIndex={0}
+              aria-pressed={seleccionado}
+              aria-label={`${nodo.nombre} — ${nodo.subtitulo}`}
               onPointerDown={(e) => manejarPointerDownNodo(e, nodo.id)}
-              onMouseEnter={() => setNodoHover(nodo.id)}
-              onMouseLeave={() => setNodoHover((prev) => (prev === nodo.id ? null : prev))}
+              onPointerEnter={(e) => {
+                if (e.pointerType !== 'mouse' || esModoProceso) return;
+                alCambiarNodoHover(nodo.id);
+              }}
+              onPointerLeave={(e) => {
+                if (e.pointerType !== 'mouse' || esModoProceso) return;
+                alCambiarNodoHover(null);
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
@@ -585,18 +656,18 @@ export const LienzoMapaDinamico: React.FC<PropiedadesLienzoMapa> = ({
                 width: '216px',
                 transform: `translate3d(${pos.x - 108}px, ${pos.y - 45}px, 0)`,
                 borderColor:
-                  seleccionado || esPasoActual
+                  seleccionado || esPasoActual || esNodoOrigenResaltado
                     ? '#B6A17E'
                     : estadoEfectivo === 'inactivo'
                       ? 'rgba(239,68,68,0.55)'
                       : '#2B2F31',
               }}
               className={`absolute top-0 left-0 bg-[#16191A]/95 backdrop-blur-md border p-3 transition-opacity duration-200 cursor-grab active:cursor-grabbing ${
-                atenuado ? 'opacity-25' : 'opacity-100'
+                atenuado ? 'opacity-20' : 'opacity-100'
               } ${
                 esPasoActual
                   ? 'ring-2 ring-[#B6A17E]/70 shadow-[0_0_30px_-4px_rgba(182,161,126,0.55)] z-20'
-                  : seleccionado
+                  : seleccionado || esNodoOrigenResaltado
                     ? 'ring-1 ring-[#B6A17E] shadow-[0_14px_34px_rgba(0,0,0,0.65)] z-20'
                     : 'hover:border-[#555A5D] shadow-[0_10px_24px_rgba(0,0,0,0.45)] z-10'
               }`}

@@ -70,6 +70,8 @@ export interface DefinicionConexion {
   curvatura: number;
 }
 
+export type ModoResaltado = 'apagado' | 'directas' | 'ruta_completa';
+
 export interface PasoFlujograma {
   numero: number;
   titulo: string;
@@ -77,6 +79,17 @@ export interface PasoFlujograma {
   nodoId: IdNodoSistema;
   conexionSalidaId?: string;
   explicacionSocio: string;
+}
+
+export interface DefinicionFlujo {
+  id: string;
+  nombre: string;
+  nombreCorto: string;
+  descripcion: string;
+  resumenSocio: string;
+  colorAcento: string;
+  conexionesActivas: string[];
+  pasos: PasoFlujograma[];
 }
 
 export interface MapaProceso {
@@ -89,6 +102,17 @@ export interface MapaProceso {
   nodosActivos: IdNodoSistema[];
   conexionesActivas: string[];
   pasos: PasoFlujograma[];
+}
+
+export interface ResultadoResaltado {
+  activo: boolean;
+  nodoOrigen: IdNodoSistema | null;
+  esFijado: boolean;
+  nodosResaltados: Set<IdNodoSistema>;
+  conexionesResaltadas: Set<string>;
+  colorPorConexion: Map<string, string>;
+  flujosActivos: DefinicionFlujo[];
+  resumenEstado: string;
 }
 
 export const ANCHO_LIENZO_VIRTUAL = 1640;
@@ -849,19 +873,8 @@ export const CONEXIONES_ARQUITECTURA: DefinicionConexion[] = [
   },
 ];
 
-export const MAPAS_PROCESOS: MapaProceso[] = [
-  {
-    id: 'ecosistema',
-    nombre: 'Ecosistema Completo',
-    nombreCorto: 'Todo el Sistema',
-    descripcion: 'Vista orgánica completa de los 18 módulos de CRUDA y todas sus conexiones de datos.',
-    resumenSocio:
-      'Aquí ves el mapa completo de la empresa: cómo entran los clientes por redes, compran en la tienda 3D, se automatizan en cruda-lab, se analizan con IA y terminan en fabricación en taller.',
-    colorAcento: '#B6A17E',
-    nodosActivos: [...TODOS_LOS_IDS_NODOS],
-    conexionesActivas: CONEXIONES_ARQUITECTURA.map((c) => c.id),
-    pasos: [],
-  },
+// Fuente única de verdad para los 5 flujos de CRUDA (alimenta tanto las pestañas como el resaltado)
+export const FLUJOS_CRUDA: readonly DefinicionFlujo[] = [
   {
     id: 'compra-web',
     nombre: 'Flujo 1 · Compra Web & Pago Wompi',
@@ -870,15 +883,6 @@ export const MAPAS_PROCESOS: MapaProceso[] = [
     resumenSocio:
       'Así entra dinero directo por internet sin que nadie tenga que atender manualmente: del reel a la tienda 3D, cobro seguro en Wompi y orden lista para fabricar.',
     colorAcento: '#B6A17E',
-    nodosActivos: [
-      'meta-social',
-      'web-frontend',
-      'visor-3d',
-      'api-backend',
-      'wompi',
-      'gmail-smtp',
-      'taller-moldes',
-    ],
     conexionesActivas: [
       'meta-to-web',
       'web-to-visor',
@@ -938,12 +942,20 @@ export const MAPAS_PROCESOS: MapaProceso[] = [
       },
       {
         numero: 6,
-        titulo: 'Correo y Taller',
-        subtitulo: 'Confirmación + fabricación',
+        titulo: 'Confirmación por Correo',
+        subtitulo: 'Recibo oficial Gmail SMTP',
         nodoId: 'gmail-smtp',
         conexionSalidaId: 'gmail-to-taller',
         explicacionSocio:
-          'Se envía recibo oficial por Gmail SMTP y la pieza entra a programación física en el taller.',
+          'Se envía recibo oficial al comprador y alerta de fabricación al correo del equipo.',
+      },
+      {
+        numero: 7,
+        titulo: 'Fabricación en Taller',
+        subtitulo: 'Moldes, vaciado y curado',
+        nodoId: 'taller-moldes',
+        explicacionSocio:
+          'La orden pagada entra a programación física en el taller para fabricar, curar y despachar la pieza.',
       },
     ],
   },
@@ -955,14 +967,6 @@ export const MAPAS_PROCESOS: MapaProceso[] = [
     resumenSocio:
       'Cuando un cliente tiene dudas o pide muchas unidades (B2B), la IA lo asesora al instante, guarda sus datos y prepara la cotización para cerrar por WhatsApp.',
     colorAcento: '#22C55E',
-    nodosActivos: [
-      'chat-ia-web',
-      'api-backend',
-      'n8n',
-      'postgresql',
-      'google-drive',
-      'whatsapp',
-    ],
     conexionesActivas: [
       'chat-to-api',
       'api-to-n8n',
@@ -1035,13 +1039,6 @@ export const MAPAS_PROCESOS: MapaProceso[] = [
     resumenSocio:
       'Conecta el marketing con ventas reales: sabemos qué reel generó mensajes o compras y qué preguntas hacen los clientes.',
     colorAcento: '#A78BFA',
-    nodosActivos: [
-      'agente-marca',
-      'meta-social',
-      'n8n',
-      'postgresql',
-      'gmail-smtp',
-    ],
     conexionesActivas: [
       'marca-to-meta',
       'meta-to-n8n',
@@ -1104,14 +1101,6 @@ export const MAPAS_PROCESOS: MapaProceso[] = [
     resumenSocio:
       'Es nuestra junta directiva digital: Comercial impulsa ventas, Empresarial cuida márgenes y taller, y Marca alinea el mensaje.',
     colorAcento: '#F472B6',
-    nodosActivos: [
-      'postgresql',
-      'agente-comercial',
-      'agente-empresarial',
-      'agente-marca',
-      'gmail-smtp',
-      'taller-moldes',
-    ],
     conexionesActivas: [
       'pg-to-comercial',
       'pg-to-empresarial',
@@ -1144,7 +1133,7 @@ export const MAPAS_PROCESOS: MapaProceso[] = [
         titulo: 'Gerencia Empresarial',
         subtitulo: 'Rentabilidad y capacidad',
         nodoId: 'agente-empresarial',
-        conexionSalidaId: 'empresarial-to-taller',
+        conexionSalidaId: 'empresarial-to-gmail',
         explicacionSocio:
           'Valida que las promociones no sacrifiquen margen y que el taller pueda cumplir los tiempos.',
       },
@@ -1164,6 +1153,14 @@ export const MAPAS_PROCESOS: MapaProceso[] = [
         explicacionSocio:
           'Las conclusiones y métricas se envían formateadas directamente a yeisonysn@gmail.com y jesusestenu@gmail.com.',
       },
+      {
+        numero: 6,
+        titulo: 'Prioridades de Taller',
+        subtitulo: 'Lotes y capacidad física',
+        nodoId: 'taller-moldes',
+        explicacionSocio:
+          'El taller ajusta prioridades de moldes y producción según demanda real y capacidad.',
+      },
     ],
   },
   {
@@ -1174,14 +1171,6 @@ export const MAPAS_PROCESOS: MapaProceso[] = [
     resumenSocio:
       'Muestra cómo un diseño físico nuevo nacido en el taller se respalda en Drive, se sube al catálogo y queda visible en 3D en internet.',
     colorAcento: '#FB923C',
-    nodosActivos: [
-      'taller-moldes',
-      'google-drive',
-      'storage',
-      'visor-3d',
-      'web-frontend',
-      'vercel-deploy',
-    ],
     conexionesActivas: [
       'taller-to-drive',
       'taller-to-storage',
@@ -1227,6 +1216,14 @@ export const MAPAS_PROCESOS: MapaProceso[] = [
       },
       {
         numero: 5,
+        titulo: 'Catálogo Web Activo',
+        subtitulo: 'Vitrina, ficha y carrito',
+        nodoId: 'web-frontend',
+        explicacionSocio:
+          'La nueva referencia aparece en la tienda lista para configurarse y comprarse.',
+      },
+      {
+        numero: 6,
         titulo: 'Producción en Vercel',
         subtitulo: 'Sitio y API globales',
         nodoId: 'vercel-deploy',
@@ -1237,6 +1234,132 @@ export const MAPAS_PROCESOS: MapaProceso[] = [
     ],
   },
 ];
+
+const NODOS_POR_ID = new Map(NODOS_ARQUITECTURA.map((n) => [n.id, n]));
+
+export const MAPAS_PROCESOS: MapaProceso[] = [
+  {
+    id: 'ecosistema',
+    nombre: 'Ecosistema Completo',
+    nombreCorto: 'Todo el Sistema',
+    descripcion: 'Vista orgánica completa de los 18 módulos de CRUDA y todas sus conexiones de datos.',
+    resumenSocio:
+      'Aquí ves el mapa completo de la empresa: cómo entran los clientes por redes, compran en la tienda 3D, se automatizan en cruda-lab, se analizan con IA y terminan en fabricación en taller.',
+    colorAcento: '#B6A17E',
+    nodosActivos: [...TODOS_LOS_IDS_NODOS],
+    conexionesActivas: CONEXIONES_ARQUITECTURA.map((c) => c.id),
+    pasos: [],
+  },
+  ...FLUJOS_CRUDA.map((flujo) => ({
+    ...flujo,
+    nodosActivos: Array.from(new Set(flujo.pasos.map((p) => p.nodoId))),
+  })),
+];
+
+export function obtenerFlujosDeNodo(nodoId: IdNodoSistema): DefinicionFlujo[] {
+  return FLUJOS_CRUDA.filter((flujo) => flujo.pasos.some((paso) => paso.nodoId === nodoId));
+}
+
+export function formatearRutaFlujo(flujo: DefinicionFlujo): string {
+  const nombres = flujo.pasos.map((paso) => NODOS_POR_ID.get(paso.nodoId)?.nombre ?? paso.nodoId);
+  return `${flujo.nombreCorto}: ${nombres.join(' → ')}`;
+}
+
+export function calcularResaltadoEcosistema(
+  nodoActivo: IdNodoSistema | null,
+  modo: ModoResaltado,
+  esFijado: boolean
+): ResultadoResaltado {
+  if (!nodoActivo || modo === 'apagado') {
+    return {
+      activo: false,
+      nodoOrigen: null,
+      esFijado: false,
+      nodosResaltados: new Set(),
+      conexionesResaltadas: new Set(),
+      colorPorConexion: new Map(),
+      flujosActivos: [],
+      resumenEstado: '',
+    };
+  }
+
+  const nombreOrigen = NODOS_POR_ID.get(nodoActivo)?.nombre ?? nodoActivo;
+
+  if (modo === 'directas') {
+    const nodosResaltados = new Set<IdNodoSistema>([nodoActivo]);
+    const conexionesResaltadas = new Set<string>();
+    const vecinos: string[] = [];
+
+    for (const con of CONEXIONES_ARQUITECTURA) {
+      if (con.desde === nodoActivo) {
+        conexionesResaltadas.add(con.id);
+        nodosResaltados.add(con.hacia);
+        const nombreVecino = NODOS_POR_ID.get(con.hacia)?.nombre ?? con.hacia;
+        if (!vecinos.includes(nombreVecino)) vecinos.push(nombreVecino);
+      } else if (con.hacia === nodoActivo) {
+        conexionesResaltadas.add(con.id);
+        nodosResaltados.add(con.desde);
+        const nombreVecino = NODOS_POR_ID.get(con.desde)?.nombre ?? con.desde;
+        if (!vecinos.includes(nombreVecino)) vecinos.push(nombreVecino);
+      }
+    }
+
+    return {
+      activo: true,
+      nodoOrigen: nodoActivo,
+      esFijado,
+      nodosResaltados,
+      conexionesResaltadas,
+      colorPorConexion: new Map(),
+      flujosActivos: [],
+      resumenEstado:
+        vecinos.length > 0
+          ? `Conexiones directas de ${nombreOrigen}: ${vecinos.join(' · ')}`
+          : `${nombreOrigen} no tiene conexiones directas registradas.`,
+    };
+  }
+
+  const flujosActivos = obtenerFlujosDeNodo(nodoActivo);
+  if (flujosActivos.length === 0) {
+    return {
+      activo: true,
+      nodoOrigen: nodoActivo,
+      esFijado,
+      nodosResaltados: new Set<IdNodoSistema>([nodoActivo]),
+      conexionesResaltadas: new Set<string>(),
+      colorPorConexion: new Map(),
+      flujosActivos: [],
+      resumenEstado: `${nombreOrigen}: módulo de soporte transversal (sin flujo de proceso único asignado).`,
+    };
+  }
+
+  const nodosResaltados = new Set<IdNodoSistema>();
+  const conexionesResaltadas = new Set<string>();
+  const colorPorConexion = new Map<string, string>();
+
+  for (const flujo of flujosActivos) {
+    for (const paso of flujo.pasos) {
+      nodosResaltados.add(paso.nodoId);
+    }
+    for (const conId of flujo.conexionesActivas) {
+      conexionesResaltadas.add(conId);
+      if (!colorPorConexion.has(conId)) {
+        colorPorConexion.set(conId, flujo.colorAcento);
+      }
+    }
+  }
+
+  return {
+    activo: true,
+    nodoOrigen: nodoActivo,
+    esFijado,
+    nodosResaltados,
+    conexionesResaltadas,
+    colorPorConexion,
+    flujosActivos,
+    resumenEstado: flujosActivos.map(formatearRutaFlujo).join('  |  '),
+  };
+}
 
 export function crearEstadoFallbackCliente(): RespuestaEstadoSistema {
   const ahora = new Date().toISOString();

@@ -12,7 +12,9 @@ import { BarraProcesosSuperior } from './BarraProcesosSuperior';
 import {
   MAPAS_PROCESOS,
   NODOS_ARQUITECTURA,
+  calcularResaltadoEcosistema,
   crearEstadoFallbackCliente,
+  type ModoResaltado,
 } from './datosMapa';
 import { LienzoMapaDinamico } from './LienzoMapaDinamico';
 import { PanelInspectorNodo } from './PanelInspectorNodo';
@@ -51,6 +53,8 @@ export function AplicacionMapaSistema() {
   const [idMapaActivo, setIdMapaActivo] = useState<string>('ecosistema');
   const [pasoActivoIdx, setPasoActivoIdx] = useState<number>(0);
   const [nodoSeleccionado, setNodoSeleccionado] = useState<IdNodoSistema | null>(null);
+  const [nodoHover, setNodoHover] = useState<IdNodoSistema | null>(null);
+  const [modoResaltado, setModoResaltado] = useState<ModoResaltado>('ruta_completa');
   const [filtroEstado, setFiltroEstado] = useState<EstadoTestigo | 'todos'>('todos');
   const [modoSimulacion, setModoSimulacion] = useState<boolean>(false);
   const [posiciones, setPosiciones] = useState<Record<IdNodoSistema, { x: number; y: number }>>(
@@ -154,6 +158,14 @@ export function AplicacionMapaSistema() {
   const manejarCambiarMapa = useCallback((nuevoId: string) => {
     setIdMapaActivo(nuevoId);
     setPasoActivoIdx(0);
+    setNodoHover(null);
+  }, []);
+
+  const manejarCambiarModoResaltado = useCallback((nuevoModo: ModoResaltado) => {
+    setModoResaltado(nuevoModo);
+    if (nuevoModo === 'apagado') {
+      setNodoHover(null);
+    }
   }, []);
 
   const manejarSeleccionarPaso = useCallback((idx: number) => {
@@ -170,6 +182,16 @@ export function AplicacionMapaSistema() {
   const manejarRestablecerPosiciones = useCallback(() => {
     setPosiciones(crearPosicionesIniciales());
   }, []);
+
+  const esEcosistema = mapaActivo.id === 'ecosistema';
+
+  const resaltadoEcosistema = useMemo(() => {
+    if (!esEcosistema) {
+      return calcularResaltadoEcosistema(null, modoResaltado, false);
+    }
+    const nodoObjetivo = nodoSeleccionado ?? (modoResaltado !== 'apagado' ? nodoHover : null);
+    return calcularResaltadoEcosistema(nodoObjetivo, modoResaltado, Boolean(nodoSeleccionado));
+  }, [esEcosistema, nodoSeleccionado, nodoHover, modoResaltado]);
 
   const resumenEfectivo = useMemo(() => {
     if (!modoSimulacion) return telemetria.resumen;
@@ -266,6 +288,10 @@ export function AplicacionMapaSistema() {
         alCambiarMapa={manejarCambiarMapa}
         pasoActivoIdx={pasoActivoIdx}
         alSeleccionarPaso={manejarSeleccionarPaso}
+        modoResaltado={modoResaltado}
+        alCambiarModoResaltado={manejarCambiarModoResaltado}
+        resaltadoActivo={resaltadoEcosistema}
+        alSoltarFijado={() => setNodoSeleccionado(null)}
         filtroEstado={filtroEstado}
         alCambiarFiltroEstado={setFiltroEstado}
         modoSimulacion={modoSimulacion}
@@ -289,6 +315,8 @@ export function AplicacionMapaSistema() {
         pasoActivoIdx={pasoActivoIdx}
         nodoSeleccionado={nodoSeleccionado}
         alSeleccionarNodo={setNodoSeleccionado}
+        alCambiarNodoHover={setNodoHover}
+        resaltadoEcosistema={resaltadoEcosistema}
         filtroEstado={filtroEstado}
         modoSimulacion={modoSimulacion}
       />

@@ -555,7 +555,7 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                               <label className="block font-mono text-[9px] uppercase text-[#8C8C87] mb-1">
                                 Stock Real
                               </label>
-                              <div className="inline-flex items-center border border-[#D8D3C8] bg-white">
+                              <div className="inline-flex items-center border border-[#D8D3C8] bg-white text-[#111313]">
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -563,7 +563,7 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                                       stock: String(Math.max(0, stockNum - 1)),
                                     })
                                   }
-                                  className="px-2 py-1.5 hover:bg-[#EAE5DC]"
+                                  className="px-2 py-1.5 text-[#111313] hover:bg-[#EAE5DC]"
                                   aria-label={`Restar stock a ${prod.name}`}
                                 >
                                   <Minus className="w-3 h-3" />
@@ -574,7 +574,7 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                                   step="1"
                                   value={b.stock}
                                   onChange={(e) => actualizarBorrador(prod.id, prod, { stock: e.target.value })}
-                                  className="w-12 text-center py-1 font-mono text-xs outline-none"
+                                  className="w-12 bg-white text-[#111313] font-semibold text-center py-1 font-mono text-xs outline-none [color-scheme:light]"
                                 />
                                 <button
                                   type="button"
@@ -583,7 +583,7 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                                       stock: String(stockNum + 1),
                                     })
                                   }
-                                  className="px-2 py-1.5 hover:bg-[#EAE5DC]"
+                                  className="px-2 py-1.5 text-[#111313] hover:bg-[#EAE5DC]"
                                   aria-label={`Sumar stock a ${prod.name}`}
                                 >
                                   <Plus className="w-3 h-3" />
@@ -601,7 +601,7 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                                 step="1000"
                                 value={b.precio}
                                 onChange={(e) => actualizarBorrador(prod.id, prod, { precio: e.target.value })}
-                                className="w-28 bg-white border border-[#D8D3C8] focus:border-[#111313] px-2.5 py-1.5 font-mono text-xs outline-none"
+                                className="w-28 bg-white text-[#111313] border border-[#D8D3C8] focus:border-[#111313] px-2.5 py-1.5 font-mono text-xs outline-none [color-scheme:light]"
                               />
                             </div>
 

@@ -5,7 +5,7 @@ import {
   TRANSICIONES_PEDIDO_VALIDAS,
   type EstadoPedido,
 } from '../../compartido/constantes';
-import { iniciarSesionAdmin } from '../servicios/adminServicio';
+import { iniciarSesionAdmin, type RolAcceso } from '../servicios/adminServicio';
 import { actualizarEstadoPedido, obtenerPedidosAdmin } from '../servicios/pedidosServicio';
 import { obtenerEstadoWompi } from '../servicios/wompiServicio';
 import type { RespuestaPedido } from '../tipos/tienda';
@@ -16,7 +16,7 @@ interface PropiedadesModalAdmin {
   abierto: boolean;
   alCerrar: () => void;
   token: string;
-  alIniciarSesion: (token: string) => void;
+  alIniciarSesion: (token: string, rol: RolAcceso) => void;
   alCerrarSesion: () => void;
   notificar: (mensaje: string) => void;
 }
@@ -95,11 +95,13 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
     const usuarioLimpio = usuario.trim();
 
     try {
-      const jwtToken = await iniciarSesionAdmin(usuarioLimpio, clave);
+      const sesion = await iniciarSesionAdmin(usuarioLimpio, clave);
       setClave('');
-      alIniciarSesion(jwtToken);
-      cargarEstadoWompi();
-      notificar('Modo Admin activado directamente en el catálogo');
+      alIniciarSesion(sesion.token, sesion.role);
+      if (sesion.role === 'ADMIN') {
+        cargarEstadoWompi();
+        notificar('Modo Admin activado directamente en el catálogo');
+      }
     } catch (err: unknown) {
       setErrorLogin(obtenerMensajeError(err, 'Usuario o contraseña incorrectos.'));
     } finally {
@@ -139,7 +141,7 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
       {!token ? (
         <form onSubmit={manejarLogin} className="space-y-4 max-w-sm mx-auto py-4">
           <p className="font-mono text-[11px] text-[#5C5C57]">
-            Al ingresar, podrás crear, editar precios/fotos/STL y eliminar materas directamente dentro del catálogo.
+            Ingresa con <span className="font-semibold text-[#111313]">admin</span> para gestionar catálogo y pedidos, o con <span className="font-semibold text-[#111313]">back</span> para abrir el Mapa Vivo del Sistema.
           </p>
           <div>
             <label className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">Usuario Administrador</label>

@@ -18,6 +18,11 @@ export const USUARIO_ADMIN = (process.env.ADMIN_USER || '').trim();
 export const CLAVE_ADMIN = (process.env.ADMIN_PASSWORD || '').trim();
 export const SECRETO_JWT = (process.env.JWT_SECRET || '').trim();
 
+export const USUARIO_BACK = (process.env.BACK_USER || 'back').trim();
+export const CLAVE_BACK = (process.env.BACK_PASSWORD || '1234').trim();
+export const SECRETO_JWT_BACK =
+  SECRETO_JWT || (process.env.BACK_JWT_SECRET || '').trim() || 'cruda-mapa-back-secret-2026';
+
 const CLAVES_ADMIN_DEBILES = new Set(['1234', 'admin', 'password', '123456', 'changeme']);
 const SECRETOS_JWT_DEBILES = new Set([
   'cruda_secret_change_me',

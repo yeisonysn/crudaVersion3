@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Clock3, LogOut, Package, Plus, ShieldCheck, X, XCircle } from 'lucide-react';
+import { Activity, CheckCircle2, Clock3, LogOut, Package, Plus, ShieldCheck, X, XCircle } from 'lucide-react';
 import type { ProductoCatalogo } from '../compartido/catalogo';
 import { TELEFONO_WHATSAPP } from '../compartido/constantes';
 import { DrawerChatIa } from './chat/DrawerChatIa';
@@ -19,9 +19,11 @@ import { PiePagina } from './secciones/PiePagina';
 import { PortadaHero } from './secciones/PortadaHero';
 import { RedesSeccion } from './secciones/RedesSeccion';
 import { verificarPagoWompi } from './servicios/wompiServicio';
+import type { RolAcceso } from './servicios/adminServicio';
 import type { ArticuloPersonalizadoLab, ResultadoVerificacionWompi } from './tipos/tienda';
 import { obtenerMensajeError } from './utilidades/errores';
 import { formatearPrecioCop } from './utilidades/formato';
+import { navegarA } from './utilidades/navegacion';
 import { Laboratorio3D } from './visor3d/Laboratorio3D';
 
 export function App() {
@@ -120,17 +122,28 @@ export function App() {
   }, []);
 
   const manejarIniciarSesionAdmin = useCallback(
-    (token: string) => {
+    (token: string, rol: RolAcceso) => {
+      setAdminAbierto(false);
+      if (rol === 'BACK') {
+        try {
+          sessionStorage.setItem('cruda_back_token', token);
+        } catch {
+          // Ignorar en navegación privada
+        }
+        mostrarToast('Acceso al Mapa del Sistema activado.');
+        navegarA('/mapa');
+        return;
+      }
+
       setAdminToken(token);
       try {
         sessionStorage.setItem('cruda_admin_token', token);
       } catch {
         // Ignorar en navegación privada
       }
-      setAdminAbierto(false);
       setTimeout(irAColeccion, 80);
     },
-    [irAColeccion]
+    [irAColeccion, mostrarToast]
   );
 
   const manejarCerrarSesionAdmin = useCallback(() => {
@@ -201,6 +214,14 @@ export function App() {
                 >
                   <Package className="w-3.5 h-3.5 text-[#B6A17E]" />
                   <span>Pedidos</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navegarA('/mapa')}
+                  className="px-3 py-1.5 border border-[#2A2E30] hover:border-emerald-400/70 text-[#F1F0EB] inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <Activity className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Mapa Sistema</span>
                 </button>
                 <button
                   type="button"
@@ -343,7 +364,7 @@ export function App() {
               ) : retornoWompi.resultado ? (
                 <div className="space-y-3 text-center py-2">
                   {retornoWompi.resultado.transaction.status === 'APPROVED' &&
-                  retornoWompi.resultado.amountMatches ? (
+                    retornoWompi.resultado.amountMatches ? (
                     <>
                       <CheckCircle2 className="w-11 h-11 text-[#25D366] mx-auto" />
                       <h3 className="font-serif text-2xl text-[#F1F0EB]">¡Pago Aprobado!</h3>

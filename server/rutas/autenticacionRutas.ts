@@ -2,7 +2,15 @@ import crypto from 'crypto';
 import { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import { ID_TIENDA_PRINCIPAL } from '../../compartido/constantes.js';
-import { ADMIN_CONFIGURADO, CLAVE_ADMIN, SECRETO_JWT, USUARIO_ADMIN } from '../configuracion/entorno.js';
+import {
+  ADMIN_CONFIGURADO,
+  CLAVE_ADMIN,
+  CLAVE_BACK,
+  SECRETO_JWT,
+  SECRETO_JWT_BACK,
+  USUARIO_ADMIN,
+  USUARIO_BACK,
+} from '../configuracion/entorno.js';
 import { crearLimitadorPeticiones } from '../middlewares/limitePeticiones.js';
 
 export const autenticacionRutas = Router();
@@ -20,6 +28,33 @@ function compararSeguro(a: string, b: string): boolean {
 }
 
 autenticacionRutas.post('/admin/login', limitadorLogin, (req, res) => {
+  const { username, password } = (req.body || {}) as { username?: unknown; password?: unknown };
+  if (typeof username !== 'string' || !username.trim() || typeof password !== 'string' || !password) {
+    res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
+    return;
+  }
+
+  const usuarioLimpio = username.trim();
+
+  // Acceso exclusivo de solo lectura al Mapa del Sistema (ej. back / 1234)
+  const esUsuarioBack = usuarioLimpio.toLowerCase() === USUARIO_BACK.toLowerCase();
+  if (esUsuarioBack && compararSeguro(password, CLAVE_BACK)) {
+    const tokenBack = jwt.sign(
+      { role: 'BACK', username: USUARIO_BACK, storeId: ID_TIENDA_PRINCIPAL },
+      SECRETO_JWT_BACK,
+      { expiresIn: '8h' }
+    );
+
+    res.json({
+      token: tokenBack,
+      role: 'BACK',
+      username: USUARIO_BACK,
+      storeId: ID_TIENDA_PRINCIPAL,
+      mensaje: 'Acceso al Mapa del Sistema activado.',
+    });
+    return;
+  }
+
   if (!ADMIN_CONFIGURADO) {
     res.status(503).json({
       error:
@@ -28,13 +63,7 @@ autenticacionRutas.post('/admin/login', limitadorLogin, (req, res) => {
     return;
   }
 
-  const { username, password } = (req.body || {}) as { username?: unknown; password?: unknown };
-  if (typeof username !== 'string' || !username.trim() || typeof password !== 'string' || !password) {
-    res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
-    return;
-  }
-
-  const usuarioValido = username.trim().toLowerCase() === USUARIO_ADMIN.toLowerCase();
+  const usuarioValido = usuarioLimpio.toLowerCase() === USUARIO_ADMIN.toLowerCase();
   const claveValida = compararSeguro(password, CLAVE_ADMIN);
 
   if (!usuarioValido || !claveValida) {

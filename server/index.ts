@@ -19,6 +19,7 @@ import { correoRutas } from './rutas/correoRutas.js';
 import { materasRutas } from './rutas/materasRutas.js';
 import { pedidosRutas } from './rutas/pedidosRutas.js';
 import { saludRutas } from './rutas/saludRutas.js';
+import { sistemaRutas } from './rutas/sistemaRutas.js';
 import { wompiRutas } from './rutas/wompiRutas.js';
 
 inicializarAlmacenamiento();
@@ -36,6 +37,7 @@ app.use('/uploads', express.static(DIRECTORIO_UPLOADS), express.static(DIRECTORI
 
 // Registro modular de rutas API
 app.use('/api', saludRutas);
+app.use('/api', sistemaRutas);
 app.use('/api', autenticacionRutas);
 app.use('/api', materasRutas);
 app.use('/api', pedidosRutas);

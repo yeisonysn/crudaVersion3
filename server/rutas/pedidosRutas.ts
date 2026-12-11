@@ -120,6 +120,14 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
     return;
   }
 
+  const digitosTelefono = String(customer.phone).replace(/\D/g, '');
+  if (digitosTelefono.length < 10) {
+    res.status(400).json({
+      error: 'Ingresa un número de celular colombiano válido de al menos 10 dígitos (ej. 300 123 4567).',
+    });
+    return;
+  }
+
   if (!customer.acceptedPrivacyPolicy || !customer.acceptedTerms) {
     res.status(400).json({
       error: 'Debes aceptar la Política de Tratamiento de Datos (Ley 1581/2012) y los Términos Comerciales.',

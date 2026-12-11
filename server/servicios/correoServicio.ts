@@ -95,6 +95,9 @@ export interface DatosCorreoPedido {
     phone: string;
     city: string;
     address: string;
+    addressReference?: string;
+    lat?: number;
+    lng?: number;
   };
   items: ItemCorreoPedido[];
 }
@@ -244,7 +247,7 @@ export async function enviarCorreosPedidoCreado(
       </p>
       ${tablaResumen}
       <div style="background-color:#FAF8F5;border:1px solid #EAE5DC;padding:12px 14px;font-size:12px;color:#5C5C57;">
-        <strong>Dirección de entrega:</strong> ${escaparHtml(pedido.customer.address)}, ${escaparHtml(pedido.customer.city)}
+        <strong>Dirección de entrega:</strong> ${escaparHtml(pedido.customer.address)}${pedido.customer.addressReference ? ` (${escaparHtml(pedido.customer.addressReference)})` : ''}, ${escaparHtml(pedido.customer.city)}
       </div>
     `,
     CORREO_OFICIAL
@@ -265,7 +268,12 @@ export async function enviarCorreosPedidoCreado(
         <strong>Cliente:</strong> ${escaparHtml(pedido.customer.fullName)}<br />
         <strong>WhatsApp:</strong> ${escaparHtml(pedido.customer.phone)}<br />
         <strong>Correo:</strong> ${escaparHtml(pedido.customer.email)}<br />
-        <strong>Dirección:</strong> ${escaparHtml(pedido.customer.address)}, ${escaparHtml(pedido.customer.city)}
+        <strong>Dirección:</strong> ${escaparHtml(pedido.customer.address)}${pedido.customer.addressReference ? ` (${escaparHtml(pedido.customer.addressReference)})` : ''}, ${escaparHtml(pedido.customer.city)}
+        ${
+          typeof pedido.customer.lat === 'number' && typeof pedido.customer.lng === 'number'
+            ? `<br /><a href="https://www.google.com/maps/search/?api=1&query=${pedido.customer.lat},${pedido.customer.lng}" style="color:#8C7A5E;font-weight:700;">Ver punto exacto en Google Maps</a>`
+            : ''
+        }
       </p>
       ${tablaResumen}
     `,
@@ -328,7 +336,12 @@ export async function enviarAlertaFabricacionPagada(
         <strong>Cliente:</strong> ${escaparHtml(pedido.customer.fullName)}<br />
         <strong>WhatsApp:</strong> ${escaparHtml(pedido.customer.phone)}<br />
         <strong>Correo:</strong> ${escaparHtml(pedido.customer.email)}<br />
-        <strong>Dirección:</strong> ${escaparHtml(pedido.customer.address)}, ${escaparHtml(pedido.customer.city)}
+        <strong>Dirección:</strong> ${escaparHtml(pedido.customer.address)}${pedido.customer.addressReference ? ` (${escaparHtml(pedido.customer.addressReference)})` : ''}, ${escaparHtml(pedido.customer.city)}
+        ${
+          typeof pedido.customer.lat === 'number' && typeof pedido.customer.lng === 'number'
+            ? `<br /><a href="https://www.google.com/maps/search/?api=1&query=${pedido.customer.lat},${pedido.customer.lng}" style="color:#8C7A5E;font-weight:700;">Ver punto exacto en Google Maps</a>`
+            : ''
+        }
       </p>
       ${tablaResumen}
     `,

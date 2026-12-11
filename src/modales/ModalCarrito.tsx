@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Clock3, Lock, MessageSquare, Minus, Plus, ShieldCheck, Trash2, Truck, X } from 'lucide-react';
 import { ZONAS_ENVIO, formatearEtiquetaTalla, type ZonaEnvioId } from '../../compartido/catalogo';
 import { UMBRAL_ENVIO_GRATIS_COP } from '../../compartido/constantes';
+import { SelectorMapaDireccion } from '../componentes/SelectorMapaDireccion';
 import { crearPedido } from '../servicios/pedidosServicio';
 import {
   abrirCheckoutWidgetWompi,
@@ -42,6 +43,8 @@ const CLIENTE_INICIAL: FormularioCliente = {
   phone: '',
   city: 'Bogotá D.C.',
   address: '',
+  addressReference: '',
+  locationConfirmed: false,
   notes: '',
   acceptedPrivacyPolicy: false,
   acceptedTerms: false,
@@ -143,6 +146,14 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
     e.preventDefault();
     if (carrito.length === 0 || enviando || verificandoPago) return;
 
+    const digitosTelefono = cliente.phone.replace(/\D/g, '');
+    if (digitosTelefono.length < 10) {
+      setErrorCheckout(
+        'Ingresa un número de celular colombiano válido de al menos 10 dígitos (ej. 300 123 4567) para coordinar tu entrega.'
+      );
+      return;
+    }
+
     setEnviando(true);
     setErrorCheckout(null);
 
@@ -157,6 +168,7 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
       phone: cliente.phone.trim(),
       city: cliente.city.trim(),
       address: cliente.address.trim(),
+      addressReference: (cliente.addressReference || '').trim(),
       notes: cliente.notes.trim(),
     };
 
@@ -223,6 +235,13 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
         window.setTimeout(() => {
           ocultandoParaWompiRef.current = false;
         }, 50);
+      }
+
+      if (resultadoWidget?.blocked) {
+        setErrorCheckout(
+          'La ventana emergente de Wompi tardó en responder o fue bloqueada por el navegador. Usa el botón de pago directo aquí abajo.'
+        );
+        return;
       }
 
       const txId = resultadoWidget?.transaction?.id;
@@ -450,9 +469,14 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
           </div>
 
           <div>
-            <label className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">Nombre Completo *</label>
+            <label htmlFor="cruda-checkout-nombre" className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">
+              Nombre Completo *
+            </label>
             <input
+              id="cruda-checkout-nombre"
+              name="name"
               type="text"
+              autoComplete="name"
               required
               value={cliente.fullName}
               onChange={(e) => setCliente({ ...cliente, fullName: e.target.value })}
@@ -461,9 +485,14 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
           </div>
 
           <div>
-            <label className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">Correo Electrónico *</label>
+            <label htmlFor="cruda-checkout-email" className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">
+              Correo Electrónico *
+            </label>
             <input
+              id="cruda-checkout-email"
+              name="email"
               type="email"
+              autoComplete="email"
               required
               value={cliente.email}
               onChange={(e) => setCliente({ ...cliente, email: e.target.value })}
@@ -474,19 +503,31 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">Celular *</label>
+              <label htmlFor="cruda-checkout-phone" className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">
+                Celular (10 dígitos) *
+              </label>
               <input
+                id="cruda-checkout-phone"
+                name="tel"
                 type="tel"
+                autoComplete="tel"
+                inputMode="tel"
                 required
                 value={cliente.phone}
                 onChange={(e) => setCliente({ ...cliente, phone: e.target.value })}
+                placeholder="300 123 4567"
                 className="w-full bg-[#FAF8F5] border border-[#EAE5DC] p-2 text-xs font-mono"
               />
             </div>
             <div>
-              <label className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">Ciudad *</label>
+              <label htmlFor="cruda-checkout-city" className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">
+                Ciudad *
+              </label>
               <input
+                id="cruda-checkout-city"
+                name="city"
                 type="text"
+                autoComplete="address-level2"
                 required
                 value={cliente.city}
                 onChange={(e) => setCliente({ ...cliente, city: e.target.value })}
@@ -495,16 +536,24 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">Dirección de Entrega *</label>
-            <input
-              type="text"
-              required
-              value={cliente.address}
-              onChange={(e) => setCliente({ ...cliente, address: e.target.value })}
-              className="w-full bg-[#FAF8F5] border border-[#EAE5DC] p-2 text-xs"
-            />
-          </div>
+          <SelectorMapaDireccion
+            ciudad={cliente.city}
+            direccion={cliente.address}
+            referencia={cliente.addressReference}
+            lat={cliente.lat}
+            lng={cliente.lng}
+            ubicacionConfirmada={cliente.locationConfirmed}
+            alCambiar={(datos) =>
+              setCliente((prev) => ({
+                ...prev,
+                address: datos.address,
+                addressReference: datos.addressReference,
+                lat: datos.lat,
+                lng: datos.lng,
+                locationConfirmed: datos.locationConfirmed,
+              }))
+            }
+          />
 
           <div className="space-y-2 pt-1 text-[11px] text-[#5C5C57]">
             <div className="flex items-start gap-2">

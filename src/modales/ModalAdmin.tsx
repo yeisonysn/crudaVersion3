@@ -5,7 +5,10 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  MapPin,
+  MessageSquare,
   Minus,
+  Navigation,
   Package,
   Plus,
   RefreshCw,
@@ -48,7 +51,37 @@ import { actualizarEstadoPedido, obtenerPedidosAdmin } from '../servicios/pedido
 import { obtenerEstadoWompi } from '../servicios/wompiServicio';
 import type { MateraStlServidor, RespuestaPedido } from '../tipos/tienda';
 import { obtenerMensajeError } from '../utilidades/errores';
-import { formatearPrecioCop } from '../utilidades/formato';
+import { construirEnlaceWhatsapp, formatearPrecioCop } from '../utilidades/formato';
+
+function normalizarTelefonoWhatsappColombia(telefono: string): string {
+  const digitos = telefono.replace(/\D/g, '');
+  if (!digitos) return '';
+  if (digitos.startsWith('57') && digitos.length >= 12) return digitos;
+  if (digitos.length === 10) return `57${digitos}`;
+  return digitos;
+}
+
+function construirMensajeWhatsappPedido(pedido: RespuestaPedido, estado: EstadoPedido): string {
+  const primerNombre = pedido.customer.fullName.trim().split(/\s+/)[0] || pedido.customer.fullName;
+  const piezas = pedido.items
+    .map((it) => `${it.quantity}× ${it.name} (${formatearEtiquetaTalla(it.size)}, ${it.finish})`)
+    .join(', ');
+
+  switch (estado) {
+    case 'PAID':
+      return `¡Hola ${primerNombre}! Confirmamos el pago de tu orden ${pedido.orderNumber} (${piezas}). Ya la estamos alistando en nuestro taller en Bogotá; te avisamos en cuanto programemos la entrega.`;
+    case 'IN_PRODUCTION':
+      return `Hola ${primerNombre}, tu orden ${pedido.orderNumber} (${piezas}) ya está en alistamiento, revisión de sellado y empaque en CRUDA.`;
+    case 'READY':
+      return `¡Hola ${primerNombre}! Tu pedido ${pedido.orderNumber} (${piezas}) ya está empacado y listo para salir hacia ${pedido.customer.address}, ${pedido.customer.city}. ¿Qué horario te queda mejor para recibirlo?`;
+    case 'SHIPPED':
+      return `Hola ${primerNombre}, ¡ya vamos en camino con tu pedido ${pedido.orderNumber} hacia ${pedido.customer.address}! Te escribimos al estar cerca.`;
+    case 'DELIVERED':
+      return `¡Hola ${primerNombre}! Confirmamos la entrega de tu orden ${pedido.orderNumber}. ¡Gracias por elegir diseño en concreto CRUDA!`;
+    default:
+      return `Hola ${primerNombre}, te escribimos de CRUDA respecto a tu orden ${pedido.orderNumber} (${piezas}).`;
+  }
+}
 
 export type PestanaModalAdmin = 'inventario' | 'pedidos';
 
@@ -1573,21 +1606,118 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
                   pedidosAdmin.map((o) => {
                     const estadoActual = o.status as EstadoPedido;
                     const siguientes = TRANSICIONES_PEDIDO_VALIDAS[estadoActual] || [];
+                    const tieneCoords =
+                      typeof o.customer.lat === 'number' && typeof o.customer.lng === 'number';
+                    const queryMapa = tieneCoords
+                      ? `${o.customer.lat},${o.customer.lng}`
+                      : `${o.customer.address}, ${o.customer.city}, Colombia`;
+                    const urlGoogleMaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(queryMapa)}`;
+                    const urlWaze = tieneCoords
+                      ? `https://waze.com/ul?ll=${o.customer.lat},${o.customer.lng}&navigate=yes`
+                      : null;
+                    const telWa = normalizarTelefonoWhatsappColombia(o.customer.phone);
+                    const urlWhatsappCliente = telWa
+                      ? construirEnlaceWhatsapp(construirMensajeWhatsappPedido(o, estadoActual), telWa)
+                      : null;
+
                     return (
-                      <div key={o.id} className="p-3 border border-[#EAE5DC] bg-[#FAF8F5] text-xs space-y-2">
-                        <div className="flex justify-between font-mono font-bold">
-                          <span>{o.orderNumber}</span>
-                          <span className="text-[#8C7A5E]">
+                      <div key={o.id} className="p-3.5 border border-[#EAE5DC] bg-[#FAF8F5] text-xs space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 font-mono font-bold border-b border-[#EAE5DC] pb-2">
+                          <div className="flex items-center gap-2">
+                            <span>{o.orderNumber}</span>
+                            <span className="font-normal text-[10px] text-[#8C8C87]">
+                              {new Date(o.createdAt).toLocaleDateString('es-CO')}
+                            </span>
+                          </div>
+                          <span className="px-2 py-0.5 bg-[#EAE5DC]/70 text-[#8C7A5E] text-[10px] uppercase">
                             {ETIQUETAS_ESTADO_PEDIDO[estadoActual]?.etiqueta || o.status}
                           </span>
                         </div>
-                        <p className="text-[#5C5C57]">
-                          Cliente: {o.customer.fullName} · {o.customer.phone} · {o.customer.city}
-                        </p>
-                        <p className="font-mono font-semibold">Total: ${formatearPrecioCop(o.total)} COP</p>
+
+                        <div className="space-y-1 text-[#191B1B]">
+                          <p className="text-xs">
+                            <strong>{o.customer.fullName}</strong> ·{' '}
+                            <a href={`tel:${o.customer.phone}`} className="font-mono underline hover:text-[#8C7A5E]">
+                              {o.customer.phone}
+                            </a>
+                            {o.customer.email ? ` · ${o.customer.email}` : ''}
+                          </p>
+                          <p className="text-[11px] text-[#5C5C57] flex flex-wrap items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-[#D95D24] shrink-0" aria-hidden="true" />
+                            <span>
+                              <strong>{o.customer.address}</strong>
+                              {o.customer.addressReference ? ` (${o.customer.addressReference})` : ''} · {o.customer.city}
+                            </span>
+                            {o.customer.locationConfirmed && (
+                              <span className="px-1.5 py-0.5 bg-emerald-100 text-emerald-800 font-mono text-[9px] uppercase font-semibold">
+                                Pin confirmado
+                              </span>
+                            )}
+                          </p>
+                          <p className="font-mono text-[10px] text-[#8C8C87]">
+                            Envío: {o.shippingMethod} ({o.shippingCost === 0 ? 'Gratis' : `$${formatearPrecioCop(o.shippingCost)} COP`})
+                          </p>
+                        </div>
+
+                        <div className="p-2 bg-[#FDFCFA] border border-[#EAE5DC] space-y-1">
+                          <span className="block font-mono text-[9px] uppercase tracking-wider text-[#8C7A5E]">
+                            Piezas del pedido ({o.items.length})
+                          </span>
+                          {o.items.map((it, idx) => (
+                            <div key={`${it.sku}-${idx}`} className="flex items-center justify-between gap-2 text-[11px]">
+                              <span>
+                                <strong>{it.quantity}×</strong> {it.name} ·{' '}
+                                <span className="font-mono text-[10px] text-[#5C5C57]">
+                                  {formatearEtiquetaTalla(it.size)} · {it.finish}
+                                </span>
+                              </span>
+                              <span className="font-mono font-semibold shrink-0">
+                                ${formatearPrecioCop(it.unitPrice * it.quantity)}
+                              </span>
+                            </div>
+                          ))}
+                          <div className="pt-1 border-t border-[#EAE5DC] flex justify-between font-mono font-bold text-xs">
+                            <span>Total</span>
+                            <span>${formatearPrecioCop(o.total)} COP</span>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          <a
+                            href={urlGoogleMaps}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1 border border-[#111313] bg-[#FDFCFA] hover:bg-[#111313] text-[#111313] hover:text-[#FDFCFA] font-mono text-[10px] uppercase inline-flex items-center gap-1 transition-colors"
+                          >
+                            <Navigation className="w-3 h-3" aria-hidden="true" />
+                            <span>Google Maps</span>
+                          </a>
+                          {urlWaze && (
+                            <a
+                              href={urlWaze}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2.5 py-1 border border-[#EAE5DC] bg-[#FDFCFA] hover:border-[#111313] text-[#191B1B] font-mono text-[10px] uppercase inline-flex items-center gap-1 transition-colors"
+                            >
+                              <MapPin className="w-3 h-3 text-[#8C7A5E]" aria-hidden="true" />
+                              <span>Waze</span>
+                            </a>
+                          )}
+                          {urlWhatsappCliente && (
+                            <a
+                              href={urlWhatsappCliente}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2.5 py-1 bg-[#25D366] hover:bg-[#20ba5a] text-[#111313] font-mono text-[10px] uppercase font-bold inline-flex items-center gap-1 transition-colors"
+                            >
+                              <MessageSquare className="w-3 h-3" aria-hidden="true" />
+                              <span>Avisar por WhatsApp</span>
+                            </a>
+                          )}
+                        </div>
 
                         {siguientes.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 pt-1 border-t border-[#EAE5DC]">
+                          <div className="flex flex-wrap gap-1.5 pt-2 border-t border-[#EAE5DC]">
                             {siguientes.map((sig) => (
                               <button
                                 key={sig}

@@ -77,6 +77,10 @@ export interface RespuestaPedido {
     phone: string;
     city: string;
     address: string;
+    addressReference?: string;
+    lat?: number;
+    lng?: number;
+    locationConfirmed?: boolean;
   };
   items: Array<{
     sku: string;
@@ -103,6 +107,10 @@ export interface FormularioCliente {
   documentNumber?: string;
   city: string;
   address: string;
+  addressReference?: string;
+  lat?: number;
+  lng?: number;
+  locationConfirmed?: boolean;
   notes: string;
   acceptedPrivacyPolicy: boolean;
   acceptedTerms: boolean;

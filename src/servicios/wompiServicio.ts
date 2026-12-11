@@ -21,6 +21,7 @@ export interface OpcionesWidgetWompi {
 }
 
 export interface ResultadoWidgetWompi {
+  blocked?: boolean;
   transaction?: {
     id?: string;
     status?: string;
@@ -198,14 +199,49 @@ export async function abrirCheckoutWidgetWompi(
     let resuelto = false;
     let observador: MutationObserver | null = null;
     let timerCierre: number | null = null;
+    let timerEscape: number | null = null;
+    let botonEscape: HTMLButtonElement | null = null;
+
+    const limpiarEscape = () => {
+      if (timerEscape !== null) window.clearTimeout(timerEscape);
+      botonEscape?.remove();
+      botonEscape = null;
+      window.removeEventListener('keydown', manejarEscape, true);
+    };
 
     const finalizar = (resultado: ResultadoWidgetWompi) => {
       if (resuelto) return;
       resuelto = true;
       if (timerCierre !== null) window.clearTimeout(timerCierre);
+      limpiarEscape();
       observador?.disconnect();
+      if (resultado.blocked) {
+        document.querySelectorAll<HTMLElement>('.waybox-modal').forEach((m) => m.remove());
+      }
       resolve(resultado);
     };
+
+    const manejarEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        finalizar({ blocked: true });
+      }
+    };
+
+    window.addEventListener('keydown', manejarEscape, true);
+
+    timerEscape = window.setTimeout(() => {
+      if (resuelto || typeof document === 'undefined') return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = '¿Wompi no carga? Cerrar y usar enlace directo';
+      btn.style.cssText =
+        'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:2147483647;padding:10px 16px;background:#111313;color:#FDFCFA;border:1px solid #B6A17E;font-family:monospace;font-size:12px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,0.45);';
+      btn.onclick = () => finalizar({ blocked: true });
+      document.body.appendChild(btn);
+      botonEscape = btn;
+    }, 4500);
 
     const modales = document.querySelectorAll<HTMLElement>('.waybox-modal');
     const modalWompi = modales[modales.length - 1];

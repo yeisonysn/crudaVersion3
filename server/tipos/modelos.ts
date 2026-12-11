@@ -77,6 +77,10 @@ export interface ClientePedido {
   city: string;
   department?: string;
   address: string;
+  addressReference?: string;
+  lat?: number;
+  lng?: number;
+  locationConfirmed?: boolean;
   notes?: string;
   acceptedPrivacyPolicy: boolean;
   acceptedTerms: boolean;

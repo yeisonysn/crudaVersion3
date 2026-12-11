@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Box,
+  Check,
   ChevronLeft,
   ChevronRight,
   Image as ImageIcon,
+  Link2,
   MessageSquare,
   Minus,
   Plus,
+  Share2,
   ShoppingBag,
   Sparkles,
   Tag,
@@ -28,8 +31,10 @@ import {
   type TallaProducto,
 } from '../../compartido/catalogo';
 import type { ItemCarrito } from '../tipos/tienda';
+import { compartirEnlaceProducto, copiarTextoAlPortapapeles } from '../utilidades/compartir';
 import { FONDOS_MODAL_3D } from '../utilidades/escenarios';
 import { abrirWhatsapp, crearMensajeProductoWhatsapp, formatearPrecioCop } from '../utilidades/formato';
+import { construirUrlPublicaProducto } from '../utilidades/navegacion';
 import { RenderArquitectonico } from '../visor3d/RenderArquitectonico';
 import { VisorStl } from '../visor3d/VisorStl';
 
@@ -38,7 +43,9 @@ interface PropiedadesModalProducto {
   tallaInicial?: TallaProducto;
   acabadoInicialId?: string;
   alCerrar: () => void;
+  alCambiarSeleccionUrl?: (talla: TallaProducto, acabadoId: string) => void;
   alAgregarAlCarrito: (item: Omit<ItemCarrito, 'cartItemId'>) => void;
+  notificar?: (mensaje: string) => void;
 }
 
 export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
@@ -46,10 +53,14 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
   tallaInicial,
   acabadoInicialId,
   alCerrar,
+  alCambiarSeleccionUrl,
   alAgregarAlCarrito,
+  notificar,
 }) => {
   const dialogoRef = useRef<HTMLDialogElement>(null);
   const inputFondoRef = useRef<HTMLInputElement>(null);
+  const timerCompartirRef = useRef<number | null>(null);
+  const ultimoAnuncioCompartirRef = useRef<string>('');
 
   const [talla, setTalla] = useState<TallaProducto>('M');
   const [acabado, setAcabado] = useState<OpcionAcabadoColor>(ACABADOS_COLORES[0]);
@@ -58,6 +69,8 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
   const [indiceFotoActiva, setIndiceFotoActiva] = useState<number>(0);
   const [fondoId, setFondoId] = useState<string>('grid-dark');
   const [urlFondoPropio, setUrlFondoPropio] = useState<string | null>(null);
+  const [accionConfirmada, setAccionConfirmada] = useState<'shared' | 'copied' | null>(null);
+  const [anuncioCompartir, setAnuncioCompartir] = useState<string>('');
 
   const fotos = useMemo(() => {
     if (!producto) return [];
@@ -98,6 +111,8 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
       setAcabado(acabadoInicial);
       setCantidad(1);
       setIndiceFotoActiva(0);
+      setAccionConfirmada(null);
+      setAnuncioCompartir('');
       const tieneFotos =
         (producto.imageUrls && producto.imageUrls.length > 0) || Boolean(producto.imageUrl);
       setModoVista(producto.stlUrl && !tieneFotos ? '3d' : 'render');
@@ -112,6 +127,7 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
   useEffect(() => {
     return () => {
       if (urlFondoPropio) URL.revokeObjectURL(urlFondoPropio);
+      if (timerCompartirRef.current) window.clearTimeout(timerCompartirRef.current);
     };
   }, [urlFondoPropio]);
 
@@ -123,19 +139,25 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
   const manejarCambiarTalla = (nuevaTalla: TallaProducto) => {
     setTalla(nuevaTalla);
     if (!producto) return;
+    let acabadoSiguiente = acabado;
     const nuevaVar = producto.variants.find((v) => v.size === nuevaTalla);
     if (
       nuevaVar &&
       obtenerStockPorColor(nuevaVar, acabado.id, producto.stockCount) <= 0
     ) {
-      setAcabado(
-        obtenerPrimerAcabadoDisponibleEnVariante(
-          nuevaVar,
-          acabadosDisponibles,
-          producto.defaultColorHex
-        )
+      acabadoSiguiente = obtenerPrimerAcabadoDisponibleEnVariante(
+        nuevaVar,
+        acabadosDisponibles,
+        producto.defaultColorHex
       );
+      setAcabado(acabadoSiguiente);
     }
+    alCambiarSeleccionUrl?.(nuevaTalla, acabadoSiguiente.id);
+  };
+
+  const manejarCambiarAcabado = (nuevoAcabado: OpcionAcabadoColor) => {
+    setAcabado(nuevoAcabado);
+    alCambiarSeleccionUrl?.(varianteActiva?.size || talla, nuevoAcabado.id);
   };
 
   const stockDisponible = producto
@@ -184,6 +206,56 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
     e.target.value = '';
   };
 
+  const urlProductoActual = producto
+    ? construirUrlPublicaProducto(producto.slug, {
+        talla: varianteActiva?.size || talla,
+        color: acabado.id,
+      })
+    : '';
+
+  const registrarFeedbackCompartir = (
+    estado: 'shared' | 'copied' | null,
+    mensaje: string
+  ) => {
+    if (timerCompartirRef.current) window.clearTimeout(timerCompartirRef.current);
+    const anuncio =
+      mensaje === ultimoAnuncioCompartirRef.current ? `${mensaje}\u00A0` : mensaje;
+    ultimoAnuncioCompartirRef.current = mensaje;
+    setAccionConfirmada(estado);
+    setAnuncioCompartir(anuncio);
+    notificar?.(mensaje);
+    timerCompartirRef.current = window.setTimeout(() => {
+      setAccionConfirmada(null);
+      setAnuncioCompartir('');
+    }, 2200);
+  };
+
+  const manejarCompartirProducto = async () => {
+    if (!producto) return;
+    const resultado = await compartirEnlaceProducto({
+      url: urlProductoActual,
+      titulo: `${producto.name} | CRUDA`,
+      texto: `Mira esta matera ${producto.name} de CRUDA (${formatearEtiquetaTalla(varianteActiva?.size || talla)} · ${acabado.name}) — $${formatearPrecioCop(precioUnitarioCop)} COP`,
+    });
+    if (resultado === 'shared') {
+      registrarFeedbackCompartir('shared', 'Enlace compartido');
+    } else if (resultado === 'copied') {
+      registrarFeedbackCompartir('copied', 'Enlace copiado');
+    } else if (resultado === 'failed') {
+      registrarFeedbackCompartir(null, 'No se pudo copiar');
+    }
+  };
+
+  const manejarCopiarEnlaceProducto = async () => {
+    if (!producto) return;
+    const ok = await copiarTextoAlPortapapeles(urlProductoActual);
+    if (ok) {
+      registrarFeedbackCompartir('copied', 'Enlace copiado');
+    } else {
+      registrarFeedbackCompartir(null, 'No se pudo copiar');
+    }
+  };
+
   const manejarPedirWhatsapp = () => {
     if (!producto) return;
     abrirWhatsapp(
@@ -196,6 +268,7 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
         acabadoHex: acabado.hex,
         cantidad,
         totalCop: precioUnitarioCop * cantidad,
+        urlProducto: urlProductoActual,
       })
     );
   };
@@ -506,6 +579,46 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
 
               <p className="font-sans text-[13px] sm:text-sm text-[#5C5C57] leading-[1.65]">{producto.description}</p>
 
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={manejarCompartirProducto}
+                  className={`min-h-[32px] px-3 py-1.5 border font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors ${
+                    accionConfirmada === 'shared'
+                      ? 'border-[#111313] bg-[#111313] text-[#FDFCFA]'
+                      : 'border-[#EAE5DC] bg-[#FAF8F5] hover:border-[#111313] text-[#191B1B]'
+                  }`}
+                >
+                  {accionConfirmada === 'shared' ? (
+                    <Check className="w-3.5 h-3.5 text-[#B6A17E]" aria-hidden="true" />
+                  ) : (
+                    <Share2 className="w-3.5 h-3.5 text-[#8C7A5E]" aria-hidden="true" />
+                  )}
+                  <span>{accionConfirmada === 'shared' ? 'Compartido' : 'Compartir'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={manejarCopiarEnlaceProducto}
+                  className={`min-h-[32px] px-3 py-1.5 border font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors ${
+                    accionConfirmada === 'copied'
+                      ? 'border-[#111313] bg-[#111313] text-[#FDFCFA]'
+                      : 'border-[#EAE5DC] bg-[#FAF8F5] hover:border-[#111313] text-[#191B1B]'
+                  }`}
+                >
+                  {accionConfirmada === 'copied' ? (
+                    <Check className="w-3.5 h-3.5 text-[#B6A17E]" aria-hidden="true" />
+                  ) : (
+                    <Link2 className="w-3.5 h-3.5 text-[#8C7A5E]" aria-hidden="true" />
+                  )}
+                  <span>{accionConfirmada === 'copied' ? 'Enlace copiado' : 'Copiar link'}</span>
+                </button>
+
+                <span role="status" className="font-mono text-[10px] text-[#8C7A5E] min-h-[16px]">
+                  {anuncioCompartir}
+                </span>
+              </div>
+
               {descuentoActivo && (
                 <div className="px-3 py-2 bg-[#D95D24]/10 border border-[#D95D24]/40 flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider font-bold text-[#B54210]">
@@ -665,7 +778,7 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
                       <button
                         key={f.id}
                         type="button"
-                        onClick={() => setAcabado(f)}
+                        onClick={() => manejarCambiarAcabado(f)}
                         title={
                           colorAgotado
                             ? `${f.name} — Agotado en ${formatearEtiquetaTalla(varianteActiva?.size || talla)}`

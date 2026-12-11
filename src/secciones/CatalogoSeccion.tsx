@@ -244,6 +244,7 @@ export const CatalogoSeccion: React.FC<PropiedadesCatalogo> = ({
                 producto={producto}
                 alSeleccionar={alSeleccionarProducto}
                 alComprarRapido={alComprarRapido}
+                notificar={notificar}
                 modoAdmin={modoAdmin}
                 confirmandoEliminar={confirmandoEliminarId === producto.id}
                 eliminando={eliminandoId === producto.id}

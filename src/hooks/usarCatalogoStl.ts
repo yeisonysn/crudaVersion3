@@ -6,6 +6,7 @@ import {
   calcularStockTotalVariantes,
   construirVariantesDesdePrecioBase,
   derivarColoresDesdeVariantes,
+  generarSlugProducto,
   normalizarPorcentajeDescuento,
   obtenerAcabadoInicial,
   obtenerAcabadoPorHex,
@@ -79,7 +80,7 @@ function mapearMateraAProducto(m: MateraStlServidor): ProductoCatalogo {
   return {
     id: m.id,
     reference,
-    slug: m.slug || `matera-${m.id}`,
+    slug: m.slug || generarSlugProducto(m.nombre, m.id.slice(-4)),
     name: m.nombre,
     subtitle:
       m.subtitulo ||
@@ -142,9 +143,15 @@ export function usarCatalogoStl() {
   );
 
   const agregarMateraLocal = useCallback((matera: MateraStlServidor) => {
-    setMaterasServidor((prev) => [...prev, matera]);
+    setMaterasServidor((prev) => {
+      const existe = prev.some((m) => m.id === matera.id);
+      if (existe) {
+        return prev.map((m) => (m.id === matera.id ? matera : m));
+      }
+      return matera.esBaseCatalogo ? [matera, ...prev] : [...prev, matera];
+    });
     if (matera.archivoUrl) {
-      setUrlStlSeleccionado(matera.archivoUrl);
+      setUrlStlSeleccionado((actual) => actual || matera.archivoUrl || '');
     }
   }, []);
 

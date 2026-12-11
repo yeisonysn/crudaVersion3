@@ -3,6 +3,17 @@
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index.ts" },
     { "source": "/uploads/(.*)", "destination": "/api/index.ts" },
+    {
+      "source": "/producto/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|whatsapp|facebookexternalhit|Facebot|meta-externalagent|Meta-ExternalAgent|Instagram|Twitterbot|LinkedInBot|TelegramBot|Slackbot|Discordbot|Pinterest|Applebot|Googlebot|Bingbot|SkypeUriPreview|Embedly).*"
+        }
+      ],
+      "destination": "/api/index.ts"
+    },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

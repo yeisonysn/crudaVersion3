@@ -1,4 +1,5 @@
 export const RUTAS_MAPA = new Set(['/mapa', '/arquitectura', '/sistema', '/ecosistema']);
+const PARAMETROS_ATRIBUCION = ['ref', 'utm_source', 'utm_content'] as const;
 
 export function esRutaMapa(pathname: string): boolean {
   const normalizada = pathname.replace(/\/+$/, '') || '/';
@@ -11,4 +12,113 @@ export function navegarA(ruta: string): void {
   window.history.pushState({}, '', ruta);
   window.dispatchEvent(new PopStateEvent('popstate'));
   window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+export function extraerProductoDesdeUrl(
+  pathname?: string,
+  search?: string
+): { slug: string | null; talla?: string; color?: string } {
+  const pathActual =
+    pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
+  const searchActual =
+    search ?? (typeof window !== 'undefined' ? window.location.search : '');
+
+  const params = new URLSearchParams(searchActual);
+  const talla = params.get('talla')?.trim() || undefined;
+  const color = params.get('color')?.trim() || undefined;
+
+  const matchRuta = pathActual.match(/^\/producto\/([^/?#]+)\/?$/i);
+  if (matchRuta && matchRuta[1]) {
+    try {
+      return {
+        slug: decodeURIComponent(matchRuta[1]).trim() || null,
+        talla,
+        color,
+      };
+    } catch {
+      return { slug: matchRuta[1].trim() || null, talla, color };
+    }
+  }
+
+  const slugQuery = params.get('producto')?.trim() || null;
+  return {
+    slug: slugQuery,
+    talla: slugQuery ? talla : undefined,
+    color: slugQuery ? color : undefined,
+  };
+}
+
+export function construirRutaProducto(
+  slug: string,
+  opciones?: { talla?: string; color?: string; preservarAtribucion?: boolean }
+): string {
+  const params = new URLSearchParams();
+
+  if (opciones?.preservarAtribucion && typeof window !== 'undefined') {
+    const actuales = new URLSearchParams(window.location.search);
+    for (const clave of PARAMETROS_ATRIBUCION) {
+      const val = actuales.get(clave)?.trim();
+      if (val) params.set(clave, val);
+    }
+  }
+
+  if (opciones?.talla?.trim()) {
+    params.set('talla', opciones.talla.trim());
+  }
+  if (opciones?.color?.trim()) {
+    params.set('color', opciones.color.trim());
+  }
+
+  const qs = params.toString();
+  return `/producto/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}`;
+}
+
+export function construirUrlPublicaProducto(
+  slug: string,
+  opciones?: { talla?: string; color?: string }
+): string {
+  const origen =
+    typeof window !== 'undefined' && window.location.origin
+      ? window.location.origin
+      : 'https://cruda-kappa.vercel.app';
+  return `${origen}${construirRutaProducto(slug, {
+    talla: opciones?.talla,
+    color: opciones?.color,
+    preservarAtribucion: false,
+  })}`;
+}
+
+export function sincronizarUrlProducto(
+  slug: string | null,
+  opciones?: { talla?: string; color?: string; reemplazar?: boolean }
+): void {
+  if (typeof window === 'undefined') return;
+  const actual = `${window.location.pathname}${window.location.search}`;
+
+  if (slug) {
+    const destino = construirRutaProducto(slug, {
+      talla: opciones?.talla,
+      color: opciones?.color,
+      preservarAtribucion: true,
+    });
+    if (actual === destino) return;
+    if (opciones?.reemplazar) {
+      window.history.replaceState({}, '', destino);
+    } else {
+      window.history.pushState({}, '', destino);
+    }
+    return;
+  }
+
+  const params = new URLSearchParams(window.location.search);
+  params.delete('producto');
+  params.delete('talla');
+  params.delete('color');
+  const qs = params.toString();
+  const basePath = /^\/producto\//i.test(window.location.pathname)
+    ? '/'
+    : window.location.pathname || '/';
+  const destino = `${basePath}${qs ? `?${qs}` : ''}`;
+  if (actual === destino) return;
+  window.history.replaceState({}, '', destino);
 }

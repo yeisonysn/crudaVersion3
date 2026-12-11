@@ -1,6 +1,12 @@
 import type { OpcionVarianteProducto, TipoGeometria } from '../../compartido/catalogo.js';
 import type { EstadoPedido } from '../../compartido/constantes.js';
 
+export interface VarianteEliminadaRegistro {
+  id: string;
+  deletedAt: string;
+  variante: OpcionVarianteProducto;
+}
+
 export interface Matera {
   id: string;
   storeId?: string;
@@ -25,9 +31,11 @@ export interface Matera {
   stock?: number;
   isActive?: boolean;
   deletedAt?: string | null;
+  purgedAt?: string | null;
   geometryType?: TipoGeometria;
   esBaseCatalogo?: boolean;
   variantes?: OpcionVarianteProducto[];
+  variantesEliminadas?: VarianteEliminadaRegistro[];
   archivo?: string;
   archivoUrl?: string;
   imagen?: string;

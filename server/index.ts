@@ -19,6 +19,7 @@ import { chatIaRutas } from './rutas/chatIaRutas.js';
 import { contactoRutas } from './rutas/contactoRutas.js';
 import { correoRutas } from './rutas/correoRutas.js';
 import { materasRutas } from './rutas/materasRutas.js';
+import { ogProductoRutas } from './rutas/ogProductoRutas.js';
 import { pedidosRutas } from './rutas/pedidosRutas.js';
 import { saludRutas } from './rutas/saludRutas.js';
 import { sistemaRutas } from './rutas/sistemaRutas.js';
@@ -51,6 +52,9 @@ app.use(
 );
 app.use(express.json({ limit: '1mb' }));
 app.use('/uploads', express.static(DIRECTORIO_UPLOADS), express.static(DIRECTORIO_UPLOADS_ESTATICO));
+
+// Rutas Open Graph dinámicas para vista previa por producto (/producto/:slug)
+app.use(ogProductoRutas);
 
 // Registro modular de rutas API
 app.use('/api', saludRutas);

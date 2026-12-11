@@ -23,13 +23,15 @@ export function crearMensajeProductoWhatsapp(params: {
   acabadoHex: string;
   cantidad: number;
   totalCop: number;
+  urlProducto?: string;
 }): string {
+  const lineaEnlace = params.urlProducto ? `\n• Enlace: ${params.urlProducto}` : '';
   return `Hola CRUDA, estoy interesado en adquirir la matera:
 • Modelo: ${params.nombre} (${params.referencia})
 • Escala: ${formatearEtiquetaTalla(params.escala)}${params.dimensiones ? ` (${params.dimensiones})` : ''}
 • Acabado: ${params.acabadoNombre} (${params.acabadoHex})
 • Cantidad: ${params.cantidad}
-• Total estimado: $${formatearPrecioCop(params.totalCop)} COP
+• Total estimado: $${formatearPrecioCop(params.totalCop)} COP${lineaEnlace}
 ¿Podrían confirmarme disponibilidad y tiempo de entrega?`;
 }
 

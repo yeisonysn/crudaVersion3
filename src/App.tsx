@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, CheckCircle2, Clock3, LogOut, Package, Plus, ShieldCheck, Sparkles, Tag, X, XCircle } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, CheckCircle2, Clock3, History, LogOut, Package, Plus, ShieldCheck, Sparkles, Tag, X, XCircle } from 'lucide-react';
 import {
   calcularPrecioConDescuento,
+  coincideSlugProducto,
   formatearEtiquetaTalla,
   obtenerDescuentoVariante,
   obtenerStockPorColor,
+  resolverIdAcabado,
   type OpcionAcabadoColor,
   type OpcionVarianteProducto,
   type ProductoCatalogo,
@@ -13,6 +15,7 @@ import {
 import { TELEFONO_WHATSAPP } from '../compartido/constantes';
 import { DrawerChatIa } from './chat/DrawerChatIa';
 import { BarraPromociones } from './componentes/BarraPromociones';
+import { DrawerHistorialEliminados } from './componentes/DrawerHistorialEliminados';
 import { LimiteError } from './componentes/LimiteError';
 import { VitrinaPromocionesDinamica } from './componentes/VitrinaPromocionesDinamica';
 import { usarCarrito } from './hooks/usarCarrito';
@@ -31,11 +34,31 @@ import { PortadaHero } from './secciones/PortadaHero';
 import { RedesSeccion } from './secciones/RedesSeccion';
 import { verificarPagoWompi } from './servicios/wompiServicio';
 import type { RolAcceso } from './servicios/adminServicio';
-import type { ArticuloPersonalizadoLab, ResultadoVerificacionWompi } from './tipos/tienda';
+import {
+  descartarTamanoEliminado,
+  eliminarMateraDefinitivo,
+  obtenerHistorialEliminados,
+  restaurarMateraEliminada,
+  restaurarTamanoEliminado,
+} from './servicios/materasServicio';
+import type {
+  ArticuloPersonalizadoLab,
+  HistorialEliminadosAdmin,
+  MateraStlServidor,
+  ResultadoVerificacionWompi,
+  TamanoEliminadoHistorial,
+} from './tipos/tienda';
 import { obtenerMensajeError } from './utilidades/errores';
 import { formatearPrecioCop } from './utilidades/formato';
-import { navegarA } from './utilidades/navegacion';
+import {
+  extraerProductoDesdeUrl,
+  navegarA,
+  sincronizarUrlProducto,
+} from './utilidades/navegacion';
 import { Laboratorio3D } from './visor3d/Laboratorio3D';
+
+const TITULO_BASE_DOCUMENTO =
+  'CRUDA — Concreto como Expresión de Diseño | Materas de Concreto';
 
 export function App() {
   const { mensajeToast, mostrarToast } = usarToast();
@@ -69,6 +92,16 @@ export function App() {
   const [productoActivoId, setProductoActivoId] = useState<string | null>(null);
   const [tallaInicialModal, setTallaInicialModal] = useState<TallaProducto | undefined>(undefined);
   const [acabadoInicialModal, setAcabadoInicialModal] = useState<string | undefined>(undefined);
+  const [urlProductoObjetivo, setUrlProductoObjetivo] = useState<{
+    slug: string | null;
+    talla?: string;
+    color?: string;
+    token: number;
+  }>(() => ({
+    ...extraerProductoDesdeUrl(),
+    token: 0,
+  }));
+  const ultimoTokenUrlSincronizadoRef = useRef<number>(-1);
   const [carritoAbierto, setCarritoAbierto] = useState<boolean>(false);
   const [rastreoAbierto, setRastreoAbierto] = useState<boolean>(false);
   const [adminAbierto, setAdminAbierto] = useState<boolean>(false);
@@ -96,6 +129,67 @@ export function App() {
     () => (productoActivoId ? todosLosProductos.find((p) => p.id === productoActivoId) ?? null : null),
     [productoActivoId, todosLosProductos]
   );
+
+  useEffect(() => {
+    const manejarPopState = () => {
+      const extraido = extraerProductoDesdeUrl();
+      setUrlProductoObjetivo((prev) => ({
+        ...extraido,
+        token: prev.token + 1,
+      }));
+    };
+    window.addEventListener('popstate', manejarPopState);
+    return () => window.removeEventListener('popstate', manejarPopState);
+  }, []);
+
+  useEffect(() => {
+    if (!urlProductoObjetivo.slug) {
+      if (ultimoTokenUrlSincronizadoRef.current !== urlProductoObjetivo.token) {
+        ultimoTokenUrlSincronizadoRef.current = urlProductoObjetivo.token;
+        setProductoActivoId(null);
+        setTallaInicialModal(undefined);
+        setAcabadoInicialModal(undefined);
+      }
+      return;
+    }
+
+    if (ultimoTokenUrlSincronizadoRef.current === urlProductoObjetivo.token) {
+      return;
+    }
+
+    const encontrado = todosLosProductos.find((p) =>
+      coincideSlugProducto(p, urlProductoObjetivo.slug || '')
+    );
+    if (!encontrado) return;
+
+    const tallaUrl = urlProductoObjetivo.talla;
+    const varianteUrl = tallaUrl
+      ? encontrado.variants.find(
+          (v) =>
+            v.size.toLowerCase() === tallaUrl.toLowerCase() ||
+            v.skuSuffix.toLowerCase() === tallaUrl.toLowerCase()
+        )
+      : undefined;
+    const acabadoResuelto = urlProductoObjetivo.color
+      ? resolverIdAcabado(urlProductoObjetivo.color) || urlProductoObjetivo.color
+      : undefined;
+
+    ultimoTokenUrlSincronizadoRef.current = urlProductoObjetivo.token;
+    setProductoActivoId(encontrado.id);
+    setTallaInicialModal(varianteUrl?.size);
+    setAcabadoInicialModal(acabadoResuelto);
+  }, [urlProductoObjetivo, todosLosProductos]);
+
+  useEffect(() => {
+    if (productoActivo) {
+      document.title = `${productoActivo.name} | CRUDA — Materas de Concreto`;
+    } else {
+      document.title = TITULO_BASE_DOCUMENTO;
+    }
+    return () => {
+      document.title = TITULO_BASE_DOCUMENTO;
+    };
+  }, [productoActivo]);
   const [adminToken, setAdminToken] = useState<string>(() => {
     try {
       return sessionStorage.getItem('cruda_admin_token') || '';
@@ -104,6 +198,13 @@ export function App() {
     }
   });
   const [abrirCreacionDesdeBarra, setAbrirCreacionDesdeBarra] = useState<number>(0);
+  const [historialAbierto, setHistorialAbierto] = useState<boolean>(false);
+  const [cargandoHistorial, setCargandoHistorial] = useState<boolean>(false);
+  const [accionHistorialId, setAccionHistorialId] = useState<string | null>(null);
+  const [historialEliminados, setHistorialEliminados] = useState<HistorialEliminadosAdmin>({
+    materasEliminadas: [],
+    tamanosEliminados: [],
+  });
   const [chatIaAbierto, setChatIaAbierto] = useState<boolean>(false);
   const [documentoLegal, setDocumentoLegal] = useState<TipoDocumentoLegal | null>(null);
   const [retornoWompi, setRetornoWompi] = useState<{
@@ -161,8 +262,31 @@ export function App() {
       setProductoActivoId(prod.id);
       setTallaInicialModal(tallaInicial);
       setAcabadoInicialModal(acabadoInicialId);
+      sincronizarUrlProducto(prod.slug, {
+        talla: tallaInicial,
+        color: acabadoInicialId,
+      });
     },
     []
+  );
+
+  const cerrarDetalleProducto = useCallback(() => {
+    setProductoActivoId(null);
+    setTallaInicialModal(undefined);
+    setAcabadoInicialModal(undefined);
+    sincronizarUrlProducto(null, { reemplazar: true });
+  }, []);
+
+  const actualizarSeleccionUrlProducto = useCallback(
+    (talla: TallaProducto, acabadoId: string) => {
+      if (!productoActivo) return;
+      sincronizarUrlProducto(productoActivo.slug, {
+        talla,
+        color: acabadoId,
+        reemplazar: true,
+      });
+    },
+    [productoActivo]
   );
 
   const manejarCompraRapida = useCallback(
@@ -242,6 +366,8 @@ export function App() {
 
   const manejarCerrarSesionAdmin = useCallback(() => {
     setAdminToken('');
+    setHistorialAbierto(false);
+    setHistorialEliminados({ materasEliminadas: [], tamanosEliminados: [] });
     try {
       sessionStorage.removeItem('cruda_admin_token');
     } catch {
@@ -249,6 +375,122 @@ export function App() {
     }
     mostrarToast('Sesión de administrador cerrada.');
   }, [mostrarToast]);
+
+  const cargarHistorialEliminados = useCallback(
+    async (silencioso = true) => {
+      if (!adminToken) return;
+      setCargandoHistorial(true);
+      try {
+        const datos = await obtenerHistorialEliminados(adminToken);
+        setHistorialEliminados(datos);
+      } catch (err: unknown) {
+        if (!silencioso) {
+          mostrarToast(obtenerMensajeError(err, 'No se pudo cargar el historial de eliminados.'));
+        }
+      } finally {
+        setCargandoHistorial(false);
+      }
+    },
+    [adminToken, mostrarToast]
+  );
+
+  useEffect(() => {
+    if (adminToken) {
+      cargarHistorialEliminados(true);
+    }
+  }, [adminToken, cargarHistorialEliminados]);
+
+  const actualizarMateraDesdeAdmin = useCallback(
+    (matera: MateraStlServidor) => {
+      actualizarMateraLocal(matera);
+      cargarHistorialEliminados(true);
+    },
+    [actualizarMateraLocal, cargarHistorialEliminados]
+  );
+
+  const eliminarMateraDesdeAdmin = useCallback(
+    (id: string) => {
+      eliminarMateraLocal(id);
+      cargarHistorialEliminados(true);
+    },
+    [eliminarMateraLocal, cargarHistorialEliminados]
+  );
+
+  const manejarRestaurarMateraHistorial = useCallback(
+    async (matera: MateraStlServidor) => {
+      if (!adminToken) return;
+      setAccionHistorialId(`matera:${matera.id}`);
+      try {
+        const restaurada = await restaurarMateraEliminada(adminToken, matera.id);
+        agregarMateraLocal(restaurada);
+        await cargarHistorialEliminados(true);
+        mostrarToast(`"${restaurada.nombre}" restaurada en el catálogo.`);
+      } catch (err: unknown) {
+        mostrarToast(obtenerMensajeError(err, 'No fue posible restaurar la matera.'));
+      } finally {
+        setAccionHistorialId(null);
+      }
+    },
+    [adminToken, agregarMateraLocal, cargarHistorialEliminados, mostrarToast]
+  );
+
+  const manejarEliminarDefinitivoHistorial = useCallback(
+    async (matera: MateraStlServidor) => {
+      if (!adminToken) return;
+      setAccionHistorialId(`matera:${matera.id}`);
+      try {
+        await eliminarMateraDefinitivo(adminToken, matera.id);
+        await cargarHistorialEliminados(true);
+        mostrarToast(`"${matera.nombre}" eliminada definitivamente.`);
+      } catch (err: unknown) {
+        mostrarToast(obtenerMensajeError(err, 'No fue posible eliminar definitivamente.'));
+      } finally {
+        setAccionHistorialId(null);
+      }
+    },
+    [adminToken, cargarHistorialEliminados, mostrarToast]
+  );
+
+  const manejarRestaurarTamanoHistorial = useCallback(
+    async (item: TamanoEliminadoHistorial) => {
+      if (!adminToken) return;
+      setAccionHistorialId(`tamano:${item.id}`);
+      try {
+        const actualizada = await restaurarTamanoEliminado(adminToken, item.materaId, item.id);
+        actualizarMateraLocal(actualizada);
+        await cargarHistorialEliminados(true);
+        mostrarToast(
+          `Tamaño "${formatearEtiquetaTalla(item.variante.size)}" restaurado en "${actualizada.nombre}".`
+        );
+      } catch (err: unknown) {
+        mostrarToast(obtenerMensajeError(err, 'No fue posible restaurar ese tamaño.'));
+      } finally {
+        setAccionHistorialId(null);
+      }
+    },
+    [adminToken, actualizarMateraLocal, cargarHistorialEliminados, mostrarToast]
+  );
+
+  const manejarDescartarTamanoHistorial = useCallback(
+    async (item: TamanoEliminadoHistorial) => {
+      if (!adminToken) return;
+      setAccionHistorialId(`tamano:${item.id}`);
+      try {
+        await descartarTamanoEliminado(adminToken, item.materaId, item.id);
+        await cargarHistorialEliminados(true);
+        mostrarToast('Registro descartado del historial.');
+      } catch (err: unknown) {
+        mostrarToast(obtenerMensajeError(err, 'No fue posible descartar el registro.'));
+      } finally {
+        setAccionHistorialId(null);
+      }
+    },
+    [adminToken, cargarHistorialEliminados, mostrarToast]
+  );
+
+  const totalHistorialEliminados =
+    historialEliminados.materasEliminadas.length +
+    historialEliminados.tamanosEliminados.length;
 
   const manejarAgregarDesdeLab = useCallback(
     (item: ArticuloPersonalizadoLab) => {
@@ -333,6 +575,18 @@ export function App() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => {
+                    setHistorialAbierto(true);
+                    cargarHistorialEliminados(false);
+                  }}
+                  className="px-2.5 py-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#F1F0EB] inline-flex items-center gap-1 transition-colors"
+                  title="Ver historial de materas y tamaños eliminados para restaurarlos"
+                >
+                  <History className="w-3.5 h-3.5 text-[#B6A17E]" />
+                  <span>Historial ({totalHistorialEliminados})</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() =>
                     cambiarModoVistaPromociones(
                       modoVistaPromociones === 'dinamico' ? 'clasico' : 'dinamico'
@@ -399,8 +653,8 @@ export function App() {
             abrirCreacionDesdeBarra={abrirCreacionDesdeBarra}
             activarFiltroOfertasToken={activarFiltroOfertasToken}
             alAgregarMatera={agregarMateraLocal}
-            alActualizarMatera={actualizarMateraLocal}
-            alEliminarMatera={eliminarMateraLocal}
+            alActualizarMatera={actualizarMateraDesdeAdmin}
+            alEliminarMatera={eliminarMateraDesdeAdmin}
             alTokenExpirado={() => {
               manejarCerrarSesionAdmin();
               abrirPanelAdmin('inventario');
@@ -423,12 +677,10 @@ export function App() {
           producto={productoActivo}
           tallaInicial={tallaInicialModal}
           acabadoInicialId={acabadoInicialModal}
-          alCerrar={() => {
-            setProductoActivoId(null);
-            setTallaInicialModal(undefined);
-            setAcabadoInicialModal(undefined);
-          }}
+          alCerrar={cerrarDetalleProducto}
+          alCambiarSeleccionUrl={actualizarSeleccionUrlProducto}
           alAgregarAlCarrito={agregarAlCarrito}
+          notificar={mostrarToast}
         />
 
         <ModalCarrito
@@ -466,10 +718,29 @@ export function App() {
           pestanaInicial={pestanaAdminInicial}
           alIniciarSesion={manejarIniciarSesionAdmin}
           alCerrarSesion={manejarCerrarSesionAdmin}
-          alActualizarMatera={actualizarMateraLocal}
+          alActualizarMatera={actualizarMateraDesdeAdmin}
           alRecargarCatalogo={recargarMateras}
           notificar={mostrarToast}
         />
+
+        {Boolean(adminToken) && (
+          <DrawerHistorialEliminados
+            abierto={historialAbierto}
+            alAbrir={() => {
+              setHistorialAbierto(true);
+              cargarHistorialEliminados(false);
+            }}
+            alCerrar={() => setHistorialAbierto(false)}
+            historial={historialEliminados}
+            cargando={cargandoHistorial}
+            accionEnCursoId={accionHistorialId}
+            alRecargar={() => cargarHistorialEliminados(false)}
+            alRestaurarMatera={manejarRestaurarMateraHistorial}
+            alEliminarDefinitivo={manejarEliminarDefinitivoHistorial}
+            alRestaurarTamano={manejarRestaurarTamanoHistorial}
+            alDescartarTamano={manejarDescartarTamanoHistorial}
+          />
+        )}
 
         <DrawerChatIa
           isOpen={chatIaAbierto}

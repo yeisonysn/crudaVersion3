@@ -9,11 +9,14 @@ import {
   derivarColoresDesdeVariantes,
   distribuirStockEnColores,
   distribuirStockEnVariantes,
+  generarSlugProducto,
+  generarSufijoSkuTalla,
   normalizarColoresDisponibles,
   normalizarPorcentajeDescuento,
   normalizarVariantesPersonalizadas,
   obtenerAcabadoInicial,
   obtenerAcabadoPorHex,
+  obtenerStockVariante,
   obtenerVariantePrincipal,
   recalcularPreciosVariantesExistentes,
   resumirDescuentoProducto,
@@ -30,7 +33,7 @@ import {
 } from '../configuracion/archivos.js';
 import { guardarMateras, leerMateras } from '../datos/almacenJson.js';
 import { verificarToken } from '../middlewares/autenticacion.js';
-import type { Matera } from '../tipos/modelos.js';
+import type { Matera, VarianteEliminadaRegistro } from '../tipos/modelos.js';
 
 export const materasRutas = Router();
 
@@ -178,8 +181,56 @@ function parsearBooleano(valor: unknown): boolean {
   return valor === true || valor === 'true' || valor === '1' || valor === 1;
 }
 
+function sanitizarMateraPublica(matera: Matera): Omit<Matera, 'variantesEliminadas'> {
+  const { variantesEliminadas: _omit, ...publica } = matera;
+  return publica;
+}
+
+function registrarTamanosEliminados(
+  matera: Matera,
+  variantesPrevias: readonly OpcionVarianteProducto[],
+  variantesNuevas: readonly OpcionVarianteProducto[]
+): void {
+  if (variantesPrevias.length === 0) return;
+  const sizesNuevos = new Set(variantesNuevas.map((v) => v.size.toLowerCase()));
+  const sizesPrevios = new Set(variantesPrevias.map((v) => v.size.toLowerCase()));
+  const ahoraIso = new Date().toISOString();
+  const nuevosRegistros: VarianteEliminadaRegistro[] = [];
+
+  variantesPrevias.forEach((vp, idx) => {
+    if (sizesNuevos.has(vp.size.toLowerCase())) return;
+    // Evitar duplicar historial cuando solo se renombró una fila en su mismo lugar
+    const reemplazoMismaPos = variantesNuevas[idx];
+    const esRenombreEnSitio =
+      variantesPrevias.length === variantesNuevas.length &&
+      reemplazoMismaPos &&
+      !sizesPrevios.has(reemplazoMismaPos.size.toLowerCase()) &&
+      reemplazoMismaPos.priceCop === vp.priceCop &&
+      reemplazoMismaPos.dimensions === vp.dimensions;
+    if (esRenombreEnSitio) return;
+
+    nuevosRegistros.push({
+      id: `var-del-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+      deletedAt: ahoraIso,
+      variante: {
+        ...vp,
+        ...(vp.stockByColor ? { stockByColor: { ...vp.stockByColor } } : {}),
+      },
+    });
+  });
+
+  if (nuevosRegistros.length > 0) {
+    const existentes = Array.isArray(matera.variantesEliminadas)
+      ? matera.variantesEliminadas
+      : [];
+    matera.variantesEliminadas = [...nuevosRegistros, ...existentes].slice(0, 20);
+  }
+}
+
 materasRutas.get('/materas', (_req, res) => {
-  const activas = leerMateras().filter((m) => !m.deletedAt && m.isActive !== false);
+  const activas = leerMateras()
+    .filter((m) => !m.deletedAt && !m.purgedAt && m.isActive !== false)
+    .map(sanitizarMateraPublica);
   res.json(activas);
 });
 
@@ -316,7 +367,7 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     storeId: ID_TIENDA_PRINCIPAL,
     sku: referencia,
     referencia,
-    slug: `matera-${ahora}`,
+    slug: generarSlugProducto(nombre.trim(), String(ahora).slice(-4)),
     nombre: nombre.trim(),
     descripcion: descripcion?.trim() || 'Matera en concreto UHPC disponible para despacho.',
     precio: variantePrincipal ? variantePrincipal.priceCop : precioNumero,
@@ -349,7 +400,10 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
   materas.push(nuevaMatera);
   guardarMateras(materas);
 
-  res.status(201).json({ mensaje: 'Matera registrada correctamente.', matera: nuevaMatera });
+  res.status(201).json({
+    mensaje: 'Matera registrada correctamente.',
+    matera: sanitizarMateraPublica(nuevaMatera),
+  });
 });
 
 materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
@@ -366,7 +420,7 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
   const { archivoStl, archivosFotos } = obtenerArchivosPlanos(archivos);
   const { id } = req.params;
   const materas = leerMateras();
-  const indice = materas.findIndex((m) => m.id === id && !m.deletedAt);
+  const indice = materas.findIndex((m) => m.id === id && !m.deletedAt && !m.purgedAt);
 
   if (indice === -1) {
     limpiarArchivosSubidos(archivoStl, archivosFotos);
@@ -466,6 +520,13 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
   let colorInicialId = obtenerAcabadoPorHex(matera.color).id;
 
   const tieneVariantesEnCuerpo = cuerpo.variantes !== undefined && cuerpo.variantes !== '';
+  const variantesPreviasParaHistorial: OpcionVarianteProducto[] =
+    tieneVariantesEnCuerpo && Array.isArray(matera.variantes)
+      ? matera.variantes.map((v) => ({
+          ...v,
+          ...(v.stockByColor ? { stockByColor: { ...v.stockByColor } } : {}),
+        }))
+      : [];
   const variantesExplicitasRaw = tieneVariantesEnCuerpo ? parsearVariantes(cuerpo.variantes) : null;
   const variantesNormalizadas = tieneVariantesEnCuerpo
     ? normalizarVariantesPersonalizadas(
@@ -595,6 +656,10 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
     matera.stock = calcularStockTotalVariantes(matera.variantes, matera.stock ?? 0);
   }
 
+  if (variantesNormalizadas && matera.variantes) {
+    registrarTamanosEliminados(matera, variantesPreviasParaHistorial, matera.variantes);
+  }
+
   // Gestión de fotos existentes + nuevas fotos múltiples (sin límite y respetando orden)
   const { archivos: fotosPrevias, urls: urlsPrevias } = normalizarListaFotos(matera);
   const mapaPrevias = new Map<string, string>();
@@ -696,37 +761,106 @@ materasRutas.patch('/materas/:id', verificarToken, async (req, res) => {
   }
 
   guardarMateras(materas);
-  res.json({ mensaje: 'Matera actualizada.', matera });
+  res.json({ mensaje: 'Matera actualizada.', matera: sanitizarMateraPublica(matera) });
 });
 
 materasRutas.delete('/materas', verificarToken, (_req, res) => {
   const materas = leerMateras();
-  const restantes: Matera[] = [];
+  const ahoraIso = new Date().toISOString();
   let totalEliminadas = 0;
 
   for (const matera of materas) {
-    if (matera.esBaseCatalogo) {
-      restantes.push(matera);
+    if (matera.esBaseCatalogo || matera.deletedAt || matera.purgedAt) {
       continue;
     }
-
     totalEliminadas += 1;
-    eliminarArchivoSubidoSiEsUpload(matera.archivo, matera.archivoUrl);
-    const { archivos, urls } = normalizarListaFotos(matera);
-    archivos.forEach((img, idx) => eliminarArchivoSubidoSiEsUpload(img, urls[idx]));
+    matera.deletedAt = ahoraIso;
+    matera.isActive = false;
   }
 
-  guardarMateras(restantes);
-  res.json({ mensaje: `Se eliminaron ${totalEliminadas} modelos personalizados.`, deletedCount: totalEliminadas });
+  guardarMateras(materas);
+  res.json({
+    mensaje: `Se movieron ${totalEliminadas} modelos personalizados al historial de eliminados.`,
+    deletedCount: totalEliminadas,
+  });
 });
 
 materasRutas.delete('/materas/:id', verificarToken, (req, res) => {
   const { id } = req.params;
   const materas = leerMateras();
-  const indice = materas.findIndex((m) => m.id === id && !m.deletedAt);
+  const indice = materas.findIndex((m) => m.id === id && !m.deletedAt && !m.purgedAt);
 
   if (indice === -1) {
     res.status(404).json({ error: 'Matera no encontrada.' });
+    return;
+  }
+
+  const matera = materas[indice];
+  matera.deletedAt = new Date().toISOString();
+  matera.isActive = false;
+
+  guardarMateras(materas);
+  res.json({
+    mensaje: `Matera "${matera.nombre}" movida al historial de eliminados.`,
+    matera: sanitizarMateraPublica(matera),
+  });
+});
+
+materasRutas.get('/admin/historial-eliminados', verificarToken, (_req, res) => {
+  const materas = leerMateras();
+
+  const materasEliminadas = materas
+    .filter((m) => Boolean(m.deletedAt) && !m.purgedAt)
+    .sort((a, b) => (b.deletedAt || '').localeCompare(a.deletedAt || ''))
+    .map(sanitizarMateraPublica);
+
+  const tamanosEliminados = materas
+    .filter((m) => !m.deletedAt && !m.purgedAt && Array.isArray(m.variantesEliminadas) && m.variantesEliminadas.length > 0)
+    .flatMap((m) =>
+      (m.variantesEliminadas || []).map((reg) => ({
+        id: reg.id,
+        materaId: m.id,
+        materaNombre: m.nombre,
+        materaReferencia: m.referencia || m.sku || m.id.toUpperCase(),
+        deletedAt: reg.deletedAt,
+        variante: reg.variante,
+      }))
+    )
+    .sort((a, b) => (b.deletedAt || '').localeCompare(a.deletedAt || ''));
+
+  res.json({ materasEliminadas, tamanosEliminados });
+});
+
+materasRutas.post('/admin/materas/:id/restaurar', verificarToken, (req, res) => {
+  const { id } = req.params;
+  const materas = leerMateras();
+  const matera = materas.find((m) => m.id === id && Boolean(m.deletedAt) && !m.purgedAt);
+
+  if (!matera) {
+    res.status(404).json({ error: 'No se encontró la matera eliminada en el historial.' });
+    return;
+  }
+
+  matera.deletedAt = null;
+  matera.isActive = true;
+  if (matera.variantes && matera.variantes.length > 0) {
+    matera.stock = calcularStockTotalVariantes(matera.variantes, matera.stock ?? 0);
+  }
+
+  guardarMateras(materas);
+  res.json({
+    mensaje: `Matera "${matera.nombre}" restaurada en el catálogo.`,
+    matera: sanitizarMateraPublica(matera),
+  });
+});
+
+materasRutas.delete('/admin/materas/:id/permanente', verificarToken, (req, res) => {
+  const { id } = req.params;
+  const materas = leerMateras();
+  const indice = materas.findIndex((m) => m.id === id && Boolean(m.deletedAt) && !m.purgedAt);
+
+  if (indice === -1) {
+    res.status(404).json({ error: 'No se encontró la matera en el historial de eliminados.' });
     return;
   }
 
@@ -737,7 +871,9 @@ materasRutas.delete('/materas/:id', verificarToken, (req, res) => {
   if (matera.imagen) eliminarArchivoSubido(matera.imagen);
 
   if (matera.esBaseCatalogo) {
-    matera.deletedAt = new Date().toISOString();
+    const ahoraIso = new Date().toISOString();
+    matera.deletedAt = ahoraIso;
+    matera.purgedAt = ahoraIso;
     matera.isActive = false;
     matera.archivo = undefined;
     matera.archivoUrl = undefined;
@@ -745,10 +881,105 @@ materasRutas.delete('/materas/:id', verificarToken, (req, res) => {
     matera.imagenUrl = undefined;
     matera.imagenes = [];
     matera.imagenesUrls = [];
+    matera.variantesEliminadas = [];
   } else {
     materas.splice(indice, 1);
   }
 
   guardarMateras(materas);
-  res.json({ mensaje: `Matera "${matera.nombre}" eliminada correctamente.` });
+  res.json({ mensaje: `Matera "${matera.nombre}" eliminada definitivamente.` });
+});
+
+materasRutas.post('/admin/materas/:materaId/tamanos/:registroId/restaurar', verificarToken, (req, res) => {
+  const { materaId, registroId } = req.params;
+  const materas = leerMateras();
+  const matera = materas.find((m) => m.id === materaId && !m.deletedAt && !m.purgedAt);
+
+  if (!matera) {
+    res.status(404).json({ error: 'La matera asociada ya no está activa en el catálogo.' });
+    return;
+  }
+
+  const historial = matera.variantesEliminadas || [];
+  const idxReg = historial.findIndex((r) => r.id === registroId);
+  if (idxReg === -1) {
+    res.status(404).json({ error: 'No se encontró ese tamaño eliminado en el historial.' });
+    return;
+  }
+
+  const actuales = Array.isArray(matera.variantes) ? [...matera.variantes] : [];
+  if (actuales.length >= 12) {
+    res.status(400).json({
+      error: `"${matera.nombre}" ya alcanzó el máximo de 12 tamaños activos. Elimina alguno antes de restaurar.`,
+    });
+    return;
+  }
+
+  const registro = historial[idxReg];
+  const existenteSet = new Set(actuales.map((v) => v.size.toLowerCase()));
+  let nombreRestaurado = registro.variante.size;
+  if (existenteSet.has(nombreRestaurado.toLowerCase())) {
+    let sufijo = 2;
+    let candidato = `${nombreRestaurado} (rest.)`;
+    while (existenteSet.has(candidato.toLowerCase())) {
+      candidato = `${nombreRestaurado} (${sufijo})`;
+      sufijo += 1;
+    }
+    nombreRestaurado = candidato.slice(0, 28);
+  }
+
+  const varianteRestaurada: OpcionVarianteProducto = {
+    ...registro.variante,
+    size: nombreRestaurado,
+    label: nombreRestaurado === 'UNICA' ? 'Medida única' : registro.variante.label || nombreRestaurado,
+    skuSuffix: generarSufijoSkuTalla(nombreRestaurado),
+    ...(registro.variante.stockByColor
+      ? { stockByColor: { ...registro.variante.stockByColor } }
+      : {}),
+  };
+  varianteRestaurada.stock = obtenerStockVariante(varianteRestaurada, 0);
+
+  actuales.push(varianteRestaurada);
+  matera.variantes = actuales;
+  matera.variantesEliminadas = historial.filter((r) => r.id !== registroId);
+  matera.stock = calcularStockTotalVariantes(matera.variantes, 0);
+
+  if (matera.variantes.some((v) => v.stockByColor && Object.keys(v.stockByColor).length > 0)) {
+    matera.coloresDisponibles = derivarColoresDesdeVariantes(matera.variantes, matera.color);
+    matera.color = obtenerAcabadoInicial(matera.coloresDisponibles, matera.color).hex;
+  }
+  const resumenDesc = resumirDescuentoProducto(
+    matera.variantes,
+    matera.descuentoActivo,
+    matera.porcentajeDescuento
+  );
+  matera.descuentoActivo = resumenDesc.discountActive;
+  matera.porcentajeDescuento = resumenDesc.discountPercent;
+
+  guardarMateras(materas);
+  res.json({
+    mensaje: `Tamaño "${nombreRestaurado}" restaurado en "${matera.nombre}".`,
+    matera: sanitizarMateraPublica(matera),
+  });
+});
+
+materasRutas.delete('/admin/materas/:materaId/tamanos/:registroId', verificarToken, (req, res) => {
+  const { materaId, registroId } = req.params;
+  const materas = leerMateras();
+  const matera = materas.find((m) => m.id === materaId && !m.purgedAt);
+
+  if (!matera || !Array.isArray(matera.variantesEliminadas)) {
+    res.status(404).json({ error: 'Registro no encontrado en el historial.' });
+    return;
+  }
+
+  const antes = matera.variantesEliminadas.length;
+  matera.variantesEliminadas = matera.variantesEliminadas.filter((r) => r.id !== registroId);
+  if (matera.variantesEliminadas.length === antes) {
+    res.status(404).json({ error: 'Registro no encontrado en el historial.' });
+    return;
+  }
+
+  guardarMateras(materas);
+  res.json({ mensaje: 'Tamaño descartado del historial.' });
 });

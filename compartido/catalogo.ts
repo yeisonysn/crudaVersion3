@@ -1043,3 +1043,50 @@ export function esAcabadoDisponible(
 export function calcularIvaIncluido(total: number): number {
   return Math.round(total - total / (1 + TASA_IVA));
 }
+
+export function generarSlugProducto(nombre: string, sufijo?: string): string {
+  const base = String(nombre || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48)
+    .replace(/-+$/g, '');
+
+  const baseLimpia = base || 'matera';
+  const sufijoLimpio = String(sufijo || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+  return sufijoLimpio ? `${baseLimpia}-${sufijoLimpio}` : baseLimpia;
+}
+
+export function coincideSlugProducto(
+  producto: {
+    id: string;
+    slug?: string;
+    reference?: string;
+    referencia?: string;
+    sku?: string;
+    name?: string;
+    nombre?: string;
+  },
+  slugBuscado: string
+): boolean {
+  const buscado = slugBuscado.trim().toLowerCase();
+  if (!buscado) return false;
+  const nombre = producto.name || producto.nombre || '';
+  const referencia = producto.reference || producto.referencia || producto.sku || '';
+  const candidatos = [
+    producto.slug,
+    nombre ? generarSlugProducto(nombre, producto.id.slice(-4)) : undefined,
+    `matera-${producto.id}`,
+    producto.id,
+    referencia,
+  ];
+  return candidatos.some((c) => Boolean(c) && c!.trim().toLowerCase() === buscado);
+}

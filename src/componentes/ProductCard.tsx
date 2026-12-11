@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Box, Pencil, RotateCw, ShoppingBag, Tag, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Box, Check, Pencil, RotateCw, Share2, ShoppingBag, Trash2 } from 'lucide-react';
 import {
   calcularPrecioConDescuento,
   formatearEtiquetaTalla,
@@ -16,13 +16,16 @@ import {
   type ProductoCatalogo,
   type TallaProducto,
 } from '../../compartido/catalogo';
+import { compartirEnlaceProducto } from '../utilidades/compartir';
 import { formatearPrecioCop } from '../utilidades/formato';
+import { construirUrlPublicaProducto } from '../utilidades/navegacion';
 import { VisorStl } from '../visor3d/VisorStl';
 
 export interface PropiedadesProductCard {
   producto: ProductoCatalogo;
   alSeleccionar: (producto: ProductoCatalogo, tallaInicial?: TallaProducto, acabadoInicialId?: string) => void;
   alComprarRapido?: (producto: ProductoCatalogo, variante: OpcionVarianteProducto, acabado: OpcionAcabadoColor) => void;
+  notificar?: (mensaje: string) => void;
   modoAdmin?: boolean;
   confirmandoEliminar?: boolean;
   eliminando?: boolean;
@@ -36,6 +39,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
   producto,
   alSeleccionar,
   alComprarRapido,
+  notificar,
   modoAdmin = false,
   confirmandoEliminar = false,
   eliminando = false,
@@ -130,6 +134,52 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
   const ignorarProximoClickRef = useRef<boolean>(false);
   const inicioSwipeFotoRef = useRef<{ x: number; y: number } | null>(null);
   const inicioSwipeBorde3dRef = useRef<{ x: number; y: number } | null>(null);
+  const timerCompartirRef = useRef<number | null>(null);
+  const ultimoAnuncioCompartirRef = useRef<string>('');
+  const [compartidoOk, setCompartidoOk] = useState<boolean>(false);
+  const [anuncioCompartir, setAnuncioCompartir] = useState<string>('');
+
+  useEffect(() => {
+    return () => {
+      if (timerCompartirRef.current) window.clearTimeout(timerCompartirRef.current);
+    };
+  }, []);
+
+  const manejarCompartirTarjeta = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    const url = construirUrlPublicaProducto(producto.slug, {
+      talla: varianteActiva?.size,
+      color: acabadoActivo.id,
+    });
+    const resultado = await compartirEnlaceProducto({
+      url,
+      titulo: `${producto.name} | CRUDA`,
+      texto: `Mira esta matera ${producto.name} de CRUDA — $${formatearPrecioCop(precioFinal)} COP`,
+    });
+    if (resultado === 'cancelled') return;
+
+    const mensaje =
+      resultado === 'shared'
+        ? 'Enlace compartido'
+        : resultado === 'copied'
+          ? 'Enlace copiado'
+          : 'No se pudo copiar';
+    if (timerCompartirRef.current) window.clearTimeout(timerCompartirRef.current);
+    const anuncio =
+      mensaje === ultimoAnuncioCompartirRef.current ? `${mensaje}\u00A0` : mensaje;
+    ultimoAnuncioCompartirRef.current = mensaje;
+    setCompartidoOk(resultado !== 'failed');
+    setAnuncioCompartir(anuncio);
+    notificar?.(
+      resultado === 'copied'
+        ? `Enlace de "${producto.name}" copiado al portapapeles.`
+        : mensaje
+    );
+    timerCompartirRef.current = window.setTimeout(() => {
+      setCompartidoOk(false);
+      setAnuncioCompartir('');
+    }, 2200);
+  };
 
   useEffect(() => {
     if (indiceActivo > fotos.length) {
@@ -222,8 +272,19 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
         }
       }}
       aria-label={`Ver detalle de ${producto.name}`}
-      className="group border border-[#2A2E30] bg-[#181B1C] p-5 flex flex-col justify-between cursor-pointer hover:border-[#B6A17E] transition-all hover:shadow-lg text-left"
+      className="group relative overflow-hidden border border-[#2A2E30] bg-[#181B1C] p-5 flex flex-col justify-between cursor-pointer hover:border-[#B6A17E] transition-all hover:shadow-lg text-left"
     >
+      {descuentoActivo && (
+        <div
+          aria-label={`Promoción ${porcentajeDescuento}% de descuento`}
+          className="pointer-events-none absolute top-0 right-0 z-20 w-28 h-28 overflow-hidden"
+        >
+          <span className="absolute top-[22px] -right-[34px] w-36 rotate-45 bg-[#D95D24] py-1 text-center font-mono text-[9px] font-bold uppercase tracking-[0.12em] text-[#FDFCFA] shadow-md">
+            PROMO -{porcentajeDescuento}%
+          </span>
+        </div>
+      )}
+
       <div
         onPointerDown={(e) => {
           inicioPunteroRef.current = { x: e.clientX, y: e.clientY };
@@ -271,31 +332,45 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
           </div>
         )}
 
-        <span className="absolute top-2.5 left-2.5 z-10 pointer-events-none font-mono text-[9px] uppercase tracking-widest text-[#F1F0EB] bg-[#111313]/85 px-2 py-0.5 border border-[#2E3335]">
-          {producto.reference}
-        </span>
+        <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none flex flex-col items-start gap-1.5 max-w-[calc(100%-3.75rem)]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-mono text-[9px] uppercase tracking-widest text-[#F1F0EB] bg-[#111313]/85 px-2 py-0.5 border border-[#2E3335]">
+              {producto.reference}
+            </span>
 
-        {descuentoActivo ? (
-          <span className="absolute top-9 left-2.5 z-10 pointer-events-none inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#FDFCFA] bg-[#D95D24] px-2 py-0.5 font-bold shadow-md">
-            <Tag className="w-2.5 h-2.5" />
-            <span>-{porcentajeDescuento}% OFF</span>
-          </span>
-        ) : !producto.inStock ? (
-          <span className="absolute top-9 left-2.5 z-10 pointer-events-none font-mono text-[9px] uppercase tracking-widest text-red-300 bg-[#111313]/90 px-2 py-0.5 border border-red-500/40 font-semibold">
-            Agotado
-          </span>
-        ) : null}
+            {indiceActivo === 0 ? (
+              <span className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-widest text-[#111313] bg-[#B6A17E] px-2 py-0.5 font-semibold shadow-sm">
+                {producto.stlUrl ? <Box className="w-2.5 h-2.5" /> : <RotateCw className="w-2.5 h-2.5" />}
+                <span>{producto.stlUrl ? '3D STL · 360°' : '3D · 360°'}</span>
+              </span>
+            ) : (
+              <span className="font-mono text-[9px] uppercase tracking-widest text-[#F1F0EB] bg-[#111313]/85 px-2 py-0.5 border border-[#2E3335]">
+                {indiceActivo}/{fotos.length}
+              </span>
+            )}
+          </div>
 
-        {indiceActivo === 0 ? (
-          <span className="absolute top-2.5 right-2.5 z-10 pointer-events-none inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-widest text-[#111313] bg-[#B6A17E] px-2 py-0.5 font-semibold shadow-sm">
-            {producto.stlUrl ? <Box className="w-2.5 h-2.5" /> : <RotateCw className="w-2.5 h-2.5" />}
-            <span>{producto.stlUrl ? '3D STL · 360°' : '3D · 360°'}</span>
+          <span
+            className={`font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 border backdrop-blur-sm shadow-sm ${stockVariante > 2
+                ? 'border-emerald-500/40 bg-[#111313]/85 text-emerald-300'
+                : stockVariante > 0
+                  ? 'border-amber-500/50 bg-[#111313]/90 text-amber-300 font-semibold'
+                  : 'border-red-500/45 bg-[#111313]/90 text-red-300 font-semibold'
+              }`}
+          >
+            {stockVariante > 2
+              ? producto.variants.length > 1 && varianteActiva
+                ? `${formatearEtiquetaTalla(varianteActiva.size)} · ${stockVariante} uds`
+                : `En stock · ${stockVariante} uds`
+              : stockVariante === 2
+                ? '¡Últimas 2 uds!'
+                : stockVariante === 1
+                  ? '¡Última unidad!'
+                  : producto.variants.length > 1 && varianteActiva
+                    ? `${formatearEtiquetaTalla(varianteActiva.size)} agotada`
+                    : 'Agotado'}
           </span>
-        ) : (
-          <span className="absolute top-2.5 right-2.5 z-10 pointer-events-none font-mono text-[9px] uppercase tracking-widest text-[#F1F0EB] bg-[#111313]/85 px-2 py-0.5 border border-[#2E3335]">
-            {indiceActivo}/{fotos.length}
-          </span>
-        )}
+        </div>
 
         <div className="absolute bottom-2.5 inset-x-2.5 z-20 flex justify-center pointer-events-none">
           <div
@@ -323,11 +398,10 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
               aria-label="Vista 3D STL 360°"
               aria-pressed={indiceActivo === 0}
               title="Vista 3D STL 360°"
-              className={`w-8 h-8 sm:w-9 sm:h-9 shrink-0 bg-[#161818] flex flex-col items-center justify-center gap-0.5 transition-all ${
-                indiceActivo === 0
+              className={`w-8 h-8 sm:w-9 sm:h-9 shrink-0 bg-[#161818] flex flex-col items-center justify-center gap-0.5 transition-all ${indiceActivo === 0
                   ? 'border border-[#B6A17E] ring-1 ring-[#B6A17E]/75 opacity-100 shadow-[0_0_8px_rgba(182,161,126,0.35)]'
                   : 'border border-[#F1F0EB]/25 opacity-70 hover:opacity-100 hover:border-[#F1F0EB]/60'
-              }`}
+                }`}
             >
               <RotateCw className="w-3 h-3 text-[#B6A17E]" />
               <span className="font-mono text-[7px] leading-none uppercase font-semibold text-[#F1F0EB]">360°</span>
@@ -357,11 +431,10 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                   }}
                   aria-label={`Ver foto ${indiceVista} de ${fotos.length}`}
                   aria-pressed={activa}
-                  className={`w-8 h-8 sm:w-9 sm:h-9 shrink-0 overflow-hidden bg-[#181B1C] transition-all ${
-                    activa
+                  className={`w-8 h-8 sm:w-9 sm:h-9 shrink-0 overflow-hidden bg-[#181B1C] transition-all ${activa
                       ? 'border border-[#B6A17E] ring-1 ring-[#B6A17E]/75 opacity-100 shadow-[0_0_8px_rgba(182,161,126,0.35)]'
                       : 'border border-[#F1F0EB]/25 opacity-70 hover:opacity-100 hover:border-[#F1F0EB]/60'
-                  }`}
+                    }`}
                 >
                   <img
                     src={url}
@@ -378,35 +451,6 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
       </div>
 
       <div className="space-y-1.5 mb-4">
-        <div className="flex items-center justify-between gap-2">
-          <span
-            className={`font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 border ${
-              stockVariante > 2
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                : stockVariante > 0
-                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
-                  : 'border-red-500/30 bg-red-500/10 text-red-300'
-            }`}
-          >
-            {stockVariante > 2
-              ? producto.variants.length > 1 && varianteActiva
-                ? `Talla ${varianteActiva.size} · ${stockVariante} uds`
-                : `En stock · ${stockVariante} uds`
-              : stockVariante === 2
-                ? '¡Últimas 2 uds!'
-                : stockVariante === 1
-                  ? '¡Última unidad!'
-                  : producto.variants.length > 1 && varianteActiva
-                    ? `Talla ${varianteActiva.size} agotada`
-                    : 'Agotado'}
-          </span>
-
-          {descuentoActivo && (
-            <span className="font-mono text-[9px] uppercase tracking-wider text-[#D95D24] font-semibold">
-              Promoción
-            </span>
-          )}
-        </div>
         <h3 className="font-serif text-[23px] leading-[1.15] tracking-[-0.015em] font-normal text-[#F1F0EB] group-hover:text-[#B6A17E] transition-colors">
           {producto.name}
         </h3>
@@ -435,15 +479,14 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                       e.stopPropagation();
                       seleccionarTalla(v.size);
                     }}
-                    className={`px-2 py-0.5 font-mono text-[10px] uppercase border transition-colors ${
-                      seleccionada
+                    className={`px-2 py-0.5 font-mono text-[10px] uppercase border transition-colors ${seleccionada
                         ? sinStockV
                           ? 'bg-red-950/70 text-red-200 border-red-400 font-bold'
                           : 'bg-[#B6A17E] text-[#111313] border-[#B6A17E] font-bold'
                         : sinStockV
                           ? 'bg-[#141718] text-red-300/75 border-red-500/30 opacity-75 hover:opacity-100'
                           : 'bg-[#141718] text-[#C8C7C2] border-[#2A2E30] hover:border-[#B6A17E]/70 hover:text-[#F1F0EB]'
-                    }`}
+                      }`}
                   >
                     <span className={sinStockV ? 'line-through' : ''}>
                       {v.size.trim().toUpperCase() === 'UNICA' ? 'Única' : v.size}
@@ -451,9 +494,8 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                     </span>
                     {!sinStockV && descV.activo && (
                       <span
-                        className={`ml-1 px-1 py-0.2 text-[8px] font-bold ${
-                          seleccionada ? 'bg-[#D95D24] text-white' : 'bg-[#D95D24]/25 text-[#F38C5C]'
-                        }`}
+                        className={`ml-1 px-1 py-0.2 text-[8px] font-bold ${seleccionada ? 'bg-[#D95D24] text-white' : 'bg-[#D95D24]/25 text-[#F38C5C]'
+                          }`}
                       >
                         -{descV.porcentaje}%
                       </span>
@@ -484,9 +526,8 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
           <span className="font-mono text-[10px] text-[#A7A7A2] truncate">
             {acabadosDisponibles.length === 1 ? 'Color:' : 'Color:'}{' '}
             <strong
-              className={`font-normal ${
-                varianteAgotada ? 'line-through text-red-300' : 'text-[#F1F0EB]'
-              }`}
+              className={`font-normal ${varianteAgotada ? 'line-through text-red-300' : 'text-[#F1F0EB]'
+                }`}
             >
               {acabadoActivo.name}
             </strong>
@@ -516,15 +557,14 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                     setAcabadoActivoId(c.id);
                     setIndiceActivo(0);
                   }}
-                  className={`relative overflow-hidden w-4 h-4 rounded-full border transition-transform ${
-                    seleccionado
+                  className={`relative overflow-hidden w-4 h-4 rounded-full border transition-transform ${seleccionado
                       ? agotadoEnTalla
                         ? 'border-red-400 ring-2 ring-red-400/70 scale-110'
                         : 'border-[#B6A17E] ring-2 ring-[#B6A17E]/80 scale-110'
                       : agotadoEnTalla
                         ? 'border-red-500/45 opacity-45 hover:opacity-80'
                         : 'border-white/25 opacity-80 hover:opacity-100'
-                  }`}
+                    }`}
                   style={{ backgroundColor: c.hex }}
                 >
                   {agotadoEnTalla && (
@@ -578,13 +618,33 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
             </button>
             <button
               type="button"
+              onClick={manejarCompartirTarjeta}
+              title={compartidoOk ? 'Enlace copiado' : `Compartir ${producto.name}`}
+              aria-label={`Compartir ${producto.name}`}
+              className={`min-w-[28px] min-h-[28px] p-1.5 border transition-colors ${
+                compartidoOk
+                  ? 'border-[#B6A17E] bg-[#B6A17E]/20 text-[#B6A17E]'
+                  : 'border-[#2A2E30] hover:border-[#B6A17E] text-[#A7A7A2] hover:text-[#B6A17E]'
+              }`}
+            >
+              {compartidoOk ? (
+                <Check className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+            </button>
+            <span role="status" className="sr-only">
+              {anuncioCompartir}
+            </span>
+            <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 alSeleccionar(producto, varianteActiva.size, acabadoActivo.id);
               }}
               title="Ver detalle y 3D"
               aria-label={`Ver detalle y 3D de ${producto.name}`}
-              className="p-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#B6A17E] transition-colors"
+              className="min-w-[28px] min-h-[28px] p-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#B6A17E] transition-colors"
             >
               <ArrowUpRight className="w-3.5 h-3.5" />
             </button>

@@ -36,6 +36,7 @@ export interface MateraStlServidor {
   imagenUrl?: string;
   imagenes?: string[];
   imagenesUrls?: string[];
+  deletedAt?: string | null;
   creadoEn?: string;
 }
 
@@ -169,4 +170,18 @@ export interface ResultadoVerificacionWompi {
     wompiTransactionId?: string;
     wompiStatus?: string;
   } | null;
+}
+
+export interface TamanoEliminadoHistorial {
+  id: string;
+  materaId: string;
+  materaNombre: string;
+  materaReferencia: string;
+  deletedAt: string;
+  variante: OpcionVarianteProducto;
+}
+
+export interface HistorialEliminadosAdmin {
+  materasEliminadas: MateraStlServidor[];
+  tamanosEliminados: TamanoEliminadoHistorial[];
 }

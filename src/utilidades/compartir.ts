@@ -30,12 +30,36 @@ export async function copiarTextoAlPortapapeles(texto: string): Promise<boolean>
   return copiaLegacy(texto);
 }
 
+export function soportaCompartirNativo(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+}
+
+export function esDispositivoMovilTactil(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  const punteroGrueso = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+  const uaMovil = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  return punteroGrueso || uaMovil;
+}
+
+export function debeUsarHojaNativaCompartir(): boolean {
+  return soportaCompartirNativo() && esDispositivoMovilTactil();
+}
+
+export function construirUrlCompartirWhatsapp(texto: string, url: string): string {
+  const cuerpo = texto.trim() ? `${texto.trim()}\n${url}` : url;
+  return `https://wa.me/?text=${encodeURIComponent(cuerpo)}`;
+}
+
+export function construirUrlCompartirFacebook(url: string): string {
+  return `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
+}
+
 export async function compartirEnlaceProducto(params: {
   url: string;
   titulo: string;
   texto: string;
 }): Promise<'shared' | 'copied' | 'cancelled' | 'failed'> {
-  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+  if (soportaCompartirNativo()) {
     try {
       await navigator.share({
         title: params.titulo,

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Box, Check, Pencil, RotateCw, Share2, ShoppingBag, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Box, Pencil, RotateCw, ShoppingBag, Trash2 } from 'lucide-react';
 import {
   calcularPrecioConDescuento,
   formatearEtiquetaTalla,
@@ -16,10 +16,10 @@ import {
   type ProductoCatalogo,
   type TallaProducto,
 } from '../../compartido/catalogo';
-import { compartirEnlaceProducto } from '../utilidades/compartir';
 import { formatearPrecioCop } from '../utilidades/formato';
 import { construirUrlPublicaProducto } from '../utilidades/navegacion';
 import { VisorStl } from '../visor3d/VisorStl';
+import { MenuCompartirProducto } from './MenuCompartirProducto';
 
 export interface PropiedadesProductCard {
   producto: ProductoCatalogo;
@@ -134,52 +134,6 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
   const ignorarProximoClickRef = useRef<boolean>(false);
   const inicioSwipeFotoRef = useRef<{ x: number; y: number } | null>(null);
   const inicioSwipeBorde3dRef = useRef<{ x: number; y: number } | null>(null);
-  const timerCompartirRef = useRef<number | null>(null);
-  const ultimoAnuncioCompartirRef = useRef<string>('');
-  const [compartidoOk, setCompartidoOk] = useState<boolean>(false);
-  const [anuncioCompartir, setAnuncioCompartir] = useState<string>('');
-
-  useEffect(() => {
-    return () => {
-      if (timerCompartirRef.current) window.clearTimeout(timerCompartirRef.current);
-    };
-  }, []);
-
-  const manejarCompartirTarjeta = async (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    const url = construirUrlPublicaProducto(producto.slug, {
-      talla: varianteActiva?.size,
-      color: acabadoActivo.id,
-    });
-    const resultado = await compartirEnlaceProducto({
-      url,
-      titulo: `${producto.name} | CRUDA`,
-      texto: `Mira esta matera ${producto.name} de CRUDA — $${formatearPrecioCop(precioFinal)} COP`,
-    });
-    if (resultado === 'cancelled') return;
-
-    const mensaje =
-      resultado === 'shared'
-        ? 'Enlace compartido'
-        : resultado === 'copied'
-          ? 'Enlace copiado'
-          : 'No se pudo copiar';
-    if (timerCompartirRef.current) window.clearTimeout(timerCompartirRef.current);
-    const anuncio =
-      mensaje === ultimoAnuncioCompartirRef.current ? `${mensaje}\u00A0` : mensaje;
-    ultimoAnuncioCompartirRef.current = mensaje;
-    setCompartidoOk(resultado !== 'failed');
-    setAnuncioCompartir(anuncio);
-    notificar?.(
-      resultado === 'copied'
-        ? `Enlace de "${producto.name}" copiado al portapapeles.`
-        : mensaje
-    );
-    timerCompartirRef.current = window.setTimeout(() => {
-      setCompartidoOk(false);
-      setAnuncioCompartir('');
-    }, 2200);
-  };
 
   useEffect(() => {
     if (indiceActivo > fotos.length) {
@@ -616,26 +570,19 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
               <ShoppingBag className="w-3 h-3" />
               <span>{varianteAgotada ? 'Agotada' : 'Añadir'}</span>
             </button>
-            <button
-              type="button"
-              onClick={manejarCompartirTarjeta}
-              title={compartidoOk ? 'Enlace copiado' : `Compartir ${producto.name}`}
-              aria-label={`Compartir ${producto.name}`}
-              className={`min-w-[28px] min-h-[28px] p-1.5 border transition-colors ${
-                compartidoOk
-                  ? 'border-[#B6A17E] bg-[#B6A17E]/20 text-[#B6A17E]'
-                  : 'border-[#2A2E30] hover:border-[#B6A17E] text-[#A7A7A2] hover:text-[#B6A17E]'
-              }`}
-            >
-              {compartidoOk ? (
-                <Check className="w-3.5 h-3.5" aria-hidden="true" />
-              ) : (
-                <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
-              )}
-            </button>
-            <span role="status" className="sr-only">
-              {anuncioCompartir}
-            </span>
+            <MenuCompartirProducto
+              url={construirUrlPublicaProducto(producto.slug, {
+                talla: varianteActiva.size,
+                color: acabadoActivo.id,
+              })}
+              titulo={`${producto.name} | CRUDA`}
+              texto={`Mira esta matera ${producto.name} de CRUDA — $${formatearPrecioCop(precioFinal)} COP`}
+              nombreProducto={producto.name}
+              variante="icono"
+              tema="oscuro"
+              usarPortal={true}
+              notificar={notificar}
+            />
             <button
               type="button"
               onClick={(e) => {

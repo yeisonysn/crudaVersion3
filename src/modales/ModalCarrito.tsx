@@ -1,5 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Clock3, Lock, MessageSquare, Minus, Plus, ShieldCheck, Trash2, Truck, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Clock3,
+  Lock,
+  MessageSquare,
+  Minus,
+  PackageCheck,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Store,
+  Trash2,
+  Truck,
+  X,
+} from 'lucide-react';
 import { ZONAS_ENVIO, formatearEtiquetaTalla, type ZonaEnvioId } from '../../compartido/catalogo';
 import { UMBRAL_ENVIO_GRATIS_COP } from '../../compartido/constantes';
 import { SelectorMapaDireccion } from '../componentes/SelectorMapaDireccion';
@@ -22,6 +37,7 @@ import type { TipoDocumentoLegal } from './ModalLegal';
 
 interface PropiedadesModalCarrito {
   abierto: boolean;
+  pasoInicial?: 'cart' | 'shipping';
   alCerrar: () => void;
   carrito: ItemCarrito[];
   zonaEnvio: ZonaEnvioId;
@@ -52,6 +68,7 @@ const CLIENTE_INICIAL: FormularioCliente = {
 
 export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
   abierto,
+  pasoInicial = 'cart',
   alCerrar,
   carrito,
   zonaEnvio,
@@ -94,7 +111,7 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
     const dialogo = dialogoRef.current;
     if (!dialogo) return;
     if (abierto) {
-      setPaso('cart');
+      setPaso(pasoInicial);
       setErrorCheckout(null);
       setUrlFallbackWompi(null);
       setEstadoPagoWompi(null);
@@ -102,13 +119,13 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
     } else if (dialogo.open) {
       dialogo.close();
     }
-  }, [abierto]);
+  }, [abierto, pasoInicial]);
 
   useEffect(() => {
     if (!abierto || estadoWompiServidor) return;
     obtenerEstadoWompi()
       .then(setEstadoWompiServidor)
-      .catch(() => {});
+      .catch(() => { });
   }, [abierto, estadoWompiServidor]);
 
   const ahorroTotal = carrito.reduce((acc, it) => {
@@ -297,10 +314,39 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
     <dialog
       ref={dialogoRef}
       onClose={manejarCierreDialogo}
-      className="w-full max-w-lg bg-[#FDFCFA] text-[#191B1B] border border-[#111313] p-6 shadow-2xl m-auto"
+      aria-labelledby="cruda-carrito-titulo"
+      className={`${
+        paso === 'shipping' ? 'w-[min(94vw,72rem)]' : 'w-[min(94vw,34rem)]'
+      } max-w-none max-h-[92vh] overflow-y-auto bg-[#FDFCFA] text-[#191B1B] border border-[#111313] p-5 sm:p-6 shadow-2xl inset-0 m-auto transition-[width] duration-200`}
     >
       <div className="flex items-center justify-between pb-4 border-b border-[#EAE5DC] mb-4">
-        <h3 className="font-serif text-2xl text-[#111313]">Carrito de Compras</h3>
+        <div className="flex items-center gap-3">
+          {paso === 'shipping' && (
+            <button
+              type="button"
+              disabled={enviando || verificandoPago}
+              onClick={() => setPaso('cart')}
+              className="p-1.5 border border-[#EAE5DC] hover:border-[#111313] text-[#111313] disabled:opacity-50"
+              aria-label="Volver al carrito"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          )}
+          <div>
+            <h3 id="cruda-carrito-titulo" className="font-serif text-2xl text-[#111313] leading-tight">
+              {paso === 'shipping'
+                ? 'Check de Pago'
+                : paso === 'confirmation'
+                  ? 'Confirmación de Pedido'
+                  : 'Carrito de Compras'}
+            </h3>
+            {paso === 'shipping' && (
+              <p className="font-mono text-[10px] uppercase tracking-widest text-[#8C7A5E]">
+                Taller CRUDA · Envío y pago protegido
+              </p>
+            )}
+          </div>
+        </div>
         <button type="button" onClick={alCerrar} className="p-1 hover:text-[#B6A17E]" aria-label="Cerrar carrito">
           <X className="w-5 h-5" />
         </button>
@@ -439,240 +485,394 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
       )}
 
       {paso === 'shipping' && (
-        <form onSubmit={manejarCrearPedido} className="space-y-4">
-          <div>
-            <label className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">Zona de Envío</label>
-            <select
-              value={zonaEnvio}
-              onChange={(e) => alCambiarZonaEnvio(e.target.value as ZonaEnvioId)}
-              className="w-full bg-[#FAF8F5] border border-[#EAE5DC] p-2 text-xs font-mono"
-            >
-              {ZONAS_ENVIO.map((z) => {
-                const etiquetaCosto =
-                  z.id === 'PICKUP'
-                    ? '(Sin costo)'
-                    : z.id === 'BOGOTA' && calificaEnvioGratisBogota
-                      ? '(Gratis)'
-                      : `(+$${formatearPrecioCop(z.cost)} COP)`;
-                return (
-                  <option key={z.id} value={z.id}>
-                    {z.label} {etiquetaCosto}
-                  </option>
-                );
-              })}
-            </select>
-            <p className="mt-1 font-mono text-[10px] text-[#8C7A5E]">
-              {calificaEnvioGratisBogota
-                ? 'Envío gratuito habilitado para Bogotá D.C. y Sabana.'
-                : `Envío gratis en Bogotá D.C. desde $${formatearPrecioCop(UMBRAL_ENVIO_GRATIS_COP)} COP.`}
-            </p>
-          </div>
-
-          <div>
-            <label htmlFor="cruda-checkout-nombre" className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">
-              Nombre Completo *
-            </label>
-            <input
-              id="cruda-checkout-nombre"
-              name="name"
-              type="text"
-              autoComplete="name"
-              required
-              value={cliente.fullName}
-              onChange={(e) => setCliente({ ...cliente, fullName: e.target.value })}
-              className="w-full bg-[#FAF8F5] border border-[#EAE5DC] p-2 text-xs"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="cruda-checkout-email" className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">
-              Correo Electrónico *
-            </label>
-            <input
-              id="cruda-checkout-email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              value={cliente.email}
-              onChange={(e) => setCliente({ ...cliente, email: e.target.value })}
-              placeholder="cliente@correo.com"
-              className="w-full bg-[#FAF8F5] border border-[#EAE5DC] p-2 text-xs"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label htmlFor="cruda-checkout-phone" className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">
-                Celular (10 dígitos) *
-              </label>
-              <input
-                id="cruda-checkout-phone"
-                name="tel"
-                type="tel"
-                autoComplete="tel"
-                inputMode="tel"
-                required
-                value={cliente.phone}
-                onChange={(e) => setCliente({ ...cliente, phone: e.target.value })}
-                placeholder="300 123 4567"
-                className="w-full bg-[#FAF8F5] border border-[#EAE5DC] p-2 text-xs font-mono"
-              />
-            </div>
-            <div>
-              <label htmlFor="cruda-checkout-city" className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">
-                Ciudad *
-              </label>
-              <input
-                id="cruda-checkout-city"
-                name="city"
-                type="text"
-                autoComplete="address-level2"
-                required
-                value={cliente.city}
-                onChange={(e) => setCliente({ ...cliente, city: e.target.value })}
-                className="w-full bg-[#FAF8F5] border border-[#EAE5DC] p-2 text-xs"
-              />
-            </div>
-          </div>
-
-          <SelectorMapaDireccion
-            ciudad={cliente.city}
-            direccion={cliente.address}
-            referencia={cliente.addressReference}
-            lat={cliente.lat}
-            lng={cliente.lng}
-            ubicacionConfirmada={cliente.locationConfirmed}
-            alCambiar={(datos) =>
-              setCliente((prev) => ({
-                ...prev,
-                address: datos.address,
-                addressReference: datos.addressReference,
-                lat: datos.lat,
-                lng: datos.lng,
-                locationConfirmed: datos.locationConfirmed,
-              }))
-            }
-          />
-
-          <div className="space-y-2 pt-1 text-[11px] text-[#5C5C57]">
-            <div className="flex items-start gap-2">
-              <input
-                id="cruda-checkout-privacidad"
-                type="checkbox"
-                required
-                checked={cliente.acceptedPrivacyPolicy}
-                onChange={(e) => setCliente({ ...cliente, acceptedPrivacyPolicy: e.target.checked })}
-                className="accent-[#111313] mt-0.5 shrink-0"
-              />
-              <span>
-                <label htmlFor="cruda-checkout-privacidad" className="cursor-pointer">
-                  Acepto la{' '}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Columna Izquierda: Datos de Envío, Dirección y Autorizaciones */}
+          <form
+            id="cruda-checkout-form"
+            onSubmit={manejarCrearPedido}
+            className="lg:col-span-7 space-y-4"
+          >
+            <div className="p-3.5 bg-[#FAF8F5] border border-[#EAE5DC] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="cruda-checkout-zona"
+                  className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#111313]"
+                >
+                  1. Zona y Método de Envío
                 </label>
+                {calificaEnvioGratisBogota && (
+                  <span className="px-2 py-0.5 bg-emerald-50 border border-emerald-700/30 font-mono text-[9px] uppercase font-bold text-emerald-800">
+                    Envío gratis Bogotá activo
+                  </span>
+                )}
+              </div>
+              <select
+                id="cruda-checkout-zona"
+                value={zonaEnvio}
+                onChange={(e) => alCambiarZonaEnvio(e.target.value as ZonaEnvioId)}
+                className="w-full bg-[#FDFCFA] border border-[#D4CFC5] p-2.5 text-[13px] text-[#111313] font-mono focus:border-[#111313] outline-none"
+              >
+                {ZONAS_ENVIO.map((z) => {
+                  const etiquetaCosto =
+                    z.id === 'PICKUP'
+                      ? '(Sin costo)'
+                      : z.id === 'BOGOTA' && calificaEnvioGratisBogota
+                        ? '(Gratis)'
+                        : `(+$${formatearPrecioCop(z.cost)} COP)`;
+                  return (
+                    <option key={z.id} value={z.id}>
+                      {z.label} {etiquetaCosto}
+                    </option>
+                  );
+                })}
+              </select>
+              <p className="font-mono text-[10px] text-[#5C5C57]">
+                {calificaEnvioGratisBogota
+                  ? 'Tu pedido califica para envío gratuito en Bogotá D.C. y Sabana.'
+                  : `Envío gratis en Bogotá D.C. desde $${formatearPrecioCop(UMBRAL_ENVIO_GRATIS_COP)} COP.`}
+              </p>
+            </div>
+
+            <div className="p-3.5 bg-[#FAF8F5] border border-[#EAE5DC] space-y-3">
+              <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-[#111313]">
+                2. Datos del Comprador
+              </span>
+
+              <div>
+                <label htmlFor="cruda-checkout-nombre" className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-[#2A2D2E] mb-1">
+                  Nombre Completo *
+                </label>
+                <input
+                  id="cruda-checkout-nombre"
+                  name="name"
+                  type="text"
+                  autoComplete="name"
+                  required
+                  value={cliente.fullName}
+                  onChange={(e) => setCliente({ ...cliente, fullName: e.target.value })}
+                  className="w-full bg-[#FDFCFA] border border-[#D4CFC5] p-2.5 text-[13px] text-[#111313] placeholder:text-[#8C8C87] focus:border-[#111313] outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="cruda-checkout-email" className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-[#2A2D2E] mb-1">
+                  Correo Electrónico *
+                </label>
+                <input
+                  id="cruda-checkout-email"
+                  name="email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={cliente.email}
+                  onChange={(e) => setCliente({ ...cliente, email: e.target.value })}
+                  placeholder="cliente@correo.com"
+                  className="w-full bg-[#FDFCFA] border border-[#D4CFC5] p-2.5 text-[13px] text-[#111313] placeholder:text-[#8C8C87] focus:border-[#111313] outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label htmlFor="cruda-checkout-phone" className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-[#2A2D2E] mb-1">
+                    Celular (10 dígitos) *
+                  </label>
+                  <input
+                    id="cruda-checkout-phone"
+                    name="tel"
+                    type="tel"
+                    autoComplete="tel"
+                    inputMode="tel"
+                    required
+                    value={cliente.phone}
+                    onChange={(e) => setCliente({ ...cliente, phone: e.target.value })}
+                    placeholder="300 123 4567"
+                    className="w-full bg-[#FDFCFA] border border-[#D4CFC5] p-2.5 text-[13px] text-[#111313] placeholder:text-[#8C8C87] font-mono focus:border-[#111313] outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="cruda-checkout-city" className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-[#2A2D2E] mb-1">
+                    Ciudad *
+                  </label>
+                  <input
+                    id="cruda-checkout-city"
+                    name="city"
+                    type="text"
+                    autoComplete="address-level2"
+                    required
+                    value={cliente.city}
+                    onChange={(e) => setCliente({ ...cliente, city: e.target.value })}
+                    className="w-full bg-[#FDFCFA] border border-[#D4CFC5] p-2.5 text-[13px] text-[#111313] placeholder:text-[#8C8C87] focus:border-[#111313] outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3.5 bg-[#FAF8F5] border border-[#EAE5DC] space-y-3">
+              <span className="block font-mono text-[11px] font-bold uppercase tracking-wider text-[#111313]">
+                3. Dirección de Entrega
+              </span>
+
+              <SelectorMapaDireccion
+                ciudad={cliente.city}
+                direccion={cliente.address}
+                referencia={cliente.addressReference}
+                lat={cliente.lat}
+                lng={cliente.lng}
+                ubicacionConfirmada={cliente.locationConfirmed}
+                alCambiar={(datos) =>
+                  setCliente((prev) => ({
+                    ...prev,
+                    address: datos.address,
+                    addressReference: datos.addressReference,
+                    lat: datos.lat,
+                    lng: datos.lng,
+                    locationConfirmed: datos.locationConfirmed,
+                  }))
+                }
+              />
+
+              <div>
+                <label htmlFor="cruda-checkout-notes" className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-[#2A2D2E] mb-1">
+                  Observaciones de Entrega (Opcional)
+                </label>
+                <textarea
+                  id="cruda-checkout-notes"
+                  rows={2}
+                  value={cliente.notes}
+                  onChange={(e) => setCliente({ ...cliente, notes: e.target.value })}
+                  placeholder="Ej. Entregar después de las 2 p.m., timbre dañado, llamar al llegar o es un regalo"
+                  className="w-full bg-[#FDFCFA] border border-[#D4CFC5] p-2.5 text-[13px] text-[#111313] placeholder:text-[#8C8C87] focus:border-[#111313] outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-1 text-xs text-[#2A2D2E]">
+              <div className="flex items-start gap-2">
+                <input
+                  id="cruda-checkout-privacidad"
+                  type="checkbox"
+                  required
+                  checked={cliente.acceptedPrivacyPolicy}
+                  onChange={(e) => setCliente({ ...cliente, acceptedPrivacyPolicy: e.target.checked })}
+                  className="accent-[#111313] mt-0.5 shrink-0"
+                />
+                <span>
+                  <label htmlFor="cruda-checkout-privacidad" className="cursor-pointer">
+                    Acepto la{' '}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => alAbrirLegal('privacidad')}
+                    className="underline font-medium text-[#111313] hover:text-[#8C7A5E]"
+                  >
+                    Política de Tratamiento de Datos (Ley 1581/2012)
+                  </button>{' '}
+                  *
+                </span>
+              </div>
+              <div className="flex items-start gap-2">
+                <input
+                  id="cruda-checkout-terminos"
+                  type="checkbox"
+                  required
+                  checked={cliente.acceptedTerms}
+                  onChange={(e) => setCliente({ ...cliente, acceptedTerms: e.target.checked })}
+                  className="accent-[#111313] mt-0.5 shrink-0"
+                />
+                <span>
+                  <label htmlFor="cruda-checkout-terminos" className="cursor-pointer">
+                    Acepto los{' '}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => alAbrirLegal('terminos')}
+                    className="underline font-medium text-[#111313] hover:text-[#8C7A5E]"
+                  >
+                    Términos y Condiciones Comerciales
+                  </button>{' '}
+                  *
+                </span>
+              </div>
+            </div>
+
+            {errorCheckout && (
+              <div className="p-3 bg-red-50 border border-red-300 text-red-700 font-mono text-[11px] space-y-2">
+                <p>{errorCheckout}</p>
+                {urlFallbackWompi && (
+                  <a
+                    href={urlFallbackWompi}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-block underline font-bold text-[#111313] hover:text-[#8C7A5E]"
+                  >
+                    Abrir pago en Wompi (pestaña directa)
+                  </a>
+                )}
+              </div>
+            )}
+          </form>
+
+          {/* Columna Derecha: Buy Box estilo AliExpress con temática CRUDA */}
+          <aside className="lg:col-span-5 lg:sticky lg:top-0 space-y-3">
+            <div className="border border-[#111313] bg-[#FAF8F5] p-4 space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-[#EAE5DC]">
+                <div className="flex items-center gap-2">
+                  <Store className="w-4 h-4 text-[#8C7A5E]" />
+                  <div>
+                    <span className="block font-mono text-[9px] uppercase tracking-widest text-[#8C7A5E]">
+                      Vendido y fabricado por
+                    </span>
+                    <span className="font-serif text-sm font-bold text-[#111313]">
+                      Taller CRUDA · Bogotá D.C.
+                    </span>
+                  </div>
+                </div>
                 <button
                   type="button"
-                  onClick={() => alAbrirLegal('privacidad')}
-                  className="underline font-medium text-[#111313] hover:text-[#8C7A5E]"
+                  onClick={manejarCheckoutWhatsapp}
+                  className="inline-flex items-center gap-1 px-2 py-1 border border-[#D4CFC5] bg-[#FDFCFA] hover:border-[#111313] font-mono text-[10px] text-[#111313] transition-colors"
                 >
-                  Política de Tratamiento de Datos (Ley 1581/2012)
-                </button>{' '}
-                *
-              </span>
-            </div>
-            <div className="flex items-start gap-2">
-              <input
-                id="cruda-checkout-terminos"
-                type="checkbox"
-                required
-                checked={cliente.acceptedTerms}
-                onChange={(e) => setCliente({ ...cliente, acceptedTerms: e.target.checked })}
-                className="accent-[#111313] mt-0.5 shrink-0"
-              />
-              <span>
-                <label htmlFor="cruda-checkout-terminos" className="cursor-pointer">
-                  Acepto los{' '}
-                </label>
+                  <MessageSquare className="w-3 h-3 text-[#25D366]" />
+                  <span>Chat</span>
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#5C5C57]">
+                  <span>Tu pedido ({carrito.reduce((acc, it) => acc + it.quantity, 0)} uds.)</span>
+                  <button
+                    type="button"
+                    disabled={enviando || verificandoPago}
+                    onClick={() => setPaso('cart')}
+                    className="underline hover:text-[#111313] disabled:opacity-50"
+                  >
+                    Editar
+                  </button>
+                </div>
+
+                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                  {carrito.map((item) => (
+                    <div
+                      key={item.cartItemId}
+                      className="flex items-start justify-between gap-2 p-2 bg-[#FDFCFA] border border-[#EAE5DC] text-xs"
+                    >
+                      <div className="flex items-start gap-2 min-w-0">
+                        <span
+                          className="w-3.5 h-3.5 rounded-full border border-black/20 shrink-0 mt-0.5"
+                          style={{ backgroundColor: item.colorHex }}
+                        />
+                        <div className="min-w-0">
+                          <p className="font-serif font-bold text-[#111313] truncate">{item.name}</p>
+                          <p className="font-mono text-[10px] text-[#8C8C87]">
+                            {formatearEtiquetaTalla(item.size)} · {item.finish} · ×{item.quantity}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="font-mono text-[11px] font-semibold text-[#111313] shrink-0">
+                        ${formatearPrecioCop(item.unitPrice * item.quantity)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-[#EAE5DC] space-y-1.5 font-mono text-[11px]">
+                <div className="flex justify-between text-[#5C5C57]">
+                  <span>Subtotal piezas</span>
+                  <span>${formatearPrecioCop(subtotal)} COP</span>
+                </div>
+                {ahorroTotal > 0 && (
+                  <div className="flex justify-between text-[#B54210] font-semibold">
+                    <span>Ahorro por promociones</span>
+                    <span>-${formatearPrecioCop(ahorroTotal)} COP</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-[#5C5C57]">
+                  <span>Envío ({ZONAS_ENVIO.find((z) => z.id === zonaEnvio)?.label})</span>
+                  <span className={costoEnvio === 0 ? 'text-emerald-700 font-bold' : ''}>
+                    {costoEnvio === 0 ? 'Gratis' : `$${formatearPrecioCop(costoEnvio)} COP`}
+                  </span>
+                </div>
+                <div className="flex justify-between items-baseline pt-2 border-t border-[#EAE5DC] font-serif text-xl font-bold text-[#111313]">
+                  <span>Total a Pagar</span>
+                  <span>${formatearPrecioCop(total)} COP</span>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-1">
+                <button
+                  type="submit"
+                  form="cruda-checkout-form"
+                  disabled={enviando || verificandoPago}
+                  className="w-full py-3 px-4 bg-[#111313] hover:bg-[#2B2D2D] disabled:opacity-50 text-[#FDFCFA] font-mono text-xs uppercase tracking-wider font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Lock className="w-3.5 h-3.5 text-[#B6A17E]" />
+                  <span>
+                    {verificandoPago
+                      ? 'Verificando pago...'
+                      : enviando
+                        ? estadoWompiServidor && !estadoWompiServidor.configured
+                          ? 'Registrando pedido...'
+                          : 'Abriendo Wompi...'
+                        : estadoWompiServidor && !estadoWompiServidor.configured
+                          ? 'Confirmar y Registrar Pedido'
+                          : estadoWompiServidor?.configured && estadoWompiServidor.sandbox
+                            ? 'Pagar con Wompi (Pruebas)'
+                            : 'Pagar Ahora con Wompi'}
+                  </span>
+                </button>
+
                 <button
                   type="button"
-                  onClick={() => alAbrirLegal('terminos')}
-                  className="underline font-medium text-[#111313] hover:text-[#8C7A5E]"
+                  disabled={enviando || verificandoPago}
+                  onClick={manejarCheckoutWhatsapp}
+                  className="w-full py-2.5 px-4 bg-[#25D366] hover:bg-[#20ba5a] disabled:opacity-50 text-[#111313] font-mono text-[11px] uppercase tracking-wider font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
-                  Términos y Condiciones Comerciales
-                </button>{' '}
-                *
-              </span>
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>Coordinar pago por WhatsApp</span>
+                </button>
+              </div>
             </div>
-          </div>
 
-          {errorCheckout && (
-            <div className="p-2.5 bg-red-50 border border-red-300 text-red-700 font-mono text-[11px] space-y-2">
-              <p>{errorCheckout}</p>
-              {urlFallbackWompi && (
-                <a
-                  href={urlFallbackWompi}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-block underline font-bold text-[#111313] hover:text-[#8C7A5E]"
-                >
-                  Abrir pago en Wompi (pestaña directa)
-                </a>
-              )}
-            </div>
-          )}
+            {/* Bloque Compromiso CRUDA (equivalente al Compromiso AliExpress) */}
+            <div className="border border-[#EAE5DC] bg-[#FDFCFA] p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="px-1.5 py-0.5 bg-[#B6A17E]/25 text-[#111313] font-mono text-[9px] uppercase tracking-wider font-bold">
+                  Taller
+                </span>
+                <span className="font-serif text-xs font-bold text-[#111313]">
+                  Compromiso de Calidad CRUDA
+                </span>
+              </div>
 
-          <div className="p-2.5 bg-[#FAF8F5] border border-[#EAE5DC] flex items-center gap-2 text-[11px] font-mono text-[#5C5C57]">
-            <ShieldCheck className="w-4 h-4 text-[#B6A17E] shrink-0" />
-            <span>
-              {estadoWompiServidor && !estadoWompiServidor.configured
-                ? 'Pasarela en línea pendiente: registra tu orden y coordina el pago directo por WhatsApp.'
-                : estadoWompiServidor?.configured && estadoWompiServidor.sandbox
-                  ? 'Wompi en modo pruebas (Sandbox) · Tarjetas de prueba, PSE y Nequi'
-                  : 'Pago protegido con Wompi · Tarjetas, PSE, Nequi y Bancolombia'}
-            </span>
-          </div>
-
-          <div className="pt-2 border-t border-[#EAE5DC] space-y-1">
-            <div className="flex justify-between font-mono text-[11px] text-[#5C5C57]">
-              <span>Envío</span>
-              <span>{costoEnvio === 0 ? 'Gratis' : `$${formatearPrecioCop(costoEnvio)} COP`}</span>
-            </div>
-            <div className="flex justify-between font-serif text-lg font-bold">
-              <span>Total con Envío</span>
-              <span>${formatearPrecioCop(total)} COP</span>
-            </div>
-          </div>
-
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={enviando || verificandoPago}
-              onClick={() => setPaso('cart')}
-              className="w-1/3 py-2.5 border border-[#EAE5DC] font-mono text-xs uppercase disabled:opacity-50"
-            >
-              Volver
-            </button>
-            <button
-              type="submit"
-              disabled={enviando || verificandoPago}
-              className="w-2/3 py-2.5 bg-[#111313] hover:bg-[#2B2D2D] disabled:opacity-50 text-[#FDFCFA] font-mono text-xs uppercase font-bold inline-flex items-center justify-center gap-1.5"
-            >
-              <Lock className="w-3.5 h-3.5 text-[#B6A17E]" />
-              <span>
-                {verificandoPago
-                  ? 'Verificando pago...'
-                  : enviando
-                    ? estadoWompiServidor && !estadoWompiServidor.configured
-                      ? 'Registrando pedido...'
-                      : 'Abriendo Wompi...'
-                    : estadoWompiServidor && !estadoWompiServidor.configured
-                      ? 'Registrar Pedido'
+              <ul className="space-y-2 font-mono text-[10px] text-[#5C5C57]">
+                <li className="flex items-start gap-2">
+                  <PackageCheck className="w-3.5 h-3.5 text-[#8C7A5E] shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-[#111313]">Empaque anti-impacto:</strong> Protección arquitectónica reforzada para piezas de concreto y PLA.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <RefreshCw className="w-3.5 h-3.5 text-[#8C7A5E] shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-[#111313]">Reposición por daños:</strong> Si tu matera llega fisurada en tránsito, la reponemos sin costo.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#8C7A5E] shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-[#111313]">Seguridad & Privacidad:</strong>{' '}
+                    {estadoWompiServidor && !estadoWompiServidor.configured
+                      ? 'Registro de orden seguro y coordinación directa por WhatsApp.'
                       : estadoWompiServidor?.configured && estadoWompiServidor.sandbox
-                        ? 'Pagar con Wompi (Pruebas)'
-                        : 'Pagar con Wompi'}
-              </span>
-            </button>
-          </div>
-        </form>
+                        ? 'Wompi Sandbox · Tarjetas, PSE y Nequi protegidos.'
+                        : 'Pasarela Wompi (Tarjetas, PSE, Nequi, Bancolombia) · Ley 1581/2012.'}
+                  </span>
+                </li>
+              </ul>
+            </div>
+          </aside>
+        </div>
       )}
 
       {paso === 'confirmation' && pedidoCreado && (

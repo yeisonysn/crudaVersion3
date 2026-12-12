@@ -6,11 +6,17 @@ import {
   Image as ImageIcon,
   MessageSquare,
   Minus,
+  PackageCheck,
   Plus,
+  RefreshCw,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Store,
   Tag,
+  Truck,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   ACABADOS_COLORES,
@@ -42,6 +48,7 @@ interface PropiedadesModalProducto {
   alCerrar: () => void;
   alCambiarSeleccionUrl?: (talla: TallaProducto, acabadoId: string) => void;
   alAgregarAlCarrito: (item: Omit<ItemCarrito, 'cartItemId'>) => void;
+  alComprarAhora?: (item: Omit<ItemCarrito, 'cartItemId'>) => void;
   notificar?: (mensaje: string) => void;
 }
 
@@ -52,6 +59,7 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
   alCerrar,
   alCambiarSeleccionUrl,
   alAgregarAlCarrito,
+  alComprarAhora,
   notificar,
 }) => {
   const dialogoRef = useRef<HTMLDialogElement>(null);
@@ -224,9 +232,9 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
     );
   };
 
-  const manejarAgregarCarrito = () => {
-    if (!producto || agotado) return;
-    alAgregarAlCarrito({
+  const construirItemCarrito = (): Omit<ItemCarrito, 'cartItemId'> | null => {
+    if (!producto || agotado) return null;
+    return {
       productId: producto.id,
       sku: `${producto.reference}-${talla}-${acabado.id}`,
       name: producto.name,
@@ -240,20 +248,38 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
       quantity: Math.min(cantidad, stockDisponible),
       isCustomStl: producto.geometryType === 'stl',
       leadTimeDays: producto.leadTimeDays,
-    });
+    };
+  };
+
+  const manejarAgregarCarrito = () => {
+    const item = construirItemCarrito();
+    if (!item) return;
+    alAgregarAlCarrito(item);
     alCerrar();
+  };
+
+  const manejarComprarAhora = () => {
+    const item = construirItemCarrito();
+    if (!item) return;
+    if (alComprarAhora) {
+      alComprarAhora(item);
+    } else {
+      alAgregarAlCarrito(item);
+      alCerrar();
+    }
   };
 
   return (
     <dialog
       ref={dialogoRef}
       onClose={alCerrar}
-      className="w-full max-w-5xl bg-[#FDFCFA] text-[#191B1B] border border-[#111313] p-0 shadow-2xl m-auto"
+      aria-labelledby="cruda-producto-titulo"
+      className="w-[min(96vw,88rem)] max-w-none bg-[#FDFCFA] text-[#191B1B] border border-[#111313] p-0 shadow-2xl inset-0 m-auto"
     >
       {producto && (
-        <div className="grid grid-cols-1 md:grid-cols-12 max-h-[92vh] overflow-y-auto">
-          {/* Columna Izquierda: Foto de Presentación + Visor 3D STL */}
-          <div className="md:col-span-7 min-h-[380px] sm:min-h-[480px] bg-[#141718] border-b md:border-b-0 md:border-r border-[#292B2B] flex flex-col justify-between relative text-[#F1F0EB]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 max-h-[92vh] overflow-y-auto">
+          {/* Columna 1: Foto de Presentación + Visor 3D STL */}
+          <div className="lg:col-span-5 min-h-[380px] sm:min-h-[540px] bg-[#141718] border-b lg:border-b-0 lg:border-r border-[#292B2B] flex flex-col justify-between relative text-[#F1F0EB]">
             <div className="p-3.5 flex items-center justify-between gap-2 z-10 border-b border-[#242829] bg-[#111313]/90 backdrop-blur-sm">
               <div className="inline-flex p-0.5 bg-[#1C2021] border border-[#2E3335]">
                 <button
@@ -506,84 +532,78 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
             </div>
           </div>
 
-          {/* Columna Derecha: Configuración, Precio y Compra */}
-          <div className="md:col-span-5 p-6 sm:p-7 flex flex-col justify-between space-y-6">
-            <div className="space-y-4">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#8C7A5E]">
-                    {producto.reference} · {producto.collection}
-                  </span>
-                  <h2 className="font-serif text-3xl sm:text-[36px] leading-[1.06] tracking-[-0.02em] font-normal text-[#111313] mt-0.5">
-                    {producto.name}
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={alCerrar}
-                  aria-label="Cerrar detalle"
-                  className="p-1.5 border border-[#EAE5DC] hover:border-[#111313] text-[#111313]"
+          {/* Columna 2: Especificaciones, Precio, Talla y Color */}
+          <div className="lg:col-span-4 p-5 sm:p-6 border-b lg:border-b-0 lg:border-r border-[#EAE5DC] space-y-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#8C7A5E]">
+                  {producto.reference} · {producto.collection}
+                </span>
+                <h2
+                  id="cruda-producto-titulo"
+                  className="font-serif text-2xl sm:text-[32px] leading-[1.08] tracking-[-0.02em] font-normal text-[#111313] mt-0.5"
                 >
-                  <X className="w-4 h-4" />
-                </button>
+                  {producto.name}
+                </h2>
               </div>
+              <button
+                type="button"
+                onClick={alCerrar}
+                aria-label="Cerrar detalle"
+                className="lg:hidden p-1.5 border border-[#EAE5DC] hover:border-[#111313] text-[#111313] shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-              <p className="font-sans text-[13px] sm:text-sm text-[#5C5C57] leading-[1.65]">{producto.description}</p>
-
-              <MenuCompartirProducto
-                url={urlProductoActual}
-                titulo={`${producto.name} | CRUDA`}
-                texto={textoCompartirProducto}
-                nombreProducto={producto.name}
-                variante="boton"
-                tema="claro"
-                usarPortal={false}
-                notificar={notificar}
-              />
-
+            {/* Bloque de Precio destacado estilo AliExpress */}
+            <div className={`p-3 border ${descuentoActivo ? 'bg-[#D95D24]/8 border-[#D95D24]/40' : 'bg-[#FAF8F5] border-[#EAE5DC]'}`}>
               {descuentoActivo && (
-                <div className="px-3 py-2 bg-[#D95D24]/10 border border-[#D95D24]/40 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 mb-1.5">
                   <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider font-bold text-[#B54210]">
                     <Tag className="w-3.5 h-3.5" />
                     <span>Promoción activa · -{porcentajeDescuento}% OFF</span>
                   </span>
-                  <span className="font-mono text-[11px] font-semibold text-[#111313]">
-                    Ahorras ${formatearPrecioCop((precioOriginalUnitarioCop - precioUnitarioCop) * cantidad)} COP
+                  <span className="font-mono text-[10px] font-semibold text-[#111313]">
+                    Ahorras ${formatearPrecioCop((precioOriginalUnitarioCop - precioUnitarioCop) * cantidad)}
                   </span>
                 </div>
               )}
-
-              <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
-                <span
-                  className={`px-2 py-0.5 border ${
-                    stockDisponible > 2
-                      ? 'border-emerald-700/30 bg-emerald-50 text-emerald-800'
-                      : stockDisponible > 0
-                        ? 'border-amber-600/40 bg-amber-50 text-amber-800'
-                        : 'border-red-600/40 bg-red-50 text-red-700'
-                  }`}
-                >
-                  {stockDisponible > 2
-                    ? `En stock · ${stockDisponible} disponibles · despacho en ${producto.leadTimeDays} días hábiles`
-                    : stockDisponible > 0
-                      ? `¡Últimas ${stockDisponible} ud(s)! · despacho en ${producto.leadTimeDays} días hábiles`
-                      : producto.variants.length > 1 && varianteActiva
-                        ? `Talla ${varianteActiva.size} agotada · elige otra talla disponible`
-                        : 'Agotado · sin unidades disponibles en inventario'}
+              <div className="flex items-baseline gap-2.5 flex-wrap">
+                <span className="font-serif text-[30px] leading-none tracking-[-0.015em] font-normal text-[#111313]">
+                  ${formatearPrecioCop(precioUnitarioCop)}{' '}
+                  <span className="font-mono text-xs tracking-[0.08em] text-[#8C7A5E]">COP</span>
                 </span>
-                <span className="px-2 py-0.5 border border-[#EAE5DC] bg-[#FAF8F5] text-[#5C5C57]">
-                  {producto.indoorOutdoor}
-                </span>
+                {descuentoActivo && (
+                  <span className="font-mono text-xs text-[#8C8C87] line-through decoration-[#D95D24] decoration-2">
+                    ${formatearPrecioCop(precioOriginalUnitarioCop)} COP
+                  </span>
+                )}
               </div>
+            </div>
 
-              {producto.architecturalNotes && (
-                <div className="p-2.5 bg-[#FAF8F5] border-l-2 border-[#B6A17E] text-[11px] text-[#5C5C57] leading-relaxed">
-                  <span className="block font-mono text-[9px] uppercase tracking-wider text-[#8C7A5E] mb-0.5">
-                    Notas de Taller
-                  </span>
-                  {producto.architecturalNotes}
-                </div>
-              )}
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
+              <span
+                className={`px-2 py-0.5 border ${
+                  stockDisponible > 2
+                    ? 'border-emerald-700/30 bg-emerald-50 text-emerald-800'
+                    : stockDisponible > 0
+                      ? 'border-amber-600/40 bg-amber-50 text-amber-800'
+                      : 'border-red-600/40 bg-red-50 text-red-700'
+                }`}
+              >
+                {stockDisponible > 2
+                  ? `En stock · ${stockDisponible} disponibles · despacho en ${producto.leadTimeDays} días hábiles`
+                  : stockDisponible > 0
+                    ? `¡Últimas ${stockDisponible} ud(s)! · despacho en ${producto.leadTimeDays} días hábiles`
+                    : producto.variants.length > 1 && varianteActiva
+                      ? `Talla ${varianteActiva.size} agotada · elige otra talla disponible`
+                      : 'Agotado · sin unidades disponibles en inventario'}
+              </span>
+              <span className="px-2 py-0.5 border border-[#EAE5DC] bg-[#FAF8F5] text-[#5C5C57]">
+                {producto.indoorOutdoor}
+              </span>
+            </div>
 
               <div>
                 <span className="block font-mono text-[10px] uppercase tracking-wider text-[#111313] mb-2 font-bold">
@@ -748,81 +768,182 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
                 <span className="block font-mono text-[10px] text-[#8C8C87] mt-1.5">{acabado.textureDesc}</span>
               </div>
 
-              <div className="flex items-center gap-3 pt-1">
-                <span className="font-mono text-[10px] uppercase text-[#111313] font-bold">Cantidad:</span>
-                <div className="flex items-center border border-[#EAE5DC]">
-                  <button
-                    type="button"
-                    disabled={agotado || cantidad <= 1}
-                    onClick={() => setCantidad((q) => Math.max(1, q - 1))}
-                    className="px-2.5 py-1 text-xs hover:bg-[#EAE5DC] disabled:opacity-40"
-                    aria-label="Disminuir cantidad"
-                  >
-                    <Minus className="w-3 h-3" />
-                  </button>
-                  <span className="px-3 py-1 font-mono text-xs">{agotado ? 0 : cantidad}</span>
-                  <button
-                    type="button"
-                    disabled={agotado || cantidad >= stockDisponible}
-                    onClick={() => setCantidad((q) => Math.min(stockDisponible, q + 1))}
-                    className="px-2.5 py-1 text-xs hover:bg-[#EAE5DC] disabled:opacity-40"
-                    aria-label="Aumentar cantidad"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
-                </div>
-                {!agotado && (
-                  <span className="font-mono text-[10px] text-[#8C8C87]">
-                    Máx. {stockDisponible} disp.
+              <p className="font-sans text-[13px] text-[#5C5C57] leading-[1.6] pt-1">{producto.description}</p>
+
+              {producto.architecturalNotes && (
+                <div className="p-2.5 bg-[#FAF8F5] border-l-2 border-[#B6A17E] text-[11px] text-[#5C5C57] leading-relaxed">
+                  <span className="block font-mono text-[9px] uppercase tracking-wider text-[#8C7A5E] mb-0.5">
+                    Notas de Taller
                   </span>
-                )}
-              </div>
+                  {producto.architecturalNotes}
+                </div>
+              )}
             </div>
 
-            <div className="pt-4 border-t border-[#EAE5DC] space-y-3">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="font-mono text-[10px] uppercase text-[#8C8C87]">Total</span>
-                <div className="text-right">
-                  {descuentoActivo && (
-                    <div className="flex items-center justify-end gap-1.5 mb-0.5">
-                      <span className="font-mono text-xs text-[#8C8C87] line-through decoration-[#D95D24] decoration-2">
-                        ${formatearPrecioCop(precioOriginalUnitarioCop * cantidad)} COP
+            {/* Columna 3: Buy Box de Pago estilo AliExpress con temática CRUDA */}
+            <aside className="lg:col-span-3 p-5 sm:p-6 bg-[#FAF8F5] flex flex-col justify-between space-y-5">
+              <div className="space-y-4">
+                <div className="flex items-start justify-between gap-2 pb-3 border-b border-[#EAE5DC]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Store className="w-4 h-4 text-[#8C7A5E] shrink-0" />
+                    <div className="min-w-0">
+                      <span className="block font-mono text-[9px] uppercase tracking-widest text-[#8C7A5E]">
+                        Vendido y fabricado por
                       </span>
-                      <span className="px-1.5 py-0.5 bg-[#D95D24] text-[#FDFCFA] font-mono text-[10px] font-bold">
-                        -{porcentajeDescuento}%
+                      <span className="font-serif text-sm font-bold text-[#111313] block truncate">
+                        Taller CRUDA · Bogotá
                       </span>
                     </div>
-                  )}
-                  <span className="font-serif text-[28px] leading-none tracking-[-0.015em] font-normal text-[#111313]">
-                    ${formatearPrecioCop(precioUnitarioCop * cantidad)}{' '}
-                    <span className="font-mono text-xs tracking-[0.08em] text-[#8C7A5E]">COP</span>
-                  </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={alCerrar}
+                    aria-label="Cerrar detalle"
+                    className="hidden lg:inline-flex p-1.5 border border-[#EAE5DC] bg-[#FDFCFA] hover:border-[#111313] text-[#111313] shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Compromiso CRUDA */}
+                <div className="p-3 bg-[#FDFCFA] border border-[#EAE5DC] space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-1.5 py-0.5 bg-[#B6A17E]/25 text-[#111313] font-mono text-[9px] uppercase tracking-wider font-bold">
+                      Taller
+                    </span>
+                    <span className="font-serif text-xs font-bold text-[#111313]">
+                      Compromiso CRUDA
+                    </span>
+                  </div>
+                  <ul className="space-y-2 font-mono text-[10px] text-[#5C5C57]">
+                    <li className="flex items-start gap-2">
+                      <Truck className="w-3.5 h-3.5 text-[#8C7A5E] shrink-0 mt-0.5" />
+                      <span>
+                        <strong className="text-[#111313]">Envío gratis Bogotá</strong> desde $180.000 · Despacho en {producto.leadTimeDays} días hábiles
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <PackageCheck className="w-3.5 h-3.5 text-[#8C7A5E] shrink-0 mt-0.5" />
+                      <span>
+                        <strong className="text-[#111313]">Empaque anti-impacto:</strong> Protección reforzada para concreto y PLA
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <RefreshCw className="w-3.5 h-3.5 text-[#8C7A5E] shrink-0 mt-0.5" />
+                      <span>
+                        <strong className="text-[#111313]">Reposición sin costo</strong> si tu pieza llega con daño en tránsito
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#8C7A5E] shrink-0 mt-0.5" />
+                      <span>
+                        <strong className="text-[#111313]">Pago seguro Wompi:</strong> Tarjetas, PSE y Nequi · Ley 1581/2012
+                      </span>
+                    </li>
+                  </ul>
+                </div>
+
+                {/* Cantidad */}
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="font-mono text-[10px] uppercase text-[#111313] font-bold">Cantidad</span>
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center border border-[#D4CFC5] bg-[#FDFCFA]">
+                      <button
+                        type="button"
+                        disabled={agotado || cantidad <= 1}
+                        onClick={() => setCantidad((q) => Math.max(1, q - 1))}
+                        className="px-2.5 py-1 text-xs hover:bg-[#EAE5DC] disabled:opacity-40"
+                        aria-label="Disminuir cantidad"
+                      >
+                        <Minus className="w-3 h-3" />
+                      </button>
+                      <span className="px-3 py-1 font-mono text-xs">{agotado ? 0 : cantidad}</span>
+                      <button
+                        type="button"
+                        disabled={agotado || cantidad >= stockDisponible}
+                        onClick={() => setCantidad((q) => Math.min(stockDisponible, q + 1))}
+                        className="px-2.5 py-1 text-xs hover:bg-[#EAE5DC] disabled:opacity-40"
+                        aria-label="Aumentar cantidad"
+                      >
+                        <Plus className="w-3 h-3" />
+                      </button>
+                    </div>
+                    {!agotado && (
+                      <span className="font-mono text-[10px] text-[#8C8C87]">
+                        ({stockDisponible} disp.)
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={manejarPedirWhatsapp}
-                  className="py-3 px-4 bg-[#25D366] hover:bg-[#20ba5a] text-[#111313] font-sans text-[11px] uppercase tracking-[0.1em] font-semibold flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <MessageSquare className="w-4 h-4" />
-                  <span>{agotado ? 'Consultar reposición' : 'Pedir por WhatsApp'}</span>
-                </button>
+              <div className="pt-4 border-t border-[#EAE5DC] space-y-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-mono text-[10px] uppercase text-[#8C8C87]">Total</span>
+                  <div className="text-right">
+                    {descuentoActivo && (
+                      <div className="flex items-center justify-end gap-1.5 mb-0.5">
+                        <span className="font-mono text-[11px] text-[#8C8C87] line-through decoration-[#D95D24] decoration-2">
+                          ${formatearPrecioCop(precioOriginalUnitarioCop * cantidad)}
+                        </span>
+                        <span className="px-1.5 py-0.5 bg-[#D95D24] text-[#FDFCFA] font-mono text-[9px] font-bold">
+                          -{porcentajeDescuento}%
+                        </span>
+                      </div>
+                    )}
+                    <span className="font-serif text-[26px] leading-none tracking-[-0.015em] font-normal text-[#111313]">
+                      ${formatearPrecioCop(precioUnitarioCop * cantidad)}{' '}
+                      <span className="font-mono text-[11px] tracking-[0.08em] text-[#8C7A5E]">COP</span>
+                    </span>
+                  </div>
+                </div>
 
-                <button
-                  type="button"
-                  disabled={agotado}
-                  onClick={manejarAgregarCarrito}
-                  className="py-3 px-4 bg-[#111313] hover:bg-[#2B2D2D] disabled:bg-[#D4D0C8] disabled:text-[#706F6A] disabled:cursor-not-allowed text-[#FDFCFA] font-sans text-[11px] uppercase tracking-[0.1em] font-semibold flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <ShoppingBag className="w-4 h-4" />
-                  <span>{agotado ? 'Agotado' : 'Añadir al Carrito'}</span>
-                </button>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    disabled={agotado}
+                    onClick={manejarComprarAhora}
+                    className="w-full py-3 px-4 bg-[#111313] hover:bg-[#2B2D2D] disabled:bg-[#D4D0C8] disabled:text-[#706F6A] disabled:cursor-not-allowed text-[#FDFCFA] font-sans text-[11px] uppercase tracking-[0.12em] font-bold flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Zap className="w-4 h-4 text-[#B6A17E]" />
+                    <span>{agotado ? 'Agotado' : 'Comprar ahora'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={agotado}
+                    onClick={manejarAgregarCarrito}
+                    className="w-full py-2.5 px-3 border border-[#111313] bg-[#FDFCFA] hover:bg-[#111313] hover:text-[#FDFCFA] disabled:border-[#D4D0C8] disabled:bg-[#EAE5DC] disabled:text-[#706F6A] disabled:cursor-not-allowed text-[#111313] font-sans text-[11px] uppercase tracking-[0.08em] font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5" />
+                    <span>{agotado ? 'Sin stock' : 'Añadir al carrito'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={manejarPedirWhatsapp}
+                    className="w-full py-2.5 px-3 bg-[#25D366] hover:bg-[#20ba5a] text-[#111313] font-sans text-[11px] uppercase tracking-[0.08em] font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>{agotado ? 'Consultar reposición' : 'Hablar por WhatsApp'}</span>
+                  </button>
+                </div>
+
+                <div className="pt-1 flex justify-center">
+                  <MenuCompartirProducto
+                    url={urlProductoActual}
+                    titulo={`${producto.name} | CRUDA`}
+                    texto={textoCompartirProducto}
+                    nombreProducto={producto.name}
+                    variante="boton"
+                    tema="claro"
+                    usarPortal={false}
+                    notificar={notificar}
+                  />
+                </div>
               </div>
-            </div>
+            </aside>
           </div>
-        </div>
       )}
     </dialog>
   );

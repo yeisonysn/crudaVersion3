@@ -103,6 +103,7 @@ export function App() {
   }));
   const ultimoTokenUrlSincronizadoRef = useRef<number>(-1);
   const [carritoAbierto, setCarritoAbierto] = useState<boolean>(false);
+  const [pasoInicialCarrito, setPasoInicialCarrito] = useState<'cart' | 'shipping'>('cart');
   const [rastreoAbierto, setRastreoAbierto] = useState<boolean>(false);
   const [adminAbierto, setAdminAbierto] = useState<boolean>(false);
   const [pestanaAdminInicial, setPestanaAdminInicial] = useState<PestanaModalAdmin>('inventario');
@@ -325,6 +326,11 @@ export function App() {
     [agregarAlCarrito, mostrarToast]
   );
 
+  const abrirCarritoEnPaso = useCallback((paso: 'cart' | 'shipping' = 'cart') => {
+    setPasoInicialCarrito(paso);
+    setCarritoAbierto(true);
+  }, []);
+
   const irAColeccion = useCallback(() => {
     document.getElementById('coleccion')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
@@ -509,9 +515,9 @@ export function App() {
         isCustomStl: item.isCustomStl,
         leadTimeDays: 3,
       });
-      setCarritoAbierto(true);
+      abrirCarritoEnPaso('cart');
     },
-    [agregarAlCarrito]
+    [agregarAlCarrito, abrirCarritoEnPaso]
   );
 
   return (
@@ -531,7 +537,7 @@ export function App() {
         <Encabezado
           cantidadCarrito={cantidadTotal}
           alAbrirChatIa={() => setChatIaAbierto(true)}
-          alAbrirCarrito={() => setCarritoAbierto(true)}
+          alAbrirCarrito={() => abrirCarritoEnPaso('cart')}
         />
 
         {adminToken && (
@@ -680,12 +686,21 @@ export function App() {
           alCerrar={cerrarDetalleProducto}
           alCambiarSeleccionUrl={actualizarSeleccionUrlProducto}
           alAgregarAlCarrito={agregarAlCarrito}
+          alComprarAhora={(item) => {
+            agregarAlCarrito(item);
+            cerrarDetalleProducto();
+            abrirCarritoEnPaso('shipping');
+          }}
           notificar={mostrarToast}
         />
 
         <ModalCarrito
           abierto={carritoAbierto}
-          alCerrar={() => setCarritoAbierto(false)}
+          pasoInicial={pasoInicialCarrito}
+          alCerrar={() => {
+            setCarritoAbierto(false);
+            setPasoInicialCarrito('cart');
+          }}
           carrito={carrito}
           zonaEnvio={zonaEnvio}
           alCambiarZonaEnvio={setZonaEnvio}

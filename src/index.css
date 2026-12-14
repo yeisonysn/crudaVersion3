@@ -338,3 +338,16 @@
       inset 0 0 26px -14px rgba(24, 119, 242, 0.20);
   }
 }
+
+/* Icono isométrico 3D girando (solo visual) */
+@keyframes icono-3d-giro {
+  from { transform: perspective(200px) rotateY(0deg); }
+  to   { transform: perspective(200px) rotateY(360deg); }
+}
+.icono-3d-giro {
+  animation: icono-3d-giro 2.8s linear infinite;
+  transform-style: preserve-3d;
+}
+@media (prefers-reduced-motion: reduce) {
+  .icono-3d-giro { animation: none; }
+}

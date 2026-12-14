@@ -314,7 +314,7 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
                       : 'text-[#A7A7A2] hover:text-white'
                   }`}
                 >
-                  <Box className="w-3 h-3" />
+                  <Box className="w-3 h-3 icono-3d-giro" />
                   <span>Visualización 3D{producto.stlUrl ? ' (.STL)' : ''}</span>
                 </button>
               </div>
@@ -523,7 +523,7 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
                 }`}
               >
                 <div className="w-10 h-10 shrink-0 border border-[#2E3335] bg-[#1E2223] flex items-center justify-center">
-                  <Box className="w-4 h-4 text-[#B6A17E]" />
+                  <Box className="w-4 h-4 text-[#B6A17E] icono-3d-giro" />
                 </div>
                 <div className="min-w-0">
                   <span className="block font-mono text-[10px] uppercase tracking-wider text-[#F1F0EB] truncate">

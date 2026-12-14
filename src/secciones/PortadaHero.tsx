@@ -69,7 +69,7 @@ export const PortadaHero: React.FC = () => {
               </div>
             </div>
             <div className="flex items-start gap-3">
-              <Box className="w-5 h-5 text-[#B6A17E] shrink-0 mt-0.5" aria-hidden="true" />
+              <Box className="w-5 h-5 text-[#B6A17E] shrink-0 mt-0.5 icono-3d-giro" aria-hidden="true" />
               <div>
                 <span className="block text-white font-semibold text-xs tracking-wide">Modelos .STL en Vivo</span>
                 <span className="text-[11px] text-[#A8B8C2]">Rotación 360° y Realidad Aumentada</span>

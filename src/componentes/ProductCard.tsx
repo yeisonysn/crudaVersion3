@@ -294,7 +294,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
 
             {indiceActivo === 0 ? (
               <span className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-widest text-[#111313] bg-[#B6A17E] px-2 py-0.5 font-semibold shadow-sm">
-                {producto.stlUrl ? <Box className="w-2.5 h-2.5" /> : <RotateCw className="w-2.5 h-2.5" />}
+                {producto.stlUrl ? <Box className="w-2.5 h-2.5 icono-3d-giro" /> : <RotateCw className="w-2.5 h-2.5" />}
                 <span>{producto.stlUrl ? '3D STL · 360°' : '3D · 360°'}</span>
               </span>
             ) : (

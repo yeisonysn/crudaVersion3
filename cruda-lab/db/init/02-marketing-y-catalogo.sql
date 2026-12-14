@@ -73,6 +73,9 @@ ON CONFLICT (sku) DO UPDATE SET
   semaforo_taller = EXCLUDED.semaforo_taller,
   activo = TRUE;
 
+-- 3b. Desactivar SKUs ficticios de laboratorio para no mezclarlos con el catálogo comercial
+UPDATE productos SET activo = FALSE, semaforo_taller = 'pausado' WHERE sku LIKE 'LAB-%';
+
 -- 4. Columnas de atribución y objeción en cotizaciones
 ALTER TABLE cotizaciones ADD COLUMN IF NOT EXISTS canal_origen TEXT DEFAULT 'web_directo';
 ALTER TABLE cotizaciones ADD COLUMN IF NOT EXISTS origen_content_id TEXT;

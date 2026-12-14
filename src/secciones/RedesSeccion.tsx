@@ -54,7 +54,7 @@ export const RedesSeccion: React.FC = () => {
   return (
     <section
       id="comunidad"
-      className="relative overflow-hidden py-20 bg-[#141718] border-b border-[#292B2B] text-[#F1F0EB]"
+      className="relative overflow-hidden py-20 bg-[#141413] border-b border-[#262421] text-[#F3F0EA]"
     >
       <div className="pointer-events-none absolute inset-0 arch-grid-lines opacity-15" aria-hidden="true" />
       <div

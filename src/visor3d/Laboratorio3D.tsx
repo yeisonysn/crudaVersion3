@@ -274,7 +274,7 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
   return (
     <section
       id="visualizador-3d"
-      className="relative py-20 sm:py-24 bg-[#111313] text-[#F5F5F0] border-y border-white/10 overflow-hidden"
+      className="relative py-20 sm:py-24 bg-[#111110] text-[#F3F0EA] border-y border-[#262421] overflow-hidden"
     >
       <div
         className="absolute inset-0 bg-cover bg-center transition-all duration-700"
@@ -292,12 +292,12 @@ export const Laboratorio3D: React.FC<PropiedadesLaboratorio3D> = ({
 
       <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col items-center text-center max-w-4xl mx-auto mb-10 sm:mb-12">
-          <div className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.25em] text-[#D5DFE5] mb-3">
-            <Sparkles className="w-3.5 h-3.5 text-[#D95D24]" aria-hidden="true" />
+          <div className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.25em] text-[#D2BC9B] mb-3">
+            <Sparkles className="w-3.5 h-3.5 text-[#D2BC9B]" aria-hidden="true" />
             <span>Estudio 3D en Tiempo Real · Catálogo STL</span>
           </div>
-          <h2 className="font-serif text-4xl sm:text-6xl leading-[1.02] tracking-[-0.02em] font-normal text-white drop-shadow">
-            Materas <em className="italic text-[#C4CFD6]">en tu ambiente</em>
+          <h2 className="font-serif text-4xl sm:text-5xl leading-[1.04] tracking-[-0.02em] font-normal text-[#F3F0EA] drop-shadow">
+            Materas <em className="italic text-[#D2BC9B]">en tu ambiente</em>
           </h2>
 
           <SelectorEscenarios

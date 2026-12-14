@@ -1,1 +1,371 @@
-[]
+[
+  {
+    "id": "ord_1797272880760",
+    "orderNumber": "CRU-2026-876228",
+    "storeId": "store_cruda_main",
+    "idempotencyKey": "sim-compra-yeison-2026-12-14-03",
+    "customer": {
+      "fullName": "Yeison Prueba Cliente",
+      "email": "yeisonysn@gmail.com",
+      "phone": "3043895930",
+      "city": "Bogotá D.C.",
+      "address": "Calle 85 # 14-32",
+      "addressReference": "Portería edificio CRUDA",
+      "notes": "Simulación de compra de prueba para verificar bandeja Gmail",
+      "acceptedPrivacyPolicy": true,
+      "acceptedTerms": true
+    },
+    "shippingMethod": "Bogotá D.C. y Sabana (Huacal Estructural)",
+    "shippingZone": "BOGOTA",
+    "shippingCost": 25000,
+    "subtotal": 8000,
+    "taxIncluded": 5269,
+    "total": 33000,
+    "paymentMethod": "Wompi",
+    "paymentReference": "CRU-2026-876228",
+    "status": "PENDING_PAYMENT",
+    "items": [
+      {
+        "productId": "cr-001",
+        "sku": "CR-001-S-CEM",
+        "name": "Cilindro Puro Bisel 45°",
+        "size": "S",
+        "finish": "Gris Cemento Puro",
+        "colorHex": "#A7A7A2",
+        "unitPrice": 8000,
+        "quantity": 1,
+        "isCustomStl": false,
+        "leadTimeDays": 3
+      }
+    ],
+    "history": [
+      {
+        "fromStatus": null,
+        "toStatus": "PENDING_PAYMENT",
+        "changedBy": "SYSTEM",
+        "note": "Orden creada y pendiente de pago en Wompi.",
+        "timestamp": "2026-12-14T18:28:00.759Z"
+      }
+    ],
+    "stockDescontado": true,
+    "stockRestaurado": false,
+    "createdAt": "2026-12-14T18:28:00.759Z",
+    "updatedAt": "2026-12-14T18:28:00.759Z"
+  },
+  {
+    "id": "ord_1797036799160",
+    "orderNumber": "CRU-2026-879435",
+    "storeId": "store_cruda_main",
+    "idempotencyKey": "ord-1797036799013-7lgr7cl1",
+    "customer": {
+      "fullName": "Yeison vargas",
+      "email": "yeisonysn@gmail.com",
+      "phone": "3001234567",
+      "city": "Bogotá D.C.",
+      "address": "Calle 85 # 15-20",
+      "addressReference": "",
+      "locationConfirmed": true,
+      "notes": "",
+      "acceptedPrivacyPolicy": true,
+      "acceptedTerms": true,
+      "lat": 4.632024,
+      "lng": -74.192722
+    },
+    "shippingMethod": "Bogotá D.C. y Sabana (Huacal Estructural)",
+    "shippingZone": "BOGOTA",
+    "shippingCost": 25000,
+    "subtotal": 192000,
+    "taxIncluded": 34647,
+    "total": 217000,
+    "paymentMethod": "WOMPI",
+    "paymentReference": "CRU-2026-879435",
+    "status": "PENDING_PAYMENT",
+    "items": [
+      {
+        "productId": "cr-004",
+        "sku": "CR-004-M-blanco-mineral",
+        "name": "Vasija Biomórfica Nervada",
+        "size": "M",
+        "finish": "Blanco Mineral Calizo",
+        "colorHex": "#E6E4DD",
+        "unitPrice": 57000,
+        "quantity": 1,
+        "isCustomStl": false,
+        "leadTimeDays": 5
+      },
+      {
+        "productId": "mat-cruda-stl-01",
+        "sku": "STL-L-01-M-cemento-natural",
+        "name": "Monolito Piramidal Truncado (STL)",
+        "size": "M",
+        "finish": "Gris Cemento Puro",
+        "colorHex": "#A7A7A2",
+        "unitPrice": 45000,
+        "quantity": 1,
+        "isCustomStl": true,
+        "leadTimeDays": 3
+      },
+      {
+        "productId": "mat-cruda-stl-01",
+        "sku": "STL-L-01-S-cemento-natural",
+        "name": "Monolito Piramidal Truncado (STL)",
+        "size": "S",
+        "finish": "Gris Cemento Puro",
+        "colorHex": "#A7A7A2",
+        "unitPrice": 10000,
+        "quantity": 1,
+        "isCustomStl": true,
+        "leadTimeDays": 3
+      },
+      {
+        "productId": "cr-004",
+        "sku": "CR-004-S-blanco-mineral",
+        "name": "Vasija Biomórfica Nervada",
+        "size": "S",
+        "finish": "Blanco Mineral Calizo",
+        "colorHex": "#E6E4DD",
+        "unitPrice": 25000,
+        "quantity": 1,
+        "isCustomStl": false,
+        "leadTimeDays": 5
+      },
+      {
+        "productId": "cr-001",
+        "sku": "CR-001-M-grafito-profundo",
+        "name": "Cilindro Puro Bisel 45°",
+        "size": "M",
+        "finish": "Grafito Brutalista",
+        "colorHex": "#292B2B",
+        "unitPrice": 55000,
+        "quantity": 1,
+        "isCustomStl": false,
+        "leadTimeDays": 3
+      }
+    ],
+    "history": [
+      {
+        "fromStatus": null,
+        "toStatus": "PENDING_PAYMENT",
+        "changedBy": "SYSTEM",
+        "note": "Orden creada y pendiente de pago en Wompi.",
+        "timestamp": "2026-12-12T00:53:19.156Z"
+      }
+    ],
+    "stockDescontado": true,
+    "stockRestaurado": false,
+    "createdAt": "2026-12-12T00:53:19.156Z",
+    "updatedAt": "2026-12-12T00:53:19.156Z"
+  },
+  {
+    "id": "ord_1797031388423",
+    "orderNumber": "CRU-2026-630320",
+    "storeId": "store_cruda_main",
+    "idempotencyKey": "ord-1797031388352-ofnutwti",
+    "customer": {
+      "fullName": "Chucho Prueba Fallback",
+      "email": "chucho@ejemplo.com",
+      "phone": "3001234567",
+      "city": "Bogotá D.C.",
+      "address": "Calle 85 # 15-20",
+      "addressReference": "Apto 302 Torre B",
+      "locationConfirmed": false,
+      "notes": "",
+      "acceptedPrivacyPolicy": true,
+      "acceptedTerms": true
+    },
+    "shippingMethod": "Bogotá D.C. y Sabana (Huacal Estructural)",
+    "shippingZone": "BOGOTA",
+    "shippingCost": 25000,
+    "subtotal": 60000,
+    "taxIncluded": 13571,
+    "total": 85000,
+    "paymentMethod": "WOMPI",
+    "paymentReference": "CRU-2026-630320",
+    "status": "PENDING_PAYMENT",
+    "items": [
+      {
+        "productId": "mat-cruda-stl-01",
+        "sku": "STL-L-01-M-E6E4DD",
+        "name": "Monolito Piramidal Truncado (STL)",
+        "size": "M",
+        "finish": "Blanco Mineral Calizo",
+        "colorHex": "#E6E4DD",
+        "unitPrice": 60000,
+        "quantity": 1,
+        "isCustomStl": true,
+        "leadTimeDays": 3
+      }
+    ],
+    "history": [
+      {
+        "fromStatus": null,
+        "toStatus": "PENDING_PAYMENT",
+        "changedBy": "SYSTEM",
+        "note": "Orden creada y pendiente de pago en Wompi.",
+        "timestamp": "2026-12-11T23:23:08.421Z"
+      }
+    ],
+    "stockDescontado": true,
+    "stockRestaurado": false,
+    "createdAt": "2026-12-11T23:23:08.421Z",
+    "updatedAt": "2026-12-11T23:23:08.421Z"
+  },
+  {
+    "id": "ord_1797031246244",
+    "orderNumber": "CRU-2026-236814",
+    "storeId": "store_cruda_main",
+    "idempotencyKey": "ord-1797031245957-zmo3gma5",
+    "customer": {
+      "fullName": "Chucho Prueba Mapa",
+      "email": "chucho@ejemplo.com",
+      "phone": "3001234567",
+      "city": "Bogotá D.C.",
+      "address": "Calle 85 # 15-20",
+      "addressReference": "Apto 302 Torre B",
+      "locationConfirmed": true,
+      "notes": "",
+      "acceptedPrivacyPolicy": true,
+      "acceptedTerms": true,
+      "lat": 4.66456,
+      "lng": -74.046927
+    },
+    "shippingMethod": "Bogotá D.C. y Sabana (Huacal Estructural)",
+    "shippingZone": "BOGOTA",
+    "shippingCost": 25000,
+    "subtotal": 35000,
+    "taxIncluded": 9580,
+    "total": 60000,
+    "paymentMethod": "WOMPI",
+    "paymentReference": "CRU-2026-236814",
+    "status": "PENDING_PAYMENT",
+    "items": [
+      {
+        "productId": "cr-001",
+        "sku": "CR-001-M-cemento-natural",
+        "name": "Cilindro Puro Bisel 45°",
+        "size": "M",
+        "finish": "Gris Cemento Puro",
+        "colorHex": "#A7A7A2",
+        "unitPrice": 35000,
+        "quantity": 1,
+        "isCustomStl": false,
+        "leadTimeDays": 3
+      }
+    ],
+    "history": [
+      {
+        "fromStatus": null,
+        "toStatus": "PENDING_PAYMENT",
+        "changedBy": "SYSTEM",
+        "note": "Orden creada y pendiente de pago en Wompi.",
+        "timestamp": "2026-12-11T23:20:46.235Z"
+      }
+    ],
+    "stockDescontado": true,
+    "stockRestaurado": false,
+    "createdAt": "2026-12-11T23:20:46.235Z",
+    "updatedAt": "2026-12-11T23:20:46.235Z"
+  },
+  {
+    "id": "ord_1797027423282",
+    "orderNumber": "CRU-2026-744030",
+    "storeId": "store_cruda_main",
+    "idempotencyKey": "ord-1797027423213-532w97fc",
+    "customer": {
+      "fullName": "Chucho",
+      "email": "chucho@ejemplo.com",
+      "phone": "1234",
+      "city": "Bogotá D.C.",
+      "address": "Calle siempre chucho",
+      "notes": "",
+      "acceptedPrivacyPolicy": true,
+      "acceptedTerms": true
+    },
+    "shippingMethod": "Bogotá D.C. y Sabana (Huacal Estructural)",
+    "shippingZone": "BOGOTA",
+    "shippingCost": 25000,
+    "subtotal": 35000,
+    "taxIncluded": 9580,
+    "total": 60000,
+    "paymentMethod": "WOMPI",
+    "paymentReference": "CRU-2026-744030",
+    "status": "PENDING_PAYMENT",
+    "items": [
+      {
+        "productId": "cr-001",
+        "sku": "CR-001-M-cemento-natural",
+        "name": "Cilindro Puro Bisel 45°",
+        "size": "M",
+        "finish": "Gris Cemento Puro",
+        "colorHex": "#A7A7A2",
+        "unitPrice": 35000,
+        "quantity": 1,
+        "isCustomStl": false,
+        "leadTimeDays": 3
+      }
+    ],
+    "history": [
+      {
+        "fromStatus": null,
+        "toStatus": "PENDING_PAYMENT",
+        "changedBy": "SYSTEM",
+        "note": "Orden creada y pendiente de pago en Wompi.",
+        "timestamp": "2026-12-11T22:17:03.281Z"
+      }
+    ],
+    "stockDescontado": true,
+    "stockRestaurado": false,
+    "createdAt": "2026-12-11T22:17:03.281Z",
+    "updatedAt": "2026-12-11T22:17:03.281Z"
+  },
+  {
+    "id": "ord_1796603449431",
+    "orderNumber": "CRU-2026-482665",
+    "storeId": "store_cruda_main",
+    "idempotencyKey": "ord-1796603448525-7af0zalg",
+    "customer": {
+      "fullName": "pepito",
+      "email": "yeison@gmail.com",
+      "phone": "32654165",
+      "city": "Bogotá D.C.",
+      "address": "calle59 sur 92",
+      "notes": "",
+      "acceptedPrivacyPolicy": true,
+      "acceptedTerms": true
+    },
+    "shippingMethod": "Bogotá D.C. y Sabana (Huacal Estructural)",
+    "shippingZone": "BOGOTA",
+    "shippingCost": 25000,
+    "subtotal": 230000,
+    "taxIncluded": 40714,
+    "total": 255000,
+    "paymentMethod": "WOMPI",
+    "paymentReference": "CRU-2026-482665",
+    "status": "PENDING_PAYMENT",
+    "items": [
+      {
+        "productId": "mat-cruda-stl-01",
+        "sku": "STL-L-01-M-E6E4DD",
+        "name": "Monolito Piramidal Truncado (STL)",
+        "size": "M",
+        "finish": "Blanco Mineral Calizo",
+        "colorHex": "#E6E4DD",
+        "unitPrice": 230000,
+        "quantity": 1,
+        "isCustomStl": true,
+        "leadTimeDays": 10
+      }
+    ],
+    "history": [
+      {
+        "fromStatus": null,
+        "toStatus": "PENDING_PAYMENT",
+        "changedBy": "SYSTEM",
+        "note": "Orden creada y pendiente de pago en Wompi.",
+        "timestamp": "2026-12-07T00:30:49.426Z"
+      }
+    ],
+    "createdAt": "2026-12-07T00:30:49.426Z",
+    "updatedAt": "2026-12-07T00:30:49.426Z"
+  }
+]

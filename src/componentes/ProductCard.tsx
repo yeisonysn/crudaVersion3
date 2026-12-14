@@ -226,7 +226,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
         }
       }}
       aria-label={`Ver detalle de ${producto.name}`}
-      className="group relative overflow-hidden border border-[#2A2E30] bg-[#181B1C] p-5 flex flex-col justify-between cursor-pointer hover:border-[#B6A17E] transition-all hover:shadow-lg text-left"
+      className="group relative overflow-hidden border border-[#282623] bg-[#191919] rounded-[6px] p-4 sm:p-5 flex flex-col justify-between cursor-pointer hover:border-[#D2BC9B]/65 transition-all hover:shadow-xl text-left"
     >
       {descuentoActivo && (
         <div
@@ -244,7 +244,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
           inicioPunteroRef.current = { x: e.clientX, y: e.clientY };
           ignorarProximoClickRef.current = false;
         }}
-        className="w-full aspect-[4/3] bg-[#161818] border border-[#2A2E30] mb-5 overflow-hidden relative flex items-center justify-center"
+        className="w-full aspect-[5/4] bg-[#141413] border border-[#24221F] rounded-[4px] mb-4 overflow-hidden relative flex items-center justify-center"
       >
         {indiceActivo === 0 ? (
           <>
@@ -293,7 +293,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
             </span>
 
             {indiceActivo === 0 ? (
-              <span className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-widest text-[#111313] bg-[#B6A17E] px-2 py-0.5 font-semibold shadow-sm">
+              <span className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-widest text-[#111110] bg-[#D2BC9B] px-2 py-0.5 rounded-[2px] font-semibold shadow-sm">
                 {producto.stlUrl ? <Box className="w-2.5 h-2.5 icono-3d-giro" /> : <RotateCw className="w-2.5 h-2.5" />}
                 <span>{producto.stlUrl ? '3D STL · 360°' : '3D · 360°'}</span>
               </span>
@@ -404,8 +404,8 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
         </div>
       </div>
 
-      <div className="space-y-1.5 mb-4">
-        <h3 className="font-serif text-[23px] leading-[1.15] tracking-[-0.015em] font-normal text-[#F1F0EB] group-hover:text-[#B6A17E] transition-colors">
+      <div className="space-y-2 mb-4">
+        <h3 className="font-serif text-[21px] leading-[1.2] tracking-[-0.015em] font-normal text-[#F3F0EA] group-hover:text-[#D2BC9B] transition-colors">
           {producto.name}
         </h3>
 
@@ -534,21 +534,37 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
         </div>
       </div>
 
-      <div className="pt-3 border-t border-[#2A2E30] flex items-center justify-between gap-2">
-        <div className="flex flex-col min-w-0">
-          {descuentoActivo && (
-            <div className="flex items-center gap-1.5">
-              <span className="font-mono text-[11px] text-[#8C8C87] line-through decoration-[#D95D24] decoration-2">
-                ${formatearPrecioCop(precioOriginal)}
-              </span>
-              <span className="px-1.5 py-0.5 bg-[#D95D24]/20 border border-[#D95D24]/50 text-[#F38C5C] font-mono text-[9px] font-bold">
-                -{porcentajeDescuento}%
-              </span>
-            </div>
-          )}
-          <span className="font-serif text-[22px] tracking-[-0.01em] font-normal text-[#F1F0EB] truncate">
-            ${formatearPrecioCop(precioFinal)}{' '}
-            <span className="font-mono text-[10px] tracking-[0.08em] text-[#A7A7A2] font-normal">COP</span>
+      <div className="pt-3.5 border-t border-[#262421] space-y-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <div className="flex flex-col min-w-0">
+            {descuentoActivo && (
+              <div className="flex items-center gap-1.5">
+                <span className="font-mono text-[11px] text-[#78736A] line-through decoration-[#D95D24] decoration-2">
+                  ${formatearPrecioCop(precioOriginal)}
+                </span>
+                <span className="px-1.5 py-0.5 bg-[#D95D24]/20 border border-[#D95D24]/50 text-[#F38C5C] font-mono text-[9px] font-bold">
+                  -{porcentajeDescuento}%
+                </span>
+              </div>
+            )}
+            <span className="font-serif text-[22px] tracking-[-0.01em] font-normal text-[#F3F0EA] truncate">
+              ${formatearPrecioCop(precioFinal)}{' '}
+              <span className="font-sans text-[11px] tracking-[0.06em] text-[#9A948A] font-normal">COP</span>
+            </span>
+          </div>
+
+          <span className="inline-flex items-center gap-1.5 font-sans text-[11px] text-[#A8A298] shrink-0">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                varianteAgotada
+                  ? 'bg-red-400'
+                  : stockVariante <= 2
+                    ? 'bg-amber-400'
+                    : 'bg-emerald-400'
+              }`}
+              aria-hidden="true"
+            />
+            <span>{varianteAgotada ? 'Agotado' : 'Disponible'}</span>
           </span>
         </div>
 
@@ -556,7 +572,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
           <div
             onClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
-            className="flex items-center gap-1.5 shrink-0"
+            className="flex items-center gap-2"
           >
             <button
               type="button"
@@ -565,10 +581,10 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                 e.stopPropagation();
                 alComprarRapido(producto, varianteActiva, acabadoActivo);
               }}
-              className="px-3 py-1.5 bg-[#B6A17E] hover:bg-[#C7B390] disabled:bg-[#2A2E30] disabled:text-[#8C8C87] disabled:cursor-not-allowed text-[#111313] font-mono text-[10px] uppercase tracking-wider font-bold inline-flex items-center gap-1 transition-colors"
+              className="flex-1 py-2.5 px-3 bg-[#D2BC9B] hover:bg-[#E2D0B4] disabled:bg-[#2A2825] disabled:text-[#78736A] disabled:cursor-not-allowed text-[#111110] font-sans text-xs font-semibold rounded-[4px] inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <ShoppingBag className="w-3 h-3" />
-              <span>{varianteAgotada ? 'Agotada' : 'Añadir'}</span>
+              <ShoppingBag className="w-3.5 h-3.5" />
+              <span>{varianteAgotada ? 'Agotada' : 'Agregar al carrito'}</span>
             </button>
             <MenuCompartirProducto
               url={construirUrlPublicaProducto(producto.slug, {
@@ -591,13 +607,13 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
               }}
               title="Ver detalle y 3D"
               aria-label={`Ver detalle y 3D de ${producto.name}`}
-              className="min-w-[28px] min-h-[28px] p-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#B6A17E] transition-colors"
+              className="w-9 h-9 rounded-[4px] border border-[#2D2A26] hover:border-[#D2BC9B] text-[#D2BC9B] flex items-center justify-center transition-colors shrink-0"
             >
-              <ArrowUpRight className="w-3.5 h-3.5" />
+              <ArrowUpRight className="w-4 h-4" />
             </button>
           </div>
         ) : (
-          <span className="font-sans text-[11px] font-medium uppercase tracking-[0.1em] text-[#B6A17E] group-hover:translate-x-1 transition-transform flex items-center gap-1 shrink-0">
+          <span className="font-sans text-[11px] font-medium uppercase tracking-[0.1em] text-[#D2BC9B] group-hover:translate-x-1 transition-transform flex items-center gap-1 shrink-0">
             <span>Ver &amp; 3D</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
           </span>

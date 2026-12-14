@@ -81,6 +81,7 @@ export interface RespuestaPedido {
     lat?: number;
     lng?: number;
     locationConfirmed?: boolean;
+    notes?: string;
   };
   items: Array<{
     sku: string;

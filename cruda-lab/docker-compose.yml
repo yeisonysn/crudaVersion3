@@ -48,7 +48,10 @@ services:
       TZ: ${GENERIC_TIMEZONE}
       META_VERIFY_TOKEN: ${META_VERIFY_TOKEN:-cruda_meta_verify_2026}
       META_IG_ACCESS_TOKEN: ${META_IG_ACCESS_TOKEN:-}
-      CRUDA_WEB_URL: ${CRUDA_WEB_URL:-https://cruda.vercel.app}
+      META_APP_SECRET: ${META_APP_SECRET:-}
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-}
+      CRUDA_API_URL: ${CRUDA_API_URL:-http://host.docker.internal:4000}
+      CRUDA_WEB_URL: ${CRUDA_WEB_URL:-https://cruda-kappa.vercel.app}
     volumes:
       - n8n_data:/home/node/.n8n
       - ./local-files:/files # Carpeta compartida para STL y PDFs exportables a Google Drive

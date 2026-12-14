@@ -1,5 +1,507 @@
 [
   {
+    "id": "cr-001",
+    "storeId": "store_cruda_main",
+    "sku": "CR-001",
+    "referencia": "CR-001",
+    "slug": "cilindro-puro-cr-001",
+    "nombre": "Cilindro Puro Bisel 45°",
+    "subtitulo": "Sección áurea con chaflán superior de precisión",
+    "descripcion": "Contenedor monolítico vaciado en concreto de ultra-alto desempeño (UHPC). Su borde superior presenta un bisel continuo a 45° que proyecta un anillo de sombra nítida bajo iluminación cenital.",
+    "notasArquitectonicas": "Espesor de pared constante de 18 mm. Base elevada 6 mm con apoyos de neopreno de alta densidad para proteger pisos de madera o mármol.",
+    "precio": 35000,
+    "descuentoActivo": false,
+    "porcentajeDescuento": 0,
+    "color": "#A7A7A2",
+    "coloresDisponibles": [
+      "cemento-natural",
+      "blanco-mineral",
+      "grafito-profundo"
+    ],
+    "categoria": "Serie Monolítica",
+    "dimensiones": "Ø 28 × H 32 cm",
+    "pesoKg": 7.8,
+    "bajoPedido": false,
+    "tiempoFabricacionDias": 3,
+    "stock": 8,
+    "isActive": true,
+    "deletedAt": null,
+    "geometryType": "cylinder",
+    "esBaseCatalogo": true,
+    "variantes": [
+      {
+        "size": "S",
+        "label": "Escala S — Mesa / Estudio",
+        "dimensions": "Ø 18 × H 20 cm",
+        "weightKg": 3.4,
+        "priceCop": 8000,
+        "stock": 3,
+        "stockByColor": {
+          "cemento-natural": 1,
+          "blanco-mineral": 1,
+          "grafito-profundo": 1
+        },
+        "skuSuffix": "S"
+      },
+      {
+        "size": "M",
+        "label": "Escala M — Piso / Rincón",
+        "dimensions": "Ø 28 × H 32 cm",
+        "weightKg": 7.8,
+        "priceCop": 35000,
+        "stock": 2,
+        "stockByColor": {
+          "cemento-natural": 0,
+          "blanco-mineral": 1,
+          "grafito-profundo": 1
+        },
+        "skuSuffix": "M"
+      },
+      {
+        "size": "L",
+        "label": "Escala L — Monumental",
+        "dimensions": "Ø 42 × H 48 cm",
+        "weightKg": 18.5,
+        "priceCop": 60000,
+        "stock": 3,
+        "stockByColor": {
+          "cemento-natural": 1,
+          "blanco-mineral": 1,
+          "grafito-profundo": 1
+        },
+        "skuSuffix": "L"
+      }
+    ],
+    "imagen": "demo-matera-estudio.jpg",
+    "imagenUrl": "/demo-matera-estudio.jpg",
+    "imagenes": [
+      "demo-matera-estudio.jpg",
+      "demo-matera-ambiente.jpg"
+    ],
+    "imagenesUrls": [
+      "/demo-matera-estudio.jpg",
+      "/demo-matera-ambiente.jpg"
+    ],
+    "creadoEn": "2026-10-01T00:00:00.000Z"
+  },
+  {
+    "id": "cr-002",
+    "storeId": "store_cruda_main",
+    "sku": "CR-002",
+    "referencia": "CR-002",
+    "slug": "prisma-facetado-cr-002",
+    "nombre": "Prisma Facetado Octogonal",
+    "subtitulo": "Geometría de aristas vivas y descomposición lumínica",
+    "descripcion": "Ocho caras planas convergen en aristas tensas logradas mediante moldes elastoméricos de grado industrial. Cada plano captura un gradiente distinto de luz natural a lo largo del día.",
+    "notasArquitectonicas": "Reforzado con microfibra alcalirresistente (AR-Glass). Ideal para cactus columnares, euphorbias y especies de porte escultórico.",
+    "precio": 40000,
+    "descuentoActivo": false,
+    "porcentajeDescuento": 0,
+    "color": "#292B2B",
+    "coloresDisponibles": [
+      "cemento-natural",
+      "grafito-profundo"
+    ],
+    "categoria": "Serie Facetada",
+    "dimensiones": "Ø 32 × H 36 cm",
+    "pesoKg": 9.6,
+    "bajoPedido": false,
+    "tiempoFabricacionDias": 4,
+    "stock": 7,
+    "isActive": true,
+    "deletedAt": null,
+    "geometryType": "octagon",
+    "esBaseCatalogo": true,
+    "variantes": [
+      {
+        "size": "S",
+        "label": "Escala S — Consola",
+        "dimensions": "Ø 20 × H 22 cm",
+        "weightKg": 4.1,
+        "priceCop": 9000,
+        "stock": 2,
+        "stockByColor": {
+          "grafito-profundo": 1,
+          "cemento-natural": 1
+        },
+        "skuSuffix": "S"
+      },
+      {
+        "size": "M",
+        "label": "Escala M — Interior / Piso",
+        "dimensions": "Ø 32 × H 36 cm",
+        "weightKg": 9.6,
+        "priceCop": 40000,
+        "stock": 3,
+        "stockByColor": {
+          "grafito-profundo": 2,
+          "cemento-natural": 1
+        },
+        "skuSuffix": "M"
+      },
+      {
+        "size": "L",
+        "label": "Escala L — Galería",
+        "dimensions": "Ø 46 × H 54 cm",
+        "weightKg": 22,
+        "priceCop": 65000,
+        "stock": 2,
+        "stockByColor": {
+          "grafito-profundo": 1,
+          "cemento-natural": 1
+        },
+        "skuSuffix": "L"
+      }
+    ],
+    "imagen": "demo-matera-estudio.jpg",
+    "imagenUrl": "/demo-matera-estudio.jpg",
+    "imagenes": [
+      "demo-matera-estudio.jpg",
+      "demo-matera-ambiente.jpg"
+    ],
+    "imagenesUrls": [
+      "/demo-matera-estudio.jpg",
+      "/demo-matera-ambiente.jpg"
+    ],
+    "creadoEn": "2026-10-01T00:00:00.000Z"
+  },
+  {
+    "id": "cr-003",
+    "storeId": "store_cruda_main",
+    "sku": "CR-003",
+    "referencia": "CR-003",
+    "slug": "terrazo-mineral-cr-003",
+    "nombre": "Cono Invertido Terrazo Andino",
+    "subtitulo": "Agregado expuesto de cuarzo y basalto pulido al diamante",
+    "descripcion": "Silueta troncocónica de estabilidad visual imponente. Tras 14 días de fraguado inicial, la superficie se desbasta manualmente con discos diamantados hasta grano 3000 para revelar la granulometría de cuarzos andinos.",
+    "notasArquitectonicas": "Cada pieza presenta un patrón geológico irrepetible. Sellado hidrofóbico y oleofóbico de grado museográfico.",
+    "precio": 48000,
+    "descuentoActivo": false,
+    "porcentajeDescuento": 0,
+    "color": "#D5C8B5",
+    "coloresDisponibles": [
+      "cemento-natural",
+      "arena-caliza"
+    ],
+    "categoria": "Terrazo Andino",
+    "dimensiones": "Ø 35 × H 40 cm",
+    "pesoKg": 11.4,
+    "bajoPedido": false,
+    "tiempoFabricacionDias": 3,
+    "stock": 0,
+    "isActive": true,
+    "deletedAt": null,
+    "geometryType": "cone",
+    "esBaseCatalogo": true,
+    "variantes": [
+      {
+        "size": "S",
+        "label": "Escala S — Sobremesa",
+        "dimensions": "Ø 22 × H 24 cm",
+        "weightKg": 5.2,
+        "priceCop": 11000,
+        "stock": 0,
+        "stockByColor": {
+          "arena-caliza": 0,
+          "cemento-natural": 0
+        },
+        "skuSuffix": "S"
+      },
+      {
+        "size": "M",
+        "label": "Escala M — Sala / Lobby",
+        "dimensions": "Ø 35 × H 40 cm",
+        "weightKg": 11.4,
+        "priceCop": 48000,
+        "stock": 0,
+        "stockByColor": {
+          "arena-caliza": 0,
+          "cemento-natural": 0
+        },
+        "skuSuffix": "M"
+      },
+      {
+        "size": "L",
+        "label": "Escala L — Atrio",
+        "dimensions": "Ø 50 × H 58 cm",
+        "weightKg": 26.5,
+        "priceCop": 72000,
+        "stock": 0,
+        "stockByColor": {
+          "arena-caliza": 0,
+          "cemento-natural": 0
+        },
+        "skuSuffix": "L"
+      }
+    ],
+    "imagen": "demo-matera-estudio.jpg",
+    "imagenUrl": "/demo-matera-estudio.jpg",
+    "imagenes": [
+      "demo-matera-estudio.jpg",
+      "demo-matera-ambiente.jpg"
+    ],
+    "imagenesUrls": [
+      "/demo-matera-estudio.jpg",
+      "/demo-matera-ambiente.jpg"
+    ],
+    "creadoEn": "2026-10-01T00:00:00.000Z"
+  },
+  {
+    "id": "cr-004",
+    "storeId": "store_cruda_main",
+    "sku": "CR-004",
+    "referencia": "CR-004",
+    "slug": "escultura-organica-cr-004",
+    "nombre": "Vasija Biomórfica Nervada",
+    "subtitulo": "Curvatura continua con estrías verticales de bajo relieve",
+    "descripcion": "Diálogo entre la rigidez pétrea del concreto y la fluidez orgánica del barro cocido tradicional. Sus acanaladuras verticales estilizan la silueta y acentúan la textura mineral táctil.",
+    "notasArquitectonicas": "Curado húmedo prolongado de 28 días para garantizar cero fisuración por retracción hidráulica en las nervaduras.",
+    "precio": 42000,
+    "descuentoActivo": false,
+    "porcentajeDescuento": 0,
+    "color": "#E6E4DD",
+    "coloresDisponibles": [
+      "blanco-mineral",
+      "arena-caliza",
+      "verde-oliva"
+    ],
+    "categoria": "Serie Biomórfica",
+    "dimensiones": "Ø 34 × H 38 cm",
+    "pesoKg": 10.2,
+    "bajoPedido": false,
+    "tiempoFabricacionDias": 5,
+    "stock": 3,
+    "isActive": true,
+    "deletedAt": null,
+    "geometryType": "organic",
+    "esBaseCatalogo": true,
+    "variantes": [
+      {
+        "size": "S",
+        "label": "Escala S — Íntima",
+        "dimensions": "Ø 20 × H 25 cm",
+        "weightKg": 4.5,
+        "priceCop": 10000,
+        "stock": 1,
+        "stockByColor": {
+          "blanco-mineral": 0,
+          "arena-caliza": 1,
+          "verde-oliva": 0
+        },
+        "skuSuffix": "S"
+      },
+      {
+        "size": "M",
+        "label": "Escala M — Estándar",
+        "dimensions": "Ø 34 × H 38 cm",
+        "weightKg": 10.2,
+        "priceCop": 42000,
+        "stock": 2,
+        "stockByColor": {
+          "blanco-mineral": 0,
+          "arena-caliza": 1,
+          "verde-oliva": 1
+        },
+        "skuSuffix": "M"
+      },
+      {
+        "size": "L",
+        "label": "Escala L — Escultórica",
+        "dimensions": "Ø 48 × H 52 cm",
+        "weightKg": 21,
+        "priceCop": 68000,
+        "stock": 0,
+        "stockByColor": {
+          "blanco-mineral": 0,
+          "arena-caliza": 0,
+          "verde-oliva": 0
+        },
+        "skuSuffix": "L"
+      }
+    ],
+    "imagen": "demo-matera-estudio.jpg",
+    "imagenUrl": "/demo-matera-estudio.jpg",
+    "imagenes": [
+      "demo-matera-estudio.jpg",
+      "demo-matera-ambiente.jpg"
+    ],
+    "imagenesUrls": [
+      "/demo-matera-estudio.jpg",
+      "/demo-matera-ambiente.jpg"
+    ],
+    "creadoEn": "2026-10-01T00:00:00.000Z"
+  },
+  {
+    "id": "cr-005",
+    "storeId": "store_cruda_main",
+    "sku": "CR-005",
+    "referencia": "CR-005",
+    "slug": "monolito-rectangular-cr-005",
+    "nombre": "Monolito Horizontal Jardinera",
+    "subtitulo": "Jardinera lineal de concreto para balcones y terrazas",
+    "descripcion": "Volumen prismático de proporción 3:1 diseñado para vestir balcones, salas, terrazas y espacios contemporáneos.",
+    "notasArquitectonicas": "Incluye doble perforación de drenaje con tapón removible y cámara interna de aligeramiento estructural.",
+    "precio": 55000,
+    "descuentoActivo": false,
+    "porcentajeDescuento": 0,
+    "color": "#596153",
+    "coloresDisponibles": [
+      "cemento-natural",
+      "grafito-profundo",
+      "verde-oliva"
+    ],
+    "categoria": "Serie Monolítica",
+    "dimensiones": "80 × 28 × H 32 cm",
+    "pesoKg": 24.5,
+    "bajoPedido": false,
+    "tiempoFabricacionDias": 3,
+    "stock": 0,
+    "isActive": true,
+    "deletedAt": null,
+    "geometryType": "monolith",
+    "esBaseCatalogo": true,
+    "variantes": [
+      {
+        "size": "S",
+        "label": "Escala S — Balcón 60 cm",
+        "dimensions": "60 × 22 × H 24 cm",
+        "weightKg": 14,
+        "priceCop": 12000,
+        "stock": 0,
+        "stockByColor": {
+          "verde-oliva": 0,
+          "cemento-natural": 0,
+          "grafito-profundo": 0
+        },
+        "skuSuffix": "S"
+      },
+      {
+        "size": "M",
+        "label": "Escala M — Terraza 80 cm",
+        "dimensions": "80 × 28 × H 32 cm",
+        "weightKg": 24.5,
+        "priceCop": 55000,
+        "stock": 0,
+        "stockByColor": {
+          "verde-oliva": 0,
+          "cemento-natural": 0,
+          "grafito-profundo": 0
+        },
+        "skuSuffix": "M"
+      },
+      {
+        "size": "L",
+        "label": "Escala L — Paisajismo 110 cm",
+        "dimensions": "110 × 35 × H 40 cm",
+        "weightKg": 42,
+        "priceCop": 80000,
+        "stock": 0,
+        "stockByColor": {
+          "verde-oliva": 0,
+          "cemento-natural": 0,
+          "grafito-profundo": 0
+        },
+        "skuSuffix": "L"
+      }
+    ],
+    "imagen": "demo-matera-estudio.jpg",
+    "imagenUrl": "/demo-matera-estudio.jpg",
+    "imagenes": [
+      "demo-matera-estudio.jpg",
+      "demo-matera-ambiente.jpg"
+    ],
+    "imagenesUrls": [
+      "/demo-matera-estudio.jpg",
+      "/demo-matera-ambiente.jpg"
+    ],
+    "creadoEn": "2026-10-01T00:00:00.000Z"
+  },
+  {
+    "id": "cr-006",
+    "storeId": "store_cruda_main",
+    "sku": "CR-006",
+    "referencia": "CR-006",
+    "slug": "plinto-pedestal-cr-006",
+    "nombre": "Copa Brutalista sobre Plinto",
+    "subtitulo": "Doble volumen geométrico en ensamble monolítico",
+    "descripcion": "Inspirada en las líneas geométricas brutalistas de los años 60. Combina una base cúbica retraída que genera un efecto de levitación sobre el piso con un cáliz cilíndrico de pared gruesa.",
+    "notasArquitectonicas": "Centro de gravedad bajo para máxima estabilidad ante viento en terrazas de gran altura.",
+    "precio": 50000,
+    "descuentoActivo": false,
+    "porcentajeDescuento": 0,
+    "color": "#B6A17E",
+    "coloresDisponibles": [
+      "blanco-mineral",
+      "grafito-profundo",
+      "champagne-mineral"
+    ],
+    "categoria": "Serie Facetada",
+    "dimensiones": "Ø 36 × H 44 cm",
+    "pesoKg": 14.2,
+    "bajoPedido": false,
+    "tiempoFabricacionDias": 6,
+    "stock": 4,
+    "isActive": true,
+    "deletedAt": null,
+    "geometryType": "vessel",
+    "esBaseCatalogo": true,
+    "variantes": [
+      {
+        "size": "S",
+        "label": "Escala S — Galería",
+        "dimensions": "Ø 24 × H 28 cm",
+        "weightKg": 6.8,
+        "priceCop": 11000,
+        "stock": 1,
+        "stockByColor": {
+          "champagne-mineral": 1,
+          "blanco-mineral": 0,
+          "grafito-profundo": 0
+        },
+        "skuSuffix": "S"
+      },
+      {
+        "size": "M",
+        "label": "Escala M — Pórtico",
+        "dimensions": "Ø 36 × H 44 cm",
+        "weightKg": 14.2,
+        "priceCop": 50000,
+        "stock": 2,
+        "stockByColor": {
+          "champagne-mineral": 1,
+          "blanco-mineral": 1,
+          "grafito-profundo": 0
+        },
+        "skuSuffix": "M"
+      },
+      {
+        "size": "L",
+        "label": "Escala L — Museo",
+        "dimensions": "Ø 52 × H 62 cm",
+        "weightKg": 31,
+        "priceCop": 76000,
+        "stock": 1,
+        "stockByColor": {
+          "champagne-mineral": 1,
+          "blanco-mineral": 0,
+          "grafito-profundo": 0
+        },
+        "skuSuffix": "L"
+      }
+    ],
+    "imagen": "demo-matera-estudio.jpg",
+    "imagenUrl": "/demo-matera-estudio.jpg",
+    "imagenes": [
+      "demo-matera-estudio.jpg",
+      "demo-matera-ambiente.jpg"
+    ],
+    "imagenesUrls": [
+      "/demo-matera-estudio.jpg",
+      "/demo-matera-ambiente.jpg"
+    ],
+    "creadoEn": "2026-10-01T00:00:00.000Z"
+  },
+  {
     "id": "mat-cruda-stl-01",
     "nombre": "Monolito Piramidal Truncado (STL)",
     "descripcion": "Modelo tridimensional facetado en concreto UHPC con cavidad interior para drenaje.",
@@ -17,6 +519,71 @@
       "/demo-matera-estudio.jpg",
       "/demo-matera-ambiente.jpg"
     ],
-    "creadoEn": "2026-11-01T20:49:30.811Z"
+    "creadoEn": "2026-11-01T20:49:30.811Z",
+    "bajoPedido": false,
+    "coloresDisponibles": [
+      "cemento-natural",
+      "blanco-mineral",
+      "grafito-profundo",
+      "arena-caliza",
+      "verde-oliva",
+      "champagne-mineral"
+    ],
+    "variantes": [
+      {
+        "size": "S",
+        "label": "Escala S",
+        "dimensions": "Ø 18 × H 20 cm",
+        "weightKg": 3.5,
+        "priceCop": 10000,
+        "skuSuffix": "S",
+        "stock": 1,
+        "stockByColor": {
+          "cemento-natural": 0,
+          "blanco-mineral": 1,
+          "grafito-profundo": 0,
+          "arena-caliza": 0,
+          "verde-oliva": 0,
+          "champagne-mineral": 0
+        }
+      },
+      {
+        "size": "M",
+        "label": "Escala M",
+        "dimensions": "Ø 26 × H 30 cm",
+        "weightKg": 8.2,
+        "priceCop": 45000,
+        "skuSuffix": "M",
+        "stock": 0,
+        "stockByColor": {
+          "cemento-natural": 0,
+          "blanco-mineral": 0,
+          "grafito-profundo": 0,
+          "arena-caliza": 0,
+          "verde-oliva": 0,
+          "champagne-mineral": 0
+        }
+      },
+      {
+        "size": "L",
+        "label": "Escala L",
+        "dimensions": "Ø 34 × H 40 cm",
+        "weightKg": 14.5,
+        "priceCop": 70000,
+        "skuSuffix": "L",
+        "stock": 1,
+        "stockByColor": {
+          "cemento-natural": 1,
+          "blanco-mineral": 0,
+          "grafito-profundo": 0,
+          "arena-caliza": 0,
+          "verde-oliva": 0,
+          "champagne-mineral": 0
+        }
+      }
+    ],
+    "stock": 2,
+    "descuentoActivo": false,
+    "porcentajeDescuento": 0
   }
 ]

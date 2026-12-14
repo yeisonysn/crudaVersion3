@@ -40,7 +40,7 @@ export const ContactoSeccion: React.FC = () => {
   };
 
   return (
-    <section id="contacto" className="py-20 bg-[#111313] text-[#F1F0EB]">
+    <section id="contacto" className="py-20 bg-[#111110] text-[#F3F0EA]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
           <div className="lg:col-span-6 space-y-6">

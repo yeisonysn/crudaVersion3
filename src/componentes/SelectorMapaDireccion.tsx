@@ -499,7 +499,7 @@ export const SelectorMapaDireccion: React.FC<PropiedadesSelectorMapaDireccion> =
   return (
     <div className="space-y-2.5">
       <div>
-        <label htmlFor={inputDirId} className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">
+        <label htmlFor={inputDirId} className="block font-mono text-[11px] font-semibold uppercase tracking-wide text-[#2A2D2E] mb-1">
           Dirección de Entrega *
         </label>
         <div className="flex gap-1.5">
@@ -526,13 +526,13 @@ export const SelectorMapaDireccion: React.FC<PropiedadesSelectorMapaDireccion> =
               }
             }}
             placeholder="Ej. Calle 85 # 14-20 o Carrera 11 # 93-40"
-            className="flex-1 bg-[#FAF8F5] border border-[#EAE5DC] p-2 text-xs"
+            className="flex-1 bg-[#FAF8F5] border border-[#D4CFC5] p-2.5 text-[13px] text-[#111313] placeholder:text-[#8C8C87] focus:border-[#111313] outline-none"
           />
           <button
             type="button"
             disabled={buscando}
             onClick={buscarDireccion}
-            className="px-3 py-2 bg-[#111313] hover:bg-[#2B2D2D] disabled:opacity-50 text-[#FDFCFA] font-mono text-[10px] uppercase tracking-wider inline-flex items-center gap-1 shrink-0 transition-colors"
+            className="px-3.5 py-2.5 bg-[#111313] hover:bg-[#2B2D2D] disabled:opacity-50 text-[#FDFCFA] font-mono text-[11px] uppercase tracking-wider inline-flex items-center gap-1.5 shrink-0 transition-colors"
             title="Buscar dirección en el mapa"
           >
             <Search className="w-3.5 h-3.5 text-[#B6A17E]" aria-hidden="true" />
@@ -557,7 +557,7 @@ export const SelectorMapaDireccion: React.FC<PropiedadesSelectorMapaDireccion> =
                   <span className="min-w-0">
                     <span className="block font-medium text-[#111313] truncate">{sug.titulo}</span>
                     {sug.detalle && (
-                      <span className="block font-mono text-[10px] text-[#8C8C87] truncate">
+                      <span className="block font-mono text-[11px] text-[#454748] truncate">
                         {sug.detalle}
                       </span>
                     )}
@@ -569,17 +569,17 @@ export const SelectorMapaDireccion: React.FC<PropiedadesSelectorMapaDireccion> =
         )}
       </div>
 
-      <div className="border border-[#EAE5DC] bg-[#FAF8F5] p-2 space-y-2">
+      <div className="border border-[#D4CFC5] bg-[#FAF8F5] p-2.5 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 font-mono text-[10px]">
+          <div className="flex items-center gap-1.5 font-mono text-[11px]">
             {ubicacionConfirmada && typeof lat === 'number' && typeof lng === 'number' ? (
-              <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold">
+              <span className="inline-flex items-center gap-1 text-emerald-800 font-semibold">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Ubicación confirmada ({lat.toFixed(4)}, {lng.toFixed(4)})</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 text-[#8C7A5E]">
-                <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1 text-[#4A4031] font-medium">
+                <MapPin className="w-3.5 h-3.5 shrink-0 text-[#D95D24]" aria-hidden="true" />
                 <span>Busca o toca el mapa para confirmar el punto exacto</span>
               </span>
             )}
@@ -589,38 +589,40 @@ export const SelectorMapaDireccion: React.FC<PropiedadesSelectorMapaDireccion> =
             type="button"
             disabled={ubicandoGps}
             onClick={usarMiUbicacion}
-            className="px-2 py-1 border border-[#EAE5DC] bg-[#FDFCFA] hover:border-[#111313] font-mono text-[9px] uppercase tracking-wider inline-flex items-center gap-1 text-[#191B1B]"
+            className="px-2.5 py-1 border border-[#D4CFC5] bg-[#FDFCFA] hover:border-[#111313] font-mono text-[10px] font-semibold uppercase tracking-wider inline-flex items-center gap-1 text-[#191B1B]"
           >
-            <LocateFixed className="w-3 h-3 text-[#8C7A5E]" aria-hidden="true" />
+            <LocateFixed className="w-3.5 h-3.5 text-[#4A4031]" aria-hidden="true" />
             <span>{ubicandoGps ? 'Ubicando...' : 'Mi ubicación'}</span>
           </button>
         </div>
 
-        <div className="relative w-full h-44 border border-[#EAE5DC] bg-[#EAE8E1] overflow-hidden">
+        <div className="relative w-full h-44 border border-[#D4CFC5] bg-[#EAE8E1] overflow-hidden">
           <div ref={contenedorMapaRef} className="w-full h-full" />
           {!mapaListo && !errorMapa && (
-            <div className="absolute inset-0 flex items-center justify-center font-mono text-[10px] text-[#5C5C57] bg-[#FAF8F5]/80">
+            <div className="absolute inset-0 flex items-center justify-center font-mono text-[11px] text-[#2A2D2E] bg-[#FAF8F5]/80">
               Cargando mapa interactivo...
             </div>
           )}
           {errorMapa && (
-            <div className="absolute inset-0 flex items-center justify-center p-3 text-center font-mono text-[10px] text-red-700 bg-red-50">
+            <div className="absolute inset-0 flex items-center justify-center p-3 text-center font-mono text-[11px] text-red-700 bg-red-50">
               {errorMapa}
             </div>
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2 text-[9px] font-mono text-[#8C8C87]">
+        <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#454748]">
           <span>
             {mensajeBusqueda ||
               'Arrastra el pin naranja o haz clic en el mapa si la dirección cayó media cuadra corrida.'}
           </span>
-          <span className="shrink-0 uppercase">{usandoGoogle ? 'Google Maps' : 'OpenStreetMap'}</span>
+          <span className="shrink-0 uppercase font-semibold text-[#2A2D2E]">
+            {usandoGoogle ? 'Google Maps' : 'OpenStreetMap'}
+          </span>
         </div>
       </div>
 
       <div>
-        <label htmlFor={inputRefId} className="block font-mono text-[10px] uppercase text-[#8C8C87] mb-1">
+        <label htmlFor={inputRefId} className="block font-mono text-[11px] font-semibold uppercase tracking-wide text-[#2A2D2E] mb-1">
           Apto / Torre / Portería / Referencia (Opcional)
         </label>
         <input
@@ -639,7 +641,7 @@ export const SelectorMapaDireccion: React.FC<PropiedadesSelectorMapaDireccion> =
             })
           }
           placeholder="Ej. Torre 2 Apto 405, dejar en portería o casa esquinera gris"
-          className="w-full bg-[#FAF8F5] border border-[#EAE5DC] p-2 text-xs"
+          className="w-full bg-[#FAF8F5] border border-[#D4CFC5] p-2.5 text-[13px] text-[#111313] placeholder:text-[#8C8C87] focus:border-[#111313] outline-none"
         />
       </div>
     </div>

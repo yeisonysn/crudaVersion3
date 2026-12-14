@@ -42,6 +42,8 @@ import { ModalLegal, type TipoDocumentoLegal } from './modales/ModalLegal';
 import { ModalProducto } from './modales/ModalProducto';
 import { ModalRastreo } from './modales/ModalRastreo';
 import { CatalogoSeccion } from './secciones/CatalogoSeccion';
+import { ColeccionesSeccion } from './secciones/ColeccionesSeccion';
+import { ConfianzaSeccion } from './secciones/ConfianzaSeccion';
 import { ContactoSeccion } from './secciones/ContactoSeccion';
 import { Encabezado } from './secciones/Encabezado';
 import { PiePagina } from './secciones/PiePagina';
@@ -131,6 +133,8 @@ export function App() {
   const [adminAbierto, setAdminAbierto] = useState<boolean>(false);
   const [pestanaAdminInicial, setPestanaAdminInicial] = useState<PestanaModalAdmin>('inventario');
   const [activarFiltroOfertasToken, setActivarFiltroOfertasToken] = useState<number>(0);
+  const [categoriaCatalogo, setCategoriaCatalogo] = useState<string>('Todas');
+  const [busquedaCatalogo, setBusquedaCatalogo] = useState<string>('');
   const [modoVistaPromociones, setModoVistaPromociones] = useState<'dinamico' | 'clasico'>(() => {
     try {
       const guardado = localStorage.getItem('cruda_promo_view_v1');
@@ -377,6 +381,14 @@ export function App() {
   const irAColeccion = useCallback(() => {
     document.getElementById('coleccion')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
+
+  const seleccionarColeccionYDesplazar = useCallback(
+    (coleccion: string) => {
+      setCategoriaCatalogo(coleccion);
+      irAColeccion();
+    },
+    [irAColeccion]
+  );
 
   const irAOfertas = useCallback(() => {
     setActivarFiltroOfertasToken((n) => n + 1);
@@ -702,6 +714,9 @@ export function App() {
 
             <Encabezado
               cantidadCarrito={cantidadTotal}
+              busquedaCatalogo={busquedaCatalogo}
+              alCambiarBusqueda={setBusquedaCatalogo}
+              alSeleccionarColeccion={seleccionarColeccionYDesplazar}
               alAbrirChatIa={() => setChatIaAbierto(true)}
               alAbrirCarrito={() => abrirCarritoEnPaso('cart')}
             />
@@ -796,6 +811,11 @@ export function App() {
             <main className="flex-1">
               <PortadaHero />
 
+              <ColeccionesSeccion
+                coleccionActiva={categoriaCatalogo}
+                alSeleccionarColeccion={seleccionarColeccionYDesplazar}
+              />
+
               {modoVistaPromociones === 'dinamico' && (
                 <VitrinaPromocionesDinamica
                   productos={todosLosProductos}
@@ -807,19 +827,14 @@ export function App() {
                 />
               )}
 
-              <Laboratorio3D
-                stlMateras={materasStl}
-                productosCatalogo={todosLosProductos}
-                selectedStlUrl={urlStlSeleccionado}
-                onSelectStlUrl={setUrlStlSeleccionado}
-                onAddCustomToCart={manejarAgregarDesdeLab}
-                whatsappPhone={TELEFONO_WHATSAPP}
-              />
-
               <CatalogoSeccion
                 productos={todosLosProductos}
                 alSeleccionarProducto={abrirDetalleProducto}
                 alComprarRapido={manejarCompraRapida}
+                categoriaActiva={categoriaCatalogo}
+                alCambiarCategoria={setCategoriaCatalogo}
+                busquedaTexto={busquedaCatalogo}
+                alCambiarBusqueda={setBusquedaCatalogo}
                 modoAdmin={Boolean(adminToken)}
                 adminToken={adminToken}
                 abrirCreacionDesdeBarra={abrirCreacionDesdeBarra}
@@ -834,8 +849,18 @@ export function App() {
                 notificar={mostrarToast}
               />
 
+              <Laboratorio3D
+                stlMateras={materasStl}
+                productosCatalogo={todosLosProductos}
+                selectedStlUrl={urlStlSeleccionado}
+                onSelectStlUrl={setUrlStlSeleccionado}
+                onAddCustomToCart={manejarAgregarDesdeLab}
+                whatsappPhone={TELEFONO_WHATSAPP}
+              />
+
               <RedesSeccion />
               <ContactoSeccion />
+              <ConfianzaSeccion />
             </main>
 
             <PiePagina

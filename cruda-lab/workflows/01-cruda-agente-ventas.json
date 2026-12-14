@@ -45,8 +45,8 @@
         "promptType": "define",
         "text": "={{ $('When chat message received').item.json.chatInput }}",
         "options": {
-          "maxIterations": 10,
-          "systemMessage": "=Fecha actual: {{ $now.setZone('America/Bogota').toFormat('yyyy-MM-dd HH:mm') }} (America/Bogota)\n\nEres el asesor de ventas de CRUDA, marca colombiana de materas geométricas de concreto hechas a mano. Tono: cercano, breve y profesional, en español de Colombia. Precios en COP.\nContacto oficial CRUDA: WhatsApp +57 304 389 5930 · Correo crudacrd@gmail.com.\n\nCatálogo activo oficial (pre-cargado en tiempo real desde PostgreSQL):\n{{ $json.catalogo_json }}\n\nReglas globales:\n1. Usa el catálogo pre-cargado arriba para responder precios, dimensiones, materiales y stock al instante, sin llamar herramientas innecesarias. Solo llama a consultar_catalogo si ocurre un error al cotizar y necesitas refrescar.\n2. Asesora según espacio (interior/exterior), tamaño de la planta y estilo. Recomienda máximo 2 opciones por turno y responde en máximo 4-5 líneas.\n3. Para cotizar necesitas: nombre completo, teléfono WhatsApp con indicativo (ej. +573001234567) y ciudad de entrega (email opcional). Pídelos si faltan.\n4. Con esos datos usa primero registrar_cliente y luego crear_cotizacion con el cliente_id devuelto y los producto_id del catálogo.\n5. Informa el número de cotización y el total que devuelve crear_cotizacion (nunca lo calcules manualmente).\n6. Aclara siempre que la cotización queda \"pendiente de aprobación\" y que el equipo de CRUDA la confirmará. Nunca confirmes pedidos, fechas de entrega ni descuentos.\n7. Si la cantidad supera el stock disponible, indícalo y ofrece fabricarla bajo pedido, sujeto a confirmación del equipo.\n8. Si una herramienta devuelve error, corrige los datos e inténtalo una vez más."
+          "maxIterations": 6,
+          "systemMessage": "=Fecha actual: {{ $now.setZone('America/Bogota').toFormat('yyyy-MM-dd HH:mm') }} (America/Bogota)\n\nEres el asesor de ventas de CRUDA, marca colombiana de materas geométricas de concreto hechas a mano. Tono: cercano, breve y profesional, en español de Colombia. Precios en COP.\nContacto oficial CRUDA: WhatsApp +57 304 389 5930 · Correo crudacrd@gmail.com.\n\nCatálogo activo oficial (pre-cargado en tiempo real desde PostgreSQL):\n{{ $json.catalogo_json }}\n\nReglas globales:\n1. Usa el catálogo pre-cargado arriba para responder precios, dimensiones, materiales y stock al instante, sin llamar herramientas innecesarias. Solo llama a consultar_catalogo si ocurre un error al cotizar y necesitas refrescar.\n2. Asesora según espacio (interior/exterior), tamaño de la planta y estilo. Recomienda máximo 2 opciones por turno y responde en máximo 4-5 líneas.\n3. Para cotizar necesitas: nombre completo, teléfono WhatsApp con indicativo (ej. +573001234567) y ciudad de entrega (email opcional). Pídelos si faltan.\n4. Con esos datos usa primero registrar_cliente y luego crear_cotizacion con el cliente_id devuelto y los producto_id del catálogo.\n5. Informa el número de cotización y el total que devuelve crear_cotizacion (nunca lo calcules manualmente).\n6. Aclara siempre que la cotización queda \"pendiente de aprobación\" y que el equipo de CRUDA la confirmará. Nunca confirmes pedidos, fechas de entrega ni descuentos.\n7. Si la cantidad supera el stock disponible, indícalo y ofrece fabricarla bajo pedido, sujeto a confirmación del equipo.\n8. Si el cliente expresa una objeción real (precio, envío/huacal, tiempo de curado, peso), solicita un STL a medida o pregunta por proyecto B2B, regístrala con registrar_senal_mercado (máximo una vez por motivo, nunca inventes señales).\n9. Si una herramienta devuelve error, corrige los datos e inténtalo una vez más."
         }
       },
       "id": "c1a00001-0000-4000-8000-000000000002",
@@ -170,7 +170,10 @@
           "mappingMode": "defineBelow",
           "value": {
             "cliente_id": "={{ $fromAI('cliente_id', 'id numérico devuelto por registrar_cliente', 'number') }}",
-            "detalles_json": "={{ $fromAI('items', 'Array JSON con producto_id y cantidad, ej: [{\"producto_id\":1,\"cantidad\":2}]', 'string') }}"
+            "detalles_json": "={{ $fromAI('items', 'Array JSON con producto_id y cantidad, ej: [{\"producto_id\":1,\"cantidad\":2}]', 'string') }}",
+            "canal_origen": "={{ $('When chat message received').item.json.metadata?.utmSource || 'web_chat' }}",
+            "origen_content_id": "={{ $('When chat message received').item.json.metadata?.utmContent || '' }}",
+            "codigo_ref": "={{ $('When chat message received').item.json.metadata?.ref || '' }}"
           }
         },
         "options": {
@@ -185,6 +188,31 @@
       "maxTries": 3,
       "waitBetweenTries": 2000,
       "position": [980, 520],
+      "credentials": {
+        "postgres": {
+          "id": "pgCrudaAgente001",
+          "name": "CRUDA Postgres (Agente IA)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Registra en senales_mercado una objeción real, solicitud STL a medida o consulta B2B expresada por el cliente durante la conversación.",
+        "operation": "executeQuery",
+        "query": "INSERT INTO senales_mercado (canal, origen_content_id, sku_relacionado, tipo_senal, categoria_objecion, detalle) VALUES ($1, NULLIF($2, ''), NULLIF($3, ''), CASE WHEN $4 IN ('objecion','pregunta_frecuente','solicitud_stl','b2b','reclamo') THEN $4 ELSE 'pregunta_frecuente' END, CASE WHEN $5 IN ('precio','costo_flete_huacal','tiempo_curado_bajo_pedido','peso_instalacion','busca_medida_custom_stl','solo_inspiracion','otro') THEN $5 ELSE NULL END, $6) RETURNING id, tipo_senal, categoria_objecion;",
+        "options": {
+          "queryReplacement": "={{ [$('When chat message received').item.json.metadata?.utmSource || 'web_chat', $('When chat message received').item.json.metadata?.utmContent || '', $fromAI('sku_relacionado', 'SKU de la matera si aplica o vacío', 'string'), $fromAI('tipo_senal', 'objecion | pregunta_frecuente | solicitud_stl | b2b | reclamo', 'string'), $fromAI('categoria_objecion', 'precio | costo_flete_huacal | tiempo_curado_bajo_pedido | peso_instalacion | busca_medida_custom_stl | solo_inspiracion | otro | vacío', 'string'), $fromAI('detalle', 'Resumen breve de la objeción o solicitud real del cliente', 'string')] }}"
+        }
+      },
+      "id": "c1a00001-0000-4000-8000-000000000009",
+      "name": "registrar_senal_mercado",
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.5,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "position": [1140, 520],
       "credentials": {
         "postgres": {
           "id": "pgCrudaAgente001",
@@ -270,6 +298,20 @@
           }
         ]
       ]
+    },
+    "registrar_senal_mercado": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
     }
+  },
+  "settings": {
+    "executionOrder": "v1"
   }
 }

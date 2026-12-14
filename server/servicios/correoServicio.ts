@@ -1,7 +1,16 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { formatearEtiquetaTalla } from '../../compartido/catalogo.js';
 import { ETIQUETAS_ESTADO_PEDIDO, type EstadoPedido } from '../../compartido/constantes.js';
-import { CORREO_OFICIAL } from '../configuracion/entorno.js';
+import {
+  CORREO_OFICIAL,
+  DIRECTORIO_UPLOADS,
+  DIRECTORIO_UPLOADS_ESTATICO,
+  ES_PRODUCCION,
+  URL_PUBLICA_SITIO,
+} from '../configuracion/entorno.js';
 import { obtenerMensajeError } from '../middlewares/manejoErrores.js';
 import {
   envolverPlantillaCruda,
@@ -77,6 +86,9 @@ export interface ItemCorreoPedido {
   name: string;
   size: string;
   finish: string;
+  colorHex?: string;
+  imageUrl?: string;
+  slug?: string;
   quantity: number;
   unitPrice: number;
   lineTotal?: number;
@@ -98,6 +110,7 @@ export interface DatosCorreoPedido {
     addressReference?: string;
     lat?: number;
     lng?: number;
+    notes?: string;
   };
   items: ItemCorreoPedido[];
 }
@@ -140,11 +153,10 @@ export async function enviarCorreosContacto(
         <tr><td style="padding:8px 0;border-bottom:1px solid #EAE5DC;color:#8C8C87;">Proyecto</td><td style="padding:8px 0;border-bottom:1px solid #EAE5DC;">${escaparHtml(entrada.projectType)}</td></tr>
       </table>
       <div style="background-color:#FAF8F5;border-left:3px solid #B6A17E;padding:14px 16px;font-size:13px;line-height:1.6;margin-bottom:20px;white-space:pre-wrap;">${escaparHtml(entrada.message)}</div>
-      ${
-        enlaceWa
-          ? `<a href="${enlaceWa}" style="display:inline-block;padding:12px 20px;background-color:#25D366;color:#111313;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;">Responder por WhatsApp</a>`
-          : ''
-      }
+      ${enlaceWa
+      ? `<a href="${enlaceWa}" style="display:inline-block;padding:12px 20px;background-color:#25D366;color:#111313;text-decoration:none;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;">Responder por WhatsApp</a>`
+      : ''
+    }
     `,
     CORREO_OFICIAL
   );
@@ -192,34 +204,134 @@ export async function enviarCorreosContacto(
   return ejecutarEnviosMultiples(tareas, 'enviarCorreosContacto');
 }
 
-function construirTablaResumenPedido(pedido: DatosCorreoPedido): string {
+interface AdjuntoInlineCorreo {
+  filename: string;
+  path: string;
+  cid: string;
+  contentDisposition: 'inline';
+}
+
+const __filenameCorreo = fileURLToPath(import.meta.url);
+const __dirnameCorreo = path.dirname(__filenameCorreo);
+const DIRECTORIO_PUBLICO_CORREO = path.resolve(__dirnameCorreo, '../../public');
+
+function resolverImagenParaCorreo(
+  imageUrl: string | undefined,
+  indice: number,
+  adjuntos: AdjuntoInlineCorreo[]
+): string | null {
+  const urlLimpia = (imageUrl || '').trim();
+  if (!urlLimpia) return null;
+
+  if (/^https?:\/\//i.test(urlLimpia)) {
+    if (!/\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(urlLimpia)) {
+      return urlLimpia;
+    }
+    try {
+      const parsed = new URL(urlLimpia);
+      return resolverImagenParaCorreo(parsed.pathname, indice, adjuntos);
+    } catch {
+      return null;
+    }
+  }
+
+  const rutaSinQuery = urlLimpia.split('?')[0].split('#')[0];
+  const candidatosArchivo: string[] = [];
+
+  if (rutaSinQuery.startsWith('/uploads/')) {
+    const relativo = path.basename(rutaSinQuery);
+    candidatosArchivo.push(
+      path.join(DIRECTORIO_UPLOADS, relativo),
+      path.join(DIRECTORIO_UPLOADS_ESTATICO, relativo)
+    );
+  } else if (rutaSinQuery.startsWith('/')) {
+    const relativoLimpio = rutaSinQuery.replace(/^\/+/, '');
+    candidatosArchivo.push(path.join(DIRECTORIO_PUBLICO_CORREO, relativoLimpio));
+  }
+
+  for (const rutaDisco of candidatosArchivo) {
+    if (fs.existsSync(rutaDisco)) {
+      const cid = `cruda-item-${indice}@cruda`;
+      adjuntos.push({
+        filename: path.basename(rutaDisco),
+        path: rutaDisco,
+        cid,
+        contentDisposition: 'inline',
+      });
+      return `cid:${cid}`;
+    }
+  }
+
+  if (ES_PRODUCCION && rutaSinQuery.startsWith('/')) {
+    return `${URL_PUBLICA_SITIO}${rutaSinQuery}`;
+  }
+
+  return null;
+}
+
+function construirTablaResumenPedido(pedido: DatosCorreoPedido): {
+  html: string;
+  attachments: AdjuntoInlineCorreo[];
+} {
+  const attachments: AdjuntoInlineCorreo[] = [];
+
   const filasItems = pedido.items
-    .map(
-      (item) => `
+    .map((item, idx) => {
+      const srcImagen = resolverImagenParaCorreo(item.imageUrl, idx, attachments);
+      const colorMuestra = /^#[0-9a-f]{3,8}$/i.test(item.colorHex || '')
+        ? String(item.colorHex)
+        : '#B6A17E';
+      const enlaceProducto = item.slug
+        ? `${URL_PUBLICA_SITIO}/?producto=${encodeURIComponent(item.slug)}`
+        : URL_PUBLICA_SITIO;
+
+      const miniaturaHtml = srcImagen
+        ? `<a href="${enlaceProducto}" style="display:block;width:64px;height:64px;border:1px solid #EAE5DC;background-color:#FAF8F5;overflow:hidden;text-decoration:none;">
+             <img src="${escaparHtml(srcImagen)}" alt="${escaparHtml(item.name)}" width="64" height="64" style="display:block;width:64px;height:64px;object-fit:cover;border:0;" />
+           </a>`
+        : `<div style="width:64px;height:64px;border:1px solid #EAE5DC;background-color:#FAF8F5;text-align:center;line-height:64px;">
+             <span style="display:inline-block;width:24px;height:24px;vertical-align:middle;border-radius:50%;background-color:${escaparHtml(colorMuestra)};border:1px solid #D5CFC4;"></span>
+           </div>`;
+
+      return `
       <tr>
-        <td style="padding:8px 0;border-bottom:1px solid #EAE5DC;">
-          <strong>${escaparHtml(item.name)}</strong><br />
-          <span style="font-size:11px;color:#8C8C87;">${escaparHtml(formatearEtiquetaTalla(item.size))} · ${escaparHtml(item.finish)} × ${item.quantity}</span>
+        <td style="padding:10px 12px 10px 0;border-bottom:1px solid #EAE5DC;width:64px;vertical-align:top;">
+          ${miniaturaHtml}
         </td>
-        <td style="padding:8px 0;border-bottom:1px solid #EAE5DC;text-align:right;font-family:monospace;">
+        <td style="padding:10px 8px 10px 0;border-bottom:1px solid #EAE5DC;vertical-align:top;">
+          <a href="${enlaceProducto}" style="color:#111313;text-decoration:none;font-weight:700;font-size:13px;">
+            ${escaparHtml(item.name)}
+          </a><br />
+          <span style="font-size:11px;color:#5C5C57;display:inline-block;margin-top:2px;">
+            ${escaparHtml(formatearEtiquetaTalla(item.size))} ·
+            <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background-color:${escaparHtml(colorMuestra)};vertical-align:middle;margin:0 3px;"></span>
+            ${escaparHtml(item.finish)} × ${item.quantity}
+          </span><br />
+          <span style="font-size:11px;color:#8C8C87;font-family:monospace;">
+            ${escaparHtml(formatearCop(item.unitPrice))} c/u
+          </span>
+        </td>
+        <td style="padding:10px 0;border-bottom:1px solid #EAE5DC;text-align:right;font-family:monospace;font-weight:600;vertical-align:top;white-space:nowrap;">
           ${escaparHtml(formatearCop(item.lineTotal ?? item.unitPrice * item.quantity))}
         </td>
-      </tr>`
-    )
+      </tr>`;
+    })
     .join('');
 
-  return `
+  const html = `
     <table style="width:100%;border-collapse:collapse;font-size:13px;margin:16px 0;">
       ${filasItems}
       <tr>
-        <td style="padding:8px 0;color:#5C5C57;">Envío (${escaparHtml(pedido.shippingMethod)})</td>
-        <td style="padding:8px 0;text-align:right;font-family:monospace;">${escaparHtml(formatearCop(pedido.shippingCost))}</td>
+        <td colspan="2" style="padding:10px 0 6px 0;color:#5C5C57;">Envío (${escaparHtml(pedido.shippingMethod)})</td>
+        <td style="padding:10px 0 6px 0;text-align:right;font-family:monospace;white-space:nowrap;">${escaparHtml(formatearCop(pedido.shippingCost))}</td>
       </tr>
       <tr>
-        <td style="padding:10px 0;font-weight:700;font-size:15px;border-top:2px solid #111313;">Total (IVA incl.)</td>
-        <td style="padding:10px 0;text-align:right;font-weight:700;font-size:15px;font-family:monospace;border-top:2px solid #111313;">${escaparHtml(formatearCop(pedido.total))}</td>
+        <td colspan="2" style="padding:10px 0;font-weight:700;font-size:15px;border-top:2px solid #111313;">Total (IVA incl.)</td>
+        <td style="padding:10px 0;text-align:right;font-weight:700;font-size:15px;font-family:monospace;border-top:2px solid #111313;white-space:nowrap;">${escaparHtml(formatearCop(pedido.total))}</td>
       </tr>
     </table>`;
+
+  return { html, attachments };
 }
 
 export async function enviarCorreosPedidoCreado(
@@ -230,7 +342,7 @@ export async function enviarCorreosPedidoCreado(
     return { sent: false, reason: 'GMAIL_APP_PASSWORD no configurada' };
   }
 
-  const tablaResumen = construirTablaResumenPedido(pedido);
+  const { html: tablaResumen, attachments } = construirTablaResumenPedido(pedido);
   const esPendientePago = pedido.status === 'PENDING_PAYMENT';
 
   const infoEstado = ETIQUETAS_ESTADO_PEDIDO[pedido.status as EstadoPedido] ?? {
@@ -248,6 +360,7 @@ export async function enviarCorreosPedidoCreado(
       ${tablaResumen}
       <div style="background-color:#FAF8F5;border:1px solid #EAE5DC;padding:12px 14px;font-size:12px;color:#5C5C57;">
         <strong>Dirección de entrega:</strong> ${escaparHtml(pedido.customer.address)}${pedido.customer.addressReference ? ` (${escaparHtml(pedido.customer.addressReference)})` : ''}, ${escaparHtml(pedido.customer.city)}
+        ${pedido.customer.notes ? `<br /><strong>Observaciones:</strong> ${escaparHtml(pedido.customer.notes)}` : ''}
       </div>
     `,
     CORREO_OFICIAL
@@ -269,11 +382,11 @@ export async function enviarCorreosPedidoCreado(
         <strong>WhatsApp:</strong> ${escaparHtml(pedido.customer.phone)}<br />
         <strong>Correo:</strong> ${escaparHtml(pedido.customer.email)}<br />
         <strong>Dirección:</strong> ${escaparHtml(pedido.customer.address)}${pedido.customer.addressReference ? ` (${escaparHtml(pedido.customer.addressReference)})` : ''}, ${escaparHtml(pedido.customer.city)}
-        ${
-          typeof pedido.customer.lat === 'number' && typeof pedido.customer.lng === 'number'
-            ? `<br /><a href="https://www.google.com/maps/search/?api=1&query=${pedido.customer.lat},${pedido.customer.lng}" style="color:#8C7A5E;font-weight:700;">Ver punto exacto en Google Maps</a>`
-            : ''
-        }
+        ${pedido.customer.notes ? `<br /><strong>Observaciones:</strong> ${escaparHtml(pedido.customer.notes)}` : ''}
+        ${typeof pedido.customer.lat === 'number' && typeof pedido.customer.lng === 'number'
+      ? `<br /><a href="https://www.google.com/maps/search/?api=1&query=${pedido.customer.lat},${pedido.customer.lng}" style="color:#8C7A5E;font-weight:700;">Ver punto exacto en Google Maps</a>`
+      : ''
+    }
       </p>
       ${tablaResumen}
     `,
@@ -292,6 +405,7 @@ export async function enviarCorreosPedidoCreado(
       replyTo: pedido.customer.email || undefined,
       subject: asuntoAdmin,
       html: htmlAdmin,
+      attachments,
     }),
   ];
 
@@ -302,6 +416,7 @@ export async function enviarCorreosPedidoCreado(
         to: pedido.customer.email,
         subject: `Confirmación de pedido ${pedido.orderNumber} — CRUDA`,
         html: htmlCliente,
+        attachments,
       })
     );
   }
@@ -322,7 +437,7 @@ export async function enviarAlertaFabricacionPagada(
     return { sent: false, reason: 'GMAIL_APP_PASSWORD no configurada' };
   }
 
-  const tablaResumen = construirTablaResumenPedido(pedido);
+  const { html: tablaResumen, attachments } = construirTablaResumenPedido(pedido);
   const metodoTexto = paymentMethodType ? ` (${escaparHtml(paymentMethodType)})` : '';
 
   const htmlTaller = envolverPlantillaCruda(
@@ -337,11 +452,11 @@ export async function enviarAlertaFabricacionPagada(
         <strong>WhatsApp:</strong> ${escaparHtml(pedido.customer.phone)}<br />
         <strong>Correo:</strong> ${escaparHtml(pedido.customer.email)}<br />
         <strong>Dirección:</strong> ${escaparHtml(pedido.customer.address)}${pedido.customer.addressReference ? ` (${escaparHtml(pedido.customer.addressReference)})` : ''}, ${escaparHtml(pedido.customer.city)}
-        ${
-          typeof pedido.customer.lat === 'number' && typeof pedido.customer.lng === 'number'
-            ? `<br /><a href="https://www.google.com/maps/search/?api=1&query=${pedido.customer.lat},${pedido.customer.lng}" style="color:#8C7A5E;font-weight:700;">Ver punto exacto en Google Maps</a>`
-            : ''
-        }
+        ${pedido.customer.notes ? `<br /><strong>Observaciones:</strong> ${escaparHtml(pedido.customer.notes)}` : ''}
+        ${typeof pedido.customer.lat === 'number' && typeof pedido.customer.lng === 'number'
+      ? `<br /><a href="https://www.google.com/maps/search/?api=1&query=${pedido.customer.lat},${pedido.customer.lng}" style="color:#8C7A5E;font-weight:700;">Ver punto exacto en Google Maps</a>`
+      : ''
+    }
       </p>
       ${tablaResumen}
     `,
@@ -356,6 +471,7 @@ export async function enviarAlertaFabricacionPagada(
       replyTo: pedido.customer.email || undefined,
       subject: `[CRUDA FABRICAR · PAGO APROBADO] ${pedido.orderNumber} · ${formatearCop(pedido.total)}`,
       html: htmlTaller,
+      attachments,
     });
     return { sent: true };
   } catch (err: unknown) {
@@ -379,6 +495,8 @@ export async function enviarCorreoEstadoPedido(
     descripcion: 'Tu pedido ha sido actualizado.',
   };
 
+  const { html: tablaResumen, attachments } = construirTablaResumenPedido(pedido);
+
   const html = envolverPlantillaCruda(
     `Tu pedido ${pedido.orderNumber}: ${infoEstado.etiqueta}`,
     'Actualización de Pedido',
@@ -386,11 +504,11 @@ export async function enviarCorreoEstadoPedido(
       <p style="font-size:14px;line-height:1.6;margin:0 0 14px 0;color:#5C5C57;">
         Hola <strong>${escaparHtml(pedido.customer.fullName)}</strong>, ${escaparHtml(infoEstado.descripcion)}
       </p>
-      ${
-        nota
-          ? `<div style="background-color:#FAF8F5;border-left:3px solid #B6A17E;padding:12px 14px;font-size:13px;color:#191B1B;margin-bottom:16px;">${escaparHtml(nota)}</div>`
-          : ''
-      }
+      ${nota
+      ? `<div style="background-color:#FAF8F5;border-left:3px solid #B6A17E;padding:12px 14px;font-size:13px;color:#191B1B;margin-bottom:16px;">${escaparHtml(nota)}</div>`
+      : ''
+    }
+      ${tablaResumen}
       <p style="font-size:13px;color:#5C5C57;margin:0;">
         Puedes rastrear tu orden en cualquier momento en nuestra web con el código <strong>${escaparHtml(pedido.orderNumber)}</strong>.
       </p>
@@ -404,6 +522,7 @@ export async function enviarCorreoEstadoPedido(
       to: pedido.customer.email,
       subject: `Actualización pedido ${pedido.orderNumber}: ${infoEstado.etiqueta} — CRUDA`,
       html,
+      attachments,
     });
     return { sent: true };
   } catch (err: unknown) {

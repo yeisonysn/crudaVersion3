@@ -191,6 +191,7 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
 
   const [archivoStl, setArchivoStl] = useState<File | null>(null);
   const [eliminarStl, setEliminarStl] = useState<boolean>(false);
+  const [urlFotoExterna, setUrlFotoExterna] = useState<string>('');
 
   const [fotos, setFotos] = useState<ItemFotoFormulario[]>(() => {
     if (!productoInicial) return [];
@@ -496,6 +497,10 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
         alGuardar(actualizada);
         notificar(`"${actualizada.nombre}" actualizada ($${formatearPrecioCop(actualizada.precio)} COP)`);
       } else {
+        if (imagenesConservar.length > 0) {
+          fd.append('imagenesConservar', JSON.stringify(imagenesConservar));
+          fd.append('ordenImagenes', JSON.stringify(ordenImagenes));
+        }
         const creada = await subirMatera(adminToken, fd);
         alGuardar(creada);
         notificar(`"${creada.nombre}" creada en el catálogo`);
@@ -997,8 +1002,41 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
           </div>
 
           <p className="font-mono text-[9px] text-[#8C8C87]">
-            Sin límite · La vista 3D STL siempre va primero. Arrastra o usa ← → para reordenar.
+            La foto #1 es la portada en catálogo, Asesor IA y correo del cliente. Arrastra o usa ← → para reordenar.
           </p>
+
+          <div className="flex gap-1.5">
+            <input
+              type="url"
+              value={urlFotoExterna}
+              onChange={(e) => setUrlFotoExterna(e.target.value)}
+              placeholder="O pega URL pública de imagen (https://...)"
+              className="flex-1 bg-[#181B1C] border border-[#2A2E30] focus:border-[#B6A17E] px-2.5 py-1.5 font-mono text-[10px] text-[#F1F0EB] placeholder:text-[#787A76] outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const limpia = urlFotoExterna.trim();
+                if (!/^https?:\/\/.+/i.test(limpia) && !limpia.startsWith('/')) {
+                  setError('Ingresa una URL válida que empiece por https:// o /.');
+                  return;
+                }
+                setError(null);
+                setFotos((prev) => [
+                  ...prev,
+                  {
+                    id: `url-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                    tipo: 'existente',
+                    url: limpia,
+                  },
+                ]);
+                setUrlFotoExterna('');
+              }}
+              className="px-2.5 py-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#F1F0EB] font-mono text-[10px] uppercase transition-colors"
+            >
+              + URL
+            </button>
+          </div>
 
           {fotos.length === 0 ? (
             <p className="font-mono text-[10px] text-[#8C8C87]">
@@ -1042,7 +1080,7 @@ export const FormularioMateraInline: React.FC<PropiedadesFormularioMateraInline>
                     <img src={src} alt={alt} draggable={false} className="w-full h-full object-cover" />
 
                     <span className="absolute top-1 left-1 px-1 py-0.5 bg-black/80 text-[#F1F0EB] font-mono text-[8px] leading-none">
-                      #{idx + 1}
+                      {idx === 0 ? '#1 Portada' : `#${idx + 1}`}
                     </span>
 
                     <button

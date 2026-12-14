@@ -56,6 +56,8 @@ export interface ItemPedidoRegistro {
   originalUnitPrice?: number;
   discountPercent?: number;
   quantity: number;
+  imageUrl?: string;
+  slug?: string;
   isCustomStl?: boolean;
   leadTimeDays?: number;
 }

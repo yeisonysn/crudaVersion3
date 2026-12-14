@@ -1,3 +1,4 @@
+import path from 'path';
 import type express from 'express';
 import { Router } from 'express';
 import multer from 'multer';
@@ -261,6 +262,8 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
     variantes,
     tiempoFabricacionDias,
     geometryType,
+    imagenesConservar,
+    ordenImagenes,
   } = (req.body || {}) as Record<string, string | undefined>;
 
   if (!nombre?.trim() || precio === undefined) {
@@ -308,8 +311,34 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
       ? 'cylinder'
       : tipoGeometriaSolicitado;
 
-  const imagenes = archivosFotos.map((f) => f.filename);
-  const imagenesUrls = archivosFotos.map((f) => `/uploads/${f.filename}`);
+  const urlsExternas = (
+    imagenesConservar ? parsearArregloStrings(imagenesConservar) || [] : []
+  ).filter((u) => /^https?:\/\//i.test(u) || u.startsWith('/'));
+  const ordenCrear = ordenImagenes ? parsearOrdenImagenes(ordenImagenes) : null;
+
+  let imagenes: string[] = [];
+  let imagenesUrls: string[] = [];
+
+  if (ordenCrear && ordenCrear.length > 0) {
+    for (const paso of ordenCrear) {
+      if (paso.tipo === 'existente' && urlsExternas.includes(paso.url)) {
+        imagenesUrls.push(paso.url);
+        imagenes.push(path.basename(paso.url.split('?')[0]));
+      } else if (paso.tipo === 'nueva') {
+        const archivo = archivosFotos[paso.indice];
+        if (archivo) {
+          imagenes.push(archivo.filename);
+          imagenesUrls.push(`/uploads/${archivo.filename}`);
+        }
+      }
+    }
+  } else {
+    imagenes = [
+      ...urlsExternas.map((u) => path.basename(u.split('?')[0])),
+      ...archivosFotos.map((f) => f.filename),
+    ];
+    imagenesUrls = [...urlsExternas, ...archivosFotos.map((f) => `/uploads/${f.filename}`)];
+  }
   const referencia = archivoStl
     ? `STL-${ahora.toString().slice(-4)}`
     : `CR-${ahora.toString().slice(-3)}`;

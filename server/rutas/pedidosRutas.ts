@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { Router } from 'express';
 import {
   ACABADOS_COLORES,
+  COLECCION_PERMANENTE,
   calcularCostoEnvio,
   calcularIvaIncluido,
   calcularPrecioConDescuento,
@@ -220,6 +221,17 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
       porcentajeAplicado
     );
 
+    const referenciaProducto = (productoServidor.referencia || productoServidor.sku || '').toUpperCase();
+    const productoBase = COLECCION_PERMANENTE.find(
+      (p) => p.id === productoServidor.id || p.reference.toUpperCase() === referenciaProducto
+    );
+    const imagenProducto =
+      productoServidor.imagenUrl ||
+      productoServidor.imagenesUrls?.[0] ||
+      productoBase?.imageUrl ||
+      productoBase?.imageUrls?.[0] ||
+      undefined;
+
     subtotal += precioUnitarioVerificado * cantidad;
     itemsValidados.push({
       productId: productoServidor.id,
@@ -233,6 +245,10 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
         ? { originalUnitPrice: precioOriginalUnitario, discountPercent: porcentajeAplicado }
         : {}),
       quantity: cantidad,
+      ...(imagenProducto ? { imageUrl: imagenProducto } : {}),
+      ...(productoServidor.slug || productoBase?.slug
+        ? { slug: productoServidor.slug || productoBase?.slug }
+        : {}),
       isCustomStl: Boolean(productoServidor.archivoUrl || productoServidor.geometryType === 'stl'),
       leadTimeDays: productoServidor.tiempoFabricacionDias || Number(item.leadTimeDays) || 3,
     });

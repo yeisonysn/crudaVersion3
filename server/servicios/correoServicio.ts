@@ -2,7 +2,12 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import nodemailer, { type Transporter } from 'nodemailer';
-import { formatearEtiquetaTalla } from '../../compartido/catalogo.js';
+import {
+  COLECCION_PERMANENTE,
+  formatearEtiquetaTalla,
+  generarSlugProducto,
+  resolverIdAcabado,
+} from '../../compartido/catalogo.js';
 import { ETIQUETAS_ESTADO_PEDIDO, type EstadoPedido } from '../../compartido/constantes.js';
 import {
   CORREO_OFICIAL,
@@ -11,6 +16,7 @@ import {
   ES_PRODUCCION,
   URL_PUBLICA_SITIO,
 } from '../configuracion/entorno.js';
+import { leerMateras } from '../datos/almacenJson.js';
 import { obtenerMensajeError } from '../middlewares/manejoErrores.js';
 import {
   envolverPlantillaCruda,
@@ -83,6 +89,8 @@ export interface DatosCorreoContacto {
 }
 
 export interface ItemCorreoPedido {
+  productId?: string;
+  sku?: string;
   name: string;
   size: string;
   finish: string;
@@ -269,7 +277,66 @@ function resolverImagenParaCorreo(
   return null;
 }
 
-function construirTablaResumenPedido(pedido: DatosCorreoPedido): {
+function construirEnlaceMenuCompraCorreo(item: ItemCorreoPedido): string {
+  let slug = (item.slug || '').trim();
+
+  if (!slug) {
+    const productId = (item.productId || '').trim();
+    const skuUpper = (item.sku || '').trim().toUpperCase();
+    const nombreLower = (item.name || '').trim().toLowerCase();
+
+    try {
+      const materas = leerMateras();
+      const encontrada = materas.find((m) => {
+        if (productId && m.id === productId) return true;
+        const ref = (m.referencia || m.sku || '').trim().toUpperCase();
+        if (ref && skuUpper && (skuUpper === ref || skuUpper.startsWith(`${ref}-`))) return true;
+        return Boolean(nombreLower && (m.nombre || '').trim().toLowerCase() === nombreLower);
+      });
+      if (encontrada) {
+        slug =
+          encontrada.slug ||
+          generarSlugProducto(encontrada.nombre, encontrada.id.slice(-4));
+      }
+    } catch {
+      // Continuar con catálogo base si no hay JSON local
+    }
+
+    if (!slug) {
+      const base = COLECCION_PERMANENTE.find((p) => {
+        if (productId && p.id === productId) return true;
+        const ref = p.reference.toUpperCase();
+        if (skuUpper && (skuUpper === ref || skuUpper.startsWith(`${ref}-`))) return true;
+        return Boolean(nombreLower && p.name.trim().toLowerCase() === nombreLower);
+      });
+      if (base) {
+        slug = base.slug;
+      }
+    }
+
+    if (!slug) {
+      slug = productId || (item.name ? generarSlugProducto(item.name) : '');
+    }
+  }
+
+  if (!slug) return URL_PUBLICA_SITIO;
+
+  const params = new URLSearchParams();
+  if (item.size?.trim()) {
+    params.set('talla', item.size.trim());
+  }
+  const colorId =
+    resolverIdAcabado(item.finish) ||
+    (item.colorHex ? resolverIdAcabado(item.colorHex) : null);
+  if (colorId) {
+    params.set('color', colorId);
+  }
+  params.set('vista', 'compra');
+
+  return `${URL_PUBLICA_SITIO}/producto/${encodeURIComponent(slug)}?${params.toString()}`;
+}
+
+export function construirTablaResumenPedido(pedido: DatosCorreoPedido): {
   html: string;
   attachments: AdjuntoInlineCorreo[];
 } {
@@ -281,12 +348,11 @@ function construirTablaResumenPedido(pedido: DatosCorreoPedido): {
       const colorMuestra = /^#[0-9a-f]{3,8}$/i.test(item.colorHex || '')
         ? String(item.colorHex)
         : '#B6A17E';
-      const enlaceProducto = item.slug
-        ? `${URL_PUBLICA_SITIO}/?producto=${encodeURIComponent(item.slug)}`
-        : URL_PUBLICA_SITIO;
+      const enlaceProducto = construirEnlaceMenuCompraCorreo(item);
+      const enlaceSeguro = escaparHtml(enlaceProducto);
 
       const miniaturaHtml = srcImagen
-        ? `<a href="${enlaceProducto}" style="display:block;width:64px;height:64px;border:1px solid #EAE5DC;background-color:#FAF8F5;overflow:hidden;text-decoration:none;">
+        ? `<a href="${enlaceSeguro}" target="_blank" rel="noopener noreferrer" style="display:block;width:64px;height:64px;border:1px solid #EAE5DC;background-color:#FAF8F5;overflow:hidden;text-decoration:none;">
              <img src="${escaparHtml(srcImagen)}" alt="${escaparHtml(item.name)}" width="64" height="64" style="display:block;width:64px;height:64px;object-fit:cover;border:0;" />
            </a>`
         : `<div style="width:64px;height:64px;border:1px solid #EAE5DC;background-color:#FAF8F5;text-align:center;line-height:64px;">
@@ -299,7 +365,7 @@ function construirTablaResumenPedido(pedido: DatosCorreoPedido): {
           ${miniaturaHtml}
         </td>
         <td style="padding:10px 8px 10px 0;border-bottom:1px solid #EAE5DC;vertical-align:top;">
-          <a href="${enlaceProducto}" style="color:#111313;text-decoration:none;font-weight:700;font-size:13px;">
+          <a href="${enlaceSeguro}" target="_blank" rel="noopener noreferrer" style="color:#111313;text-decoration:none;font-weight:700;font-size:13px;">
             ${escaparHtml(item.name)}
           </a><br />
           <span style="font-size:11px;color:#5C5C57;display:inline-block;margin-top:2px;">
@@ -309,7 +375,10 @@ function construirTablaResumenPedido(pedido: DatosCorreoPedido): {
           </span><br />
           <span style="font-size:11px;color:#8C8C87;font-family:monospace;">
             ${escaparHtml(formatearCop(item.unitPrice))} c/u
-          </span>
+          </span><br />
+          <a href="${enlaceSeguro}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:5px;font-size:11px;font-family:monospace;color:#8C7A5E;text-decoration:underline;">
+            Ver menú de compra →
+          </a>
         </td>
         <td style="padding:10px 0;border-bottom:1px solid #EAE5DC;text-align:right;font-family:monospace;font-weight:600;vertical-align:top;white-space:nowrap;">
           ${escaparHtml(formatearCop(item.lineTotal ?? item.unitPrice * item.quantity))}

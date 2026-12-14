@@ -10,6 +10,7 @@ import {
   calcularStockTotalVariantes,
   esAcabadoDisponible,
   formatearEtiquetaTalla,
+  generarSlugProducto,
   limpiarNombreTalla,
   normalizarPorcentajeDescuento,
   obtenerDescuentoVariante,
@@ -231,6 +232,10 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
       productoBase?.imageUrl ||
       productoBase?.imageUrls?.[0] ||
       undefined;
+    const slugProducto =
+      productoServidor.slug ||
+      productoBase?.slug ||
+      generarSlugProducto(productoServidor.nombre, productoServidor.id.slice(-4));
 
     subtotal += precioUnitarioVerificado * cantidad;
     itemsValidados.push({
@@ -246,9 +251,7 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
         : {}),
       quantity: cantidad,
       ...(imagenProducto ? { imageUrl: imagenProducto } : {}),
-      ...(productoServidor.slug || productoBase?.slug
-        ? { slug: productoServidor.slug || productoBase?.slug }
-        : {}),
+      slug: slugProducto,
       isCustomStl: Boolean(productoServidor.archivoUrl || productoServidor.geometryType === 'stl'),
       leadTimeDays: productoServidor.tiempoFabricacionDias || Number(item.leadTimeDays) || 3,
     });

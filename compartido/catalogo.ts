@@ -1084,6 +1084,7 @@ export function coincideSlugProducto(
   const candidatos = [
     producto.slug,
     nombre ? generarSlugProducto(nombre, producto.id.slice(-4)) : undefined,
+    nombre ? generarSlugProducto(nombre) : undefined,
     `matera-${producto.id}`,
     producto.id,
     referencia,

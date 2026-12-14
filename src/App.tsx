@@ -1,5 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, CheckCircle2, Clock3, History, LogOut, Package, Plus, ShieldCheck, Sparkles, Tag, X, XCircle } from 'lucide-react';
+import {
+  Activity,
+  ArrowLeft,
+  CheckCircle2,
+  Clock3,
+  History,
+  LogOut,
+  Package,
+  Plus,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+  Tag,
+  X,
+  XCircle,
+} from 'lucide-react';
 import {
   calcularPrecioConDescuento,
   coincideSlugProducto,
@@ -92,15 +107,23 @@ export function App() {
   const [productoActivoId, setProductoActivoId] = useState<string | null>(null);
   const [tallaInicialModal, setTallaInicialModal] = useState<TallaProducto | undefined>(undefined);
   const [acabadoInicialModal, setAcabadoInicialModal] = useState<string | undefined>(undefined);
+  const [modoCompraDirecta, setModoCompraDirecta] = useState<boolean>(() =>
+    Boolean(extraerProductoDesdeUrl().slug)
+  );
   const [urlProductoObjetivo, setUrlProductoObjetivo] = useState<{
     slug: string | null;
     talla?: string;
     color?: string;
     token: number;
-  }>(() => ({
-    ...extraerProductoDesdeUrl(),
-    token: 0,
-  }));
+  }>(() => {
+    const inicial = extraerProductoDesdeUrl();
+    return {
+      slug: inicial.slug,
+      talla: inicial.talla,
+      color: inicial.color,
+      token: 0,
+    };
+  });
   const ultimoTokenUrlSincronizadoRef = useRef<number>(-1);
   const [carritoAbierto, setCarritoAbierto] = useState<boolean>(false);
   const [pasoInicialCarrito, setPasoInicialCarrito] = useState<'cart' | 'shipping'>('cart');
@@ -134,8 +157,18 @@ export function App() {
   useEffect(() => {
     const manejarPopState = () => {
       const extraido = extraerProductoDesdeUrl();
+      if (!extraido.slug) {
+        setModoCompraDirecta(false);
+      } else {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('vista')?.trim().toLowerCase() === 'compra') {
+          setModoCompraDirecta(true);
+        }
+      }
       setUrlProductoObjetivo((prev) => ({
-        ...extraido,
+        slug: extraido.slug,
+        talla: extraido.talla,
+        color: extraido.color,
         token: prev.token + 1,
       }));
     };
@@ -285,10 +318,20 @@ export function App() {
         talla,
         color: acabadoId,
         reemplazar: true,
+        vistaCompra: modoCompraDirecta,
       });
     },
-    [productoActivo]
+    [productoActivo, modoCompraDirecta]
   );
+
+  const irATiendaCompleta = useCallback(() => {
+    setModoCompraDirecta(false);
+    setProductoActivoId(null);
+    setTallaInicialModal(undefined);
+    setAcabadoInicialModal(undefined);
+    sincronizarUrlProducto(null);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
 
   const manejarCompraRapida = useCallback(
     (producto: ProductoCatalogo, variante: OpcionVarianteProducto, acabado: OpcionAcabadoColor) => {
@@ -523,176 +566,301 @@ export function App() {
   return (
     <LimiteError>
       <div className="min-h-screen bg-[#111313] text-[#F1F0EB] font-sans selection:bg-[#B6A17E]/30 flex flex-col">
-        {modoVistaPromociones === 'clasico' && (
-          <BarraPromociones
-            productos={todosLosProductos}
-            alVerOfertas={irAOfertas}
-            alSeleccionarProducto={(prod, tallaIni, acabadoIni) =>
-              abrirDetalleProducto(prod, tallaIni, acabadoIni)
-            }
-            alCambiarModo={cambiarModoVistaPromociones}
-          />
-        )}
-
-        <Encabezado
-          cantidadCarrito={cantidadTotal}
-          alAbrirChatIa={() => setChatIaAbierto(true)}
-          alAbrirCarrito={() => abrirCarritoEnPaso('cart')}
-        />
-
-        {adminToken && (
-          <div className="sticky top-[72px] z-30 bg-[#181B1C]/95 backdrop-blur-md border-b border-[#B6A17E]/50 text-[#F1F0EB]">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 font-mono text-[11px]">
-                <ShieldCheck className="w-4 h-4 text-[#B6A17E] shrink-0" />
-                <span className="text-[#B6A17E] uppercase tracking-wider font-semibold">Modo Admin Activo</span>
-                <span className="hidden md:inline text-[#A7A7A2]">
-                  · Crea, edita precios/fotos/STL o elimina materas directo en el catálogo
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2 font-mono text-[10px] uppercase">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAbrirCreacionDesdeBarra((n) => n + 1);
-                    irAColeccion();
-                  }}
-                  className="px-3 py-1.5 bg-[#B6A17E] hover:bg-[#C7B390] text-[#111313] font-bold inline-flex items-center gap-1 transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Nueva Matera</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => abrirPanelAdmin('inventario')}
-                  className="px-3 py-1.5 border border-[#D95D24]/70 bg-[#D95D24]/15 hover:bg-[#D95D24] text-[#F1F0EB] inline-flex items-center gap-1 transition-colors"
-                >
-                  <Tag className="w-3.5 h-3.5 text-[#F38C5C]" />
-                  <span>Precios, Stock y Ofertas</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => abrirPanelAdmin('pedidos')}
-                  className="px-3 py-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#F1F0EB] inline-flex items-center gap-1 transition-colors"
-                >
-                  <Package className="w-3.5 h-3.5 text-[#B6A17E]" />
-                  <span>Pedidos</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHistorialAbierto(true);
-                    cargarHistorialEliminados(false);
-                  }}
-                  className="px-2.5 py-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#F1F0EB] inline-flex items-center gap-1 transition-colors"
-                  title="Ver historial de materas y tamaños eliminados para restaurarlos"
-                >
-                  <History className="w-3.5 h-3.5 text-[#B6A17E]" />
-                  <span>Historial ({totalHistorialEliminados})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    cambiarModoVistaPromociones(
-                      modoVistaPromociones === 'dinamico' ? 'clasico' : 'dinamico'
-                    )
-                  }
-                  className="px-2.5 py-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#A7A7A2] hover:text-[#F1F0EB] inline-flex items-center gap-1 transition-colors"
-                  title="Alternar visualización de promociones entre vitrina dinámica y barra superior clásica"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-[#D95D24]" />
-                  <span>
-                    {modoVistaPromociones === 'dinamico' ? 'Ofertas: Vitrina' : 'Ofertas: Clásica'}
+        {modoCompraDirecta ? (
+          <>
+            <header className="sticky top-0 z-30 bg-[#111313]/95 backdrop-blur-md border-b border-[#2A2E30]">
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={irATiendaCompleta}
+                    className="font-serif text-xl sm:text-2xl tracking-[0.22em] text-[#F1F0EB] hover:text-[#B6A17E] transition-colors shrink-0"
+                  >
+                    CRUDA
+                  </button>
+                  <span className="hidden sm:inline-block font-mono text-[10px] uppercase tracking-[0.18em] text-[#B6A17E] border-l border-[#2A2E30] pl-3 truncate">
+                    Menú de Compra
                   </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navegarA('/mapa')}
-                  className="px-3 py-1.5 border border-[#2A2E30] hover:border-emerald-400/70 text-[#F1F0EB] inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <Activity className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Mapa Sistema</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={manejarCerrarSesionAdmin}
-                  className="px-2.5 py-1.5 border border-[#2A2E30] hover:border-red-500/60 text-[#A7A7A2] hover:text-red-300 inline-flex items-center gap-1 transition-colors"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Salir</span>
-                </button>
+                </div>
+
+                <div className="flex items-center gap-2 font-mono text-[10px] uppercase">
+                  <button
+                    type="button"
+                    onClick={irATiendaCompleta}
+                    className="px-3 py-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#C8C7C2] hover:text-[#F1F0EB] inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5 text-[#B6A17E]" />
+                    <span>Ver tienda completa</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChatIaAbierto(true)}
+                    className="hidden sm:inline-flex px-3 py-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#F1F0EB] items-center gap-1.5 transition-colors"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-[#B6A17E]" />
+                    <span>Asesor IA</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => abrirCarritoEnPaso('cart')}
+                    className="px-3 py-1.5 bg-[#B6A17E] hover:bg-[#C7B390] text-[#111313] font-bold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5" />
+                    <span>Carrito ({cantidadTotal})</span>
+                  </button>
+                </div>
               </div>
-            </div>
-          </div>
-        )}
+            </header>
 
-        <main className="flex-1">
-          <PortadaHero />
+            <main className="flex-1 py-6 sm:py-10 px-4 sm:px-6 lg:px-8 flex flex-col justify-center">
+              {productoActivo ? (
+                <ModalProducto
+                  modo="pagina"
+                  producto={productoActivo}
+                  tallaInicial={tallaInicialModal}
+                  acabadoInicialId={acabadoInicialModal}
+                  alCerrar={irATiendaCompleta}
+                  alCambiarSeleccionUrl={actualizarSeleccionUrlProducto}
+                  alAgregarAlCarrito={(item) => {
+                    agregarAlCarrito(item);
+                    abrirCarritoEnPaso('cart');
+                  }}
+                  alComprarAhora={(item) => {
+                    agregarAlCarrito(item);
+                    abrirCarritoEnPaso('shipping');
+                  }}
+                  notificar={mostrarToast}
+                />
+              ) : !cargadoDesdeServidor ? (
+                <div className="w-full max-w-xl mx-auto border border-[#2A2E30] bg-[#181B1C] p-8 text-center space-y-3">
+                  <Clock3 className="w-7 h-7 text-[#B6A17E] mx-auto animate-pulse" />
+                  <p className="font-mono text-xs uppercase tracking-widest text-[#C8C7C2]">
+                    Cargando menú de compra de tu matera...
+                  </p>
+                </div>
+              ) : (
+                <div className="w-full max-w-xl mx-auto border border-[#2A2E30] bg-[#181B1C] p-8 text-center space-y-4">
+                  <h1 className="font-serif text-2xl text-[#F1F0EB]">
+                    No encontramos esa matera en el catálogo activo
+                  </h1>
+                  <p className="font-mono text-xs text-[#A7A7A2]">
+                    Es posible que haya sido archivada o cambiada de referencia. Puedes explorar todas nuestras piezas en la tienda.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={irATiendaCompleta}
+                    className="px-5 py-2.5 bg-[#B6A17E] hover:bg-[#C7B390] text-[#111313] font-mono text-xs uppercase font-bold inline-flex items-center gap-2 transition-colors"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                    <span>Ver catálogo disponible</span>
+                  </button>
+                </div>
+              )}
+            </main>
 
-          {modoVistaPromociones === 'dinamico' && (
-            <VitrinaPromocionesDinamica
-              productos={todosLosProductos}
-              alVerOfertas={irAOfertas}
-              alSeleccionarOferta={(prod, tallaIni, acabadoIni) =>
-                abrirDetalleProducto(prod, tallaIni, acabadoIni)
-              }
-              alCambiarModo={cambiarModoVistaPromociones}
+            <footer className="border-t border-[#2A2E30] bg-[#111313] py-4 px-4 sm:px-6 lg:px-8">
+              <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3 font-mono text-[11px] text-[#8C8C87]">
+                <span>CRUDA · Concreto Arquitectónico UHPC · Bogotá, Colombia</span>
+                <div className="flex items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => setRastreoAbierto(true)}
+                    className="hover:text-[#B6A17E] transition-colors"
+                  >
+                    Rastrear pedido
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDocumentoLegal('privacidad')}
+                    className="hover:text-[#B6A17E] transition-colors"
+                  >
+                    Privacidad
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDocumentoLegal('terminos')}
+                    className="hover:text-[#B6A17E] transition-colors"
+                  >
+                    Términos
+                  </button>
+                </div>
+              </div>
+            </footer>
+          </>
+        ) : (
+          <>
+            {modoVistaPromociones === 'clasico' && (
+              <BarraPromociones
+                productos={todosLosProductos}
+                alVerOfertas={irAOfertas}
+                alSeleccionarProducto={(prod, tallaIni, acabadoIni) =>
+                  abrirDetalleProducto(prod, tallaIni, acabadoIni)
+                }
+                alCambiarModo={cambiarModoVistaPromociones}
+              />
+            )}
+
+            <Encabezado
+              cantidadCarrito={cantidadTotal}
+              alAbrirChatIa={() => setChatIaAbierto(true)}
+              alAbrirCarrito={() => abrirCarritoEnPaso('cart')}
             />
-          )}
 
-          <Laboratorio3D
-            stlMateras={materasStl}
-            productosCatalogo={todosLosProductos}
-            selectedStlUrl={urlStlSeleccionado}
-            onSelectStlUrl={setUrlStlSeleccionado}
-            onAddCustomToCart={manejarAgregarDesdeLab}
-            whatsappPhone={TELEFONO_WHATSAPP}
-          />
+            {adminToken && (
+              <div className="sticky top-[72px] z-30 bg-[#181B1C]/95 backdrop-blur-md border-b border-[#B6A17E]/50 text-[#F1F0EB]">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 font-mono text-[11px]">
+                    <ShieldCheck className="w-4 h-4 text-[#B6A17E] shrink-0" />
+                    <span className="text-[#B6A17E] uppercase tracking-wider font-semibold">Modo Admin Activo</span>
+                    <span className="hidden md:inline text-[#A7A7A2]">
+                      · Crea, edita precios/fotos/STL o elimina materas directo en el catálogo
+                    </span>
+                  </div>
 
-          <CatalogoSeccion
-            productos={todosLosProductos}
-            alSeleccionarProducto={abrirDetalleProducto}
-            alComprarRapido={manejarCompraRapida}
-            modoAdmin={Boolean(adminToken)}
-            adminToken={adminToken}
-            abrirCreacionDesdeBarra={abrirCreacionDesdeBarra}
-            activarFiltroOfertasToken={activarFiltroOfertasToken}
-            alAgregarMatera={agregarMateraLocal}
-            alActualizarMatera={actualizarMateraDesdeAdmin}
-            alEliminarMatera={eliminarMateraDesdeAdmin}
-            alTokenExpirado={() => {
-              manejarCerrarSesionAdmin();
-              abrirPanelAdmin('inventario');
-            }}
-            notificar={mostrarToast}
-          />
+                  <div className="flex items-center gap-2 font-mono text-[10px] uppercase">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAbrirCreacionDesdeBarra((n) => n + 1);
+                        irAColeccion();
+                      }}
+                      className="px-3 py-1.5 bg-[#B6A17E] hover:bg-[#C7B390] text-[#111313] font-bold inline-flex items-center gap-1 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Nueva Matera</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => abrirPanelAdmin('inventario')}
+                      className="px-3 py-1.5 border border-[#D95D24]/70 bg-[#D95D24]/15 hover:bg-[#D95D24] text-[#F1F0EB] inline-flex items-center gap-1 transition-colors"
+                    >
+                      <Tag className="w-3.5 h-3.5 text-[#F38C5C]" />
+                      <span>Precios, Stock y Ofertas</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => abrirPanelAdmin('pedidos')}
+                      className="px-3 py-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#F1F0EB] inline-flex items-center gap-1 transition-colors"
+                    >
+                      <Package className="w-3.5 h-3.5 text-[#B6A17E]" />
+                      <span>Pedidos</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHistorialAbierto(true);
+                        cargarHistorialEliminados(false);
+                      }}
+                      className="px-2.5 py-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#F1F0EB] inline-flex items-center gap-1 transition-colors"
+                      title="Ver historial de materas y tamaños eliminados para restaurarlos"
+                    >
+                      <History className="w-3.5 h-3.5 text-[#B6A17E]" />
+                      <span>Historial ({totalHistorialEliminados})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        cambiarModoVistaPromociones(
+                          modoVistaPromociones === 'dinamico' ? 'clasico' : 'dinamico'
+                        )
+                      }
+                      className="px-2.5 py-1.5 border border-[#2A2E30] hover:border-[#B6A17E] text-[#A7A7A2] hover:text-[#F1F0EB] inline-flex items-center gap-1 transition-colors"
+                      title="Alternar visualización de promociones entre vitrina dinámica y barra superior clásica"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-[#D95D24]" />
+                      <span>
+                        {modoVistaPromociones === 'dinamico' ? 'Ofertas: Vitrina' : 'Ofertas: Clásica'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navegarA('/mapa')}
+                      className="px-3 py-1.5 border border-[#2A2E30] hover:border-emerald-400/70 text-[#F1F0EB] inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <Activity className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Mapa Sistema</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={manejarCerrarSesionAdmin}
+                      className="px-2.5 py-1.5 border border-[#2A2E30] hover:border-red-500/60 text-[#A7A7A2] hover:text-red-300 inline-flex items-center gap-1 transition-colors"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Salir</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
-          <RedesSeccion />
-          <ContactoSeccion />
-        </main>
+            <main className="flex-1">
+              <PortadaHero />
 
-        <PiePagina
-          alAbrirRastreo={() => setRastreoAbierto(true)}
-          alAbrirAdmin={() => abrirPanelAdmin('inventario')}
-          alAbrirLegal={setDocumentoLegal}
-          modoAdminActivo={Boolean(adminToken)}
-        />
+              {modoVistaPromociones === 'dinamico' && (
+                <VitrinaPromocionesDinamica
+                  productos={todosLosProductos}
+                  alVerOfertas={irAOfertas}
+                  alSeleccionarOferta={(prod, tallaIni, acabadoIni) =>
+                    abrirDetalleProducto(prod, tallaIni, acabadoIni)
+                  }
+                  alCambiarModo={cambiarModoVistaPromociones}
+                />
+              )}
 
-        <ModalProducto
-          producto={productoActivo}
-          tallaInicial={tallaInicialModal}
-          acabadoInicialId={acabadoInicialModal}
-          alCerrar={cerrarDetalleProducto}
-          alCambiarSeleccionUrl={actualizarSeleccionUrlProducto}
-          alAgregarAlCarrito={agregarAlCarrito}
-          alComprarAhora={(item) => {
-            agregarAlCarrito(item);
-            cerrarDetalleProducto();
-            abrirCarritoEnPaso('shipping');
-          }}
-          notificar={mostrarToast}
-        />
+              <Laboratorio3D
+                stlMateras={materasStl}
+                productosCatalogo={todosLosProductos}
+                selectedStlUrl={urlStlSeleccionado}
+                onSelectStlUrl={setUrlStlSeleccionado}
+                onAddCustomToCart={manejarAgregarDesdeLab}
+                whatsappPhone={TELEFONO_WHATSAPP}
+              />
+
+              <CatalogoSeccion
+                productos={todosLosProductos}
+                alSeleccionarProducto={abrirDetalleProducto}
+                alComprarRapido={manejarCompraRapida}
+                modoAdmin={Boolean(adminToken)}
+                adminToken={adminToken}
+                abrirCreacionDesdeBarra={abrirCreacionDesdeBarra}
+                activarFiltroOfertasToken={activarFiltroOfertasToken}
+                alAgregarMatera={agregarMateraLocal}
+                alActualizarMatera={actualizarMateraDesdeAdmin}
+                alEliminarMatera={eliminarMateraDesdeAdmin}
+                alTokenExpirado={() => {
+                  manejarCerrarSesionAdmin();
+                  abrirPanelAdmin('inventario');
+                }}
+                notificar={mostrarToast}
+              />
+
+              <RedesSeccion />
+              <ContactoSeccion />
+            </main>
+
+            <PiePagina
+              alAbrirRastreo={() => setRastreoAbierto(true)}
+              alAbrirAdmin={() => abrirPanelAdmin('inventario')}
+              alAbrirLegal={setDocumentoLegal}
+              modoAdminActivo={Boolean(adminToken)}
+            />
+
+            <ModalProducto
+              producto={productoActivo}
+              tallaInicial={tallaInicialModal}
+              acabadoInicialId={acabadoInicialModal}
+              alCerrar={cerrarDetalleProducto}
+              alCambiarSeleccionUrl={actualizarSeleccionUrlProducto}
+              alAgregarAlCarrito={agregarAlCarrito}
+              alComprarAhora={(item) => {
+                agregarAlCarrito(item);
+                cerrarDetalleProducto();
+                abrirCarritoEnPaso('shipping');
+              }}
+              notificar={mostrarToast}
+            />
+          </>
+        )}
 
         <ModalCarrito
           abierto={carritoAbierto}
@@ -770,7 +938,14 @@ export function App() {
           }}
           alVerProducto={(prod, tallaInicial, acabadoInicialId) => {
             setChatIaAbierto(false);
-            abrirDetalleProducto(prod, tallaInicial, acabadoInicialId);
+            setProductoActivoId(prod.id);
+            setTallaInicialModal(tallaInicial);
+            setAcabadoInicialModal(acabadoInicialId);
+            sincronizarUrlProducto(prod.slug, {
+              talla: tallaInicial,
+              color: acabadoInicialId,
+              vistaCompra: modoCompraDirecta,
+            });
           }}
         />
 

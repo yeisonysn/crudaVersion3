@@ -17,7 +17,7 @@ export function navegarA(ruta: string): void {
 export function extraerProductoDesdeUrl(
   pathname?: string,
   search?: string
-): { slug: string | null; talla?: string; color?: string } {
+): { slug: string | null; talla?: string; color?: string; vistaCompra: boolean } {
   const pathActual =
     pathname ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
   const searchActual =
@@ -26,18 +26,22 @@ export function extraerProductoDesdeUrl(
   const params = new URLSearchParams(searchActual);
   const talla = params.get('talla')?.trim() || undefined;
   const color = params.get('color')?.trim() || undefined;
+  const esVistaCompraExplicita = params.get('vista')?.trim().toLowerCase() === 'compra';
 
   const matchRuta = pathActual.match(/^\/producto\/([^/?#]+)\/?$/i);
   if (matchRuta && matchRuta[1]) {
+    let slugResuelto: string | null = null;
     try {
-      return {
-        slug: decodeURIComponent(matchRuta[1]).trim() || null,
-        talla,
-        color,
-      };
+      slugResuelto = decodeURIComponent(matchRuta[1]).trim() || null;
     } catch {
-      return { slug: matchRuta[1].trim() || null, talla, color };
+      slugResuelto = matchRuta[1].trim() || null;
     }
+    return {
+      slug: slugResuelto,
+      talla,
+      color,
+      vistaCompra: Boolean(slugResuelto && (esVistaCompraExplicita || true)),
+    };
   }
 
   const slugQuery = params.get('producto')?.trim() || null;
@@ -45,12 +49,13 @@ export function extraerProductoDesdeUrl(
     slug: slugQuery,
     talla: slugQuery ? talla : undefined,
     color: slugQuery ? color : undefined,
+    vistaCompra: Boolean(slugQuery),
   };
 }
 
 export function construirRutaProducto(
   slug: string,
-  opciones?: { talla?: string; color?: string; preservarAtribucion?: boolean }
+  opciones?: { talla?: string; color?: string; preservarAtribucion?: boolean; vistaCompra?: boolean }
 ): string {
   const params = new URLSearchParams();
 
@@ -67,6 +72,9 @@ export function construirRutaProducto(
   }
   if (opciones?.color?.trim()) {
     params.set('color', opciones.color.trim());
+  }
+  if (opciones?.vistaCompra) {
+    params.set('vista', 'compra');
   }
 
   const qs = params.toString();
@@ -90,7 +98,7 @@ export function construirUrlPublicaProducto(
 
 export function sincronizarUrlProducto(
   slug: string | null,
-  opciones?: { talla?: string; color?: string; reemplazar?: boolean }
+  opciones?: { talla?: string; color?: string; reemplazar?: boolean; vistaCompra?: boolean }
 ): void {
   if (typeof window === 'undefined') return;
   const actual = `${window.location.pathname}${window.location.search}`;
@@ -100,6 +108,7 @@ export function sincronizarUrlProducto(
       talla: opciones?.talla,
       color: opciones?.color,
       preservarAtribucion: true,
+      vistaCompra: opciones?.vistaCompra,
     });
     if (actual === destino) return;
     if (opciones?.reemplazar) {
@@ -114,6 +123,7 @@ export function sincronizarUrlProducto(
   params.delete('producto');
   params.delete('talla');
   params.delete('color');
+  params.delete('vista');
   const qs = params.toString();
   const basePath = /^\/producto\//i.test(window.location.pathname)
     ? '/'

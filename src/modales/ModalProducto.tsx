@@ -43,6 +43,7 @@ import { VisorStl } from '../visor3d/VisorStl';
 
 interface PropiedadesModalProducto {
   producto: ProductoCatalogo | null;
+  modo?: 'modal' | 'pagina';
   tallaInicial?: TallaProducto;
   acabadoInicialId?: string;
   alCerrar: () => void;
@@ -54,6 +55,7 @@ interface PropiedadesModalProducto {
 
 export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
   producto,
+  modo = 'modal',
   tallaInicial,
   acabadoInicialId,
   alCerrar,
@@ -62,6 +64,7 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
   alComprarAhora,
   notificar,
 }) => {
+  const esPagina = modo === 'pagina';
   const dialogoRef = useRef<HTMLDialogElement>(null);
   const inputFondoRef = useRef<HTMLInputElement>(null);
 
@@ -89,7 +92,6 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
 
   useEffect(() => {
     const dialogo = dialogoRef.current;
-    if (!dialogo) return;
 
     if (producto) {
       const tallaValida =
@@ -115,13 +117,13 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
       const tieneFotos =
         (producto.imageUrls && producto.imageUrls.length > 0) || Boolean(producto.imageUrl);
       setModoVista(producto.stlUrl && !tieneFotos ? '3d' : 'render');
-      if (!dialogo.open) {
+      if (!esPagina && dialogo && !dialogo.open) {
         dialogo.showModal();
       }
-    } else if (dialogo.open) {
+    } else if (!esPagina && dialogo?.open) {
       dialogo.close();
     }
-  }, [producto, tallaInicial, acabadoInicialId]);
+  }, [producto, tallaInicial, acabadoInicialId, esPagina]);
 
   useEffect(() => {
     return () => {
@@ -255,7 +257,9 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
     const item = construirItemCarrito();
     if (!item) return;
     alAgregarAlCarrito(item);
-    alCerrar();
+    if (!esPagina) {
+      alCerrar();
+    }
   };
 
   const manejarComprarAhora = () => {
@@ -265,19 +269,20 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
       alComprarAhora(item);
     } else {
       alAgregarAlCarrito(item);
-      alCerrar();
+      if (!esPagina) {
+        alCerrar();
+      }
     }
   };
 
-  return (
-    <dialog
-      ref={dialogoRef}
-      onClose={alCerrar}
-      aria-labelledby="cruda-producto-titulo"
-      className="w-[min(96vw,88rem)] max-w-none bg-[#FDFCFA] text-[#191B1B] border border-[#111313] p-0 shadow-2xl inset-0 m-auto"
+  const contenidoMenuProducto = producto && (
+    <div
+      className={
+        esPagina
+          ? 'grid grid-cols-1 lg:grid-cols-12'
+          : 'grid grid-cols-1 lg:grid-cols-12 max-h-[92vh] overflow-y-auto'
+      }
     >
-      {producto && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 max-h-[92vh] overflow-y-auto">
           {/* Columna 1: Foto de Presentación + Visor 3D STL */}
           <div className="lg:col-span-5 min-h-[380px] sm:min-h-[540px] bg-[#141718] border-b lg:border-b-0 lg:border-r border-[#292B2B] flex flex-col justify-between relative text-[#F1F0EB]">
             <div className="p-3.5 flex items-center justify-between gap-2 z-10 border-b border-[#242829] bg-[#111313]/90 backdrop-blur-sm">
@@ -539,21 +544,32 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
                 <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#8C7A5E]">
                   {producto.reference} · {producto.collection}
                 </span>
-                <h2
-                  id="cruda-producto-titulo"
-                  className="font-serif text-2xl sm:text-[32px] leading-[1.08] tracking-[-0.02em] font-normal text-[#111313] mt-0.5"
-                >
-                  {producto.name}
-                </h2>
+                {esPagina ? (
+                  <h1
+                    id="cruda-producto-titulo"
+                    className="font-serif text-2xl sm:text-[32px] leading-[1.08] tracking-[-0.02em] font-normal text-[#111313] mt-0.5"
+                  >
+                    {producto.name}
+                  </h1>
+                ) : (
+                  <h2
+                    id="cruda-producto-titulo"
+                    className="font-serif text-2xl sm:text-[32px] leading-[1.08] tracking-[-0.02em] font-normal text-[#111313] mt-0.5"
+                  >
+                    {producto.name}
+                  </h2>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={alCerrar}
-                aria-label="Cerrar detalle"
-                className="lg:hidden p-1.5 border border-[#EAE5DC] hover:border-[#111313] text-[#111313] shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              {!esPagina && (
+                <button
+                  type="button"
+                  onClick={alCerrar}
+                  aria-label="Cerrar detalle"
+                  className="lg:hidden p-1.5 border border-[#EAE5DC] hover:border-[#111313] text-[#111313] shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
 
             {/* Bloque de Precio destacado estilo AliExpress */}
@@ -795,14 +811,16 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
                       </span>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={alCerrar}
-                    aria-label="Cerrar detalle"
-                    className="hidden lg:inline-flex p-1.5 border border-[#EAE5DC] bg-[#FDFCFA] hover:border-[#111313] text-[#111313] shrink-0"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                  {!esPagina && (
+                    <button
+                      type="button"
+                      onClick={alCerrar}
+                      aria-label="Cerrar detalle"
+                      className="hidden lg:inline-flex p-1.5 border border-[#EAE5DC] bg-[#FDFCFA] hover:border-[#111313] text-[#111313] shrink-0"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
 
                 {/* Compromiso CRUDA */}
@@ -944,7 +962,27 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
               </div>
             </aside>
           </div>
-      )}
+  );
+
+  if (esPagina) {
+    return (
+      <article
+        aria-labelledby="cruda-producto-titulo"
+        className="w-full max-w-7xl mx-auto bg-[#FDFCFA] text-[#191B1B] border border-[#2A2E30] shadow-2xl"
+      >
+        {contenidoMenuProducto}
+      </article>
+    );
+  }
+
+  return (
+    <dialog
+      ref={dialogoRef}
+      onClose={alCerrar}
+      aria-labelledby="cruda-producto-titulo"
+      className="w-[min(96vw,88rem)] max-w-none bg-[#FDFCFA] text-[#191B1B] border border-[#111313] p-0 shadow-2xl inset-0 m-auto"
+    >
+      {contenidoMenuProducto}
     </dialog>
   );
 };

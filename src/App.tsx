@@ -761,6 +761,17 @@ export function App() {
           isOpen={chatIaAbierto}
           onOpen={() => setChatIaAbierto(true)}
           onClose={() => setChatIaAbierto(false)}
+          productos={todosLosProductos}
+          alAgregarAlCarrito={agregarAlCarrito}
+          alComprarAhora={(item) => {
+            agregarAlCarrito(item);
+            setChatIaAbierto(false);
+            abrirCarritoEnPaso('shipping');
+          }}
+          alVerProducto={(prod, tallaInicial, acabadoInicialId) => {
+            setChatIaAbierto(false);
+            abrirDetalleProducto(prod, tallaInicial, acabadoInicialId);
+          }}
         />
 
         {mensajeToast && (

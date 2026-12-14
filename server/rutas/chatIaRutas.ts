@@ -35,6 +35,17 @@ function guardarTurnoMemoria(sessionId: string, role: 'user' | 'model', text: st
   memoriaSesiones.set(sessionId, historial);
 }
 
+function limpiarTextoSinAsteriscos(texto: string): string {
+  return texto
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/__(.*?)__/g, '$1')
+    .replace(/^\s*\*\s+/gm, '• ')
+    .replace(/^\s*#{1,6}\s+/gm, '')
+    .replace(/\*/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 function formatearCop(valor: number): string {
   return `$${Math.round(valor).toLocaleString('es-CO')} COP`;
 }
@@ -166,12 +177,15 @@ async function intentarRespuestaGeminiDirecta(
   const historial = (memoriaSesiones.get(sessionId) || []).slice(-6);
 
   const instruccionSistema = [
-    'Eres el Asesor Arquitectónico oficial de CRUDA, marca colombiana de materas geométricas en concreto UHPC de ultra alto desempeño hechas a mano.',
-    'Responde en español, con tono cálido, experto y directo. No inventes precios ni productos fuera del catálogo oficial.',
+    'Eres el asesor cercano y amigable de CRUDA, una marca colombiana que diseña y fabrica materas de concreto hechas a mano.',
+    'Habla en español de forma natural, cálida y muy fácil de entender, como un asesor de diseño interior hablando con un cliente.',
+    'REGLA OBLIGATORIA DE FORMATO: Nunca uses asteriscos (* o **), ni guiones bajos, ni almohadillas (#), ni lenguaje técnico como UHPC, PostgreSQL, SKU, webhook o n8n.',
+    'Tu meta es ayudar a la persona a descubrir qué tamaño y estilo le sirve según su espacio (mesa, sala, rincón, balcón o jardín) y recomendarle 1 a 3 opciones reales del catálogo con su nombre exacto y precio en COP.',
+    'Haz respuestas cortas, claras y con una pregunta amable al final para seguir guiándola.',
     `Catálogo actual:\n${resumenCatalogo}`,
     `Acabados disponibles: ${acabados}.`,
     `Envíos: ${envios}. Envío gratis desde ${formatearCop(UMBRAL_ENVIO_GRATIS_COP)}.`,
-    `Pagos aceptados: Wompi (tarjetas, PSE, Nequi, Bancolombia). Visor 3D interactivo en ${URL_PUBLICA_SITIO}/#visualizador-3d y WhatsApp +${TELEFONO_WHATSAPP}.`,
+    `Pagos: Wompi (tarjetas, PSE, Nequi, Bancolombia). Visor 3D en ${URL_PUBLICA_SITIO}/#visualizador-3d y WhatsApp +${TELEFONO_WHATSAPP}.`,
   ].join('\n\n');
 
   try {
@@ -225,12 +239,12 @@ function generarRespuestaLocalCatalogo(
     const top = coincidencias.slice(0, 3);
     const bloques = top.map((p) => {
       const vars = (p.variants || [])
-        .map((v) => `• Talla **${v.size}** (${v.dimensions}): **${formatearCop(v.priceCop)}**`)
+        .map((v) => `• Talla ${v.size} (${v.dimensions}): ${formatearCop(v.priceCop)}`)
         .join('\n');
-      return `**${p.name}** (${p.reference} · ${p.collection})\n${vars || `• Base: **${formatearCop(p.basePriceCop)}**`}`;
+      return `${p.name} (${p.collection})\n${vars || `• Precio: ${formatearCop(p.basePriceCop)}`}`;
     });
 
-    return `${bloques.join('\n\n')}\n\nTodas incluyen drenaje integrado y puedes girarlas en 3D en la sección **Explorar 3D** para elegir tu tono de concreto. ¿Te ayudo a elegir tamaño o prefieres cotizar por WhatsApp (${waUrl})?`;
+    return `${bloques.join('\n\n')}\n\nTodas tienen drenaje incluido y las puedes ver en el panel de la izquierda para elegir color, tamaño o agregarlas directo al carrito. ¿Para qué espacio o planta la estás buscando?`;
   }
 
   // 2. Catálogo general o precios
@@ -242,15 +256,20 @@ function generarRespuestaLocalCatalogo(
     q.includes('tienen') ||
     q.includes('recomienda') ||
     q.includes('mediana') ||
+    q.includes('pequena') ||
+    q.includes('grande') ||
+    q.includes('mesa') ||
+    q.includes('sala') ||
     q.includes('interior') ||
+    q.includes('exterior') ||
     q.includes('bogota')
   ) {
-    const destacadas = catalogo.slice(0, 4).map((p) => {
+    const destacadas = catalogo.slice(0, 3).map((p) => {
       const tallaM = p.variants?.find((v) => v.size === 'M') || p.variants?.[0];
       const precio = tallaM ? formatearCop(tallaM.priceCop) : formatearCop(p.basePriceCop);
-      return `• **${p.name}** (${p.collection}) — desde ${precio}`;
+      return `• ${p.name}: desde ${precio} (${p.subtitle})`;
     });
-    return `Estas son algunas de nuestras piezas arquitectónicas más buscadas en concreto UHPC:\n\n${destacadas.join('\n')}\n\nCada referencia viene en tallas **S, M y L**, en acabados **Gris Bruto**, **Negro Grafito**, **Marfil Arena** y **Óxido Terracota**. Si buscas una recomendación exacta para tu planta o espacio, cuéntame dónde la vas a ubicar.`;
+    return `Aquí tienes algunas ideas muy lindas que manejamos en concreto hecho a mano:\n\n${destacadas.join('\n')}\n\nCada una viene en tamaño pequeño (S), mediano (M) y grande (L), y en 4 tonos minerales. Te las dejé aquí al lado para que veas cómo lucen y puedas comprarlas si alguna te gusta.\n\n¿La necesitas para una mesa/repisa, para el piso de la sala o para exterior?`;
   }
 
   // 3. Cotizaciones / B2B / proyectos
@@ -263,7 +282,7 @@ function generarRespuestaLocalCatalogo(
     q.includes('proyecto') ||
     q.includes('unidades')
   ) {
-    return `Podemos preparar tu cotización formal de inmediato. Para proyectos B2B o pedidos de varias unidades manejamos producción programada en taller (5 a 10 días hábiles) y envíos asegurados a toda Colombia.\n\nIndícame **referencia, talla (S/M/L), cantidad y ciudad**, o escríbenos directo por WhatsApp para atención prioritaria: ${waUrl}`;
+    return `Claro que sí, te ayudamos a armar tu cotización sin complicarte. Si necesitas varias unidades o una medida especial, las fabricamos sobre pedido en 5 a 10 días hábiles y las enviamos a toda Colombia.\n\nCuéntame cuántas necesitas y en qué ciudad estás, o si prefieres escríbeme directo por WhatsApp aquí: ${waUrl}`;
   }
 
   // 4. Envíos y pagos
@@ -278,18 +297,18 @@ function generarRespuestaLocalCatalogo(
     q.includes('entrega') ||
     q.includes('tiempo')
   ) {
-    const enviosTxt = ZONAS_ENVIO.map((z) => `• **${z.label}**: ${formatearCop(z.cost)} (${z.eta})`).join('\n');
-    return `**Envíos y pagos CRUDA:**\n${enviosTxt}\n\n• **Envío gratis** en compras desde **${formatearCop(UMBRAL_ENVIO_GRATIS_COP)}**.\n• Pagos seguros vía **Wompi** (tarjeta débito/crédito, PSE, Nequi y Bancolombia).`;
+    const enviosTxt = ZONAS_ENVIO.map((z) => `• ${z.label}: ${formatearCop(z.cost)} (${z.eta})`).join('\n');
+    return `Así funcionan nuestros envíos y pagos:\n\n${enviosTxt}\n\n• El envío te sale gratis en compras desde ${formatearCop(UMBRAL_ENVIO_GRATIS_COP)}.\n• Puedes pagar fácil con tarjeta, PSE, Nequi o Bancolombia.\n\n¿En qué ciudad te encuentras para recomendarte la mejor opción?`;
   }
 
   // 5. Visor 3D / STL / acabados
   if (q.includes('3d') || q.includes('stl') || q.includes('visor') || q.includes('color') || q.includes('acabado') || q.includes('concreto')) {
-    const colores = ACABADOS_COLORES.map((c) => `**${c.name}**`).join(', ');
-    return `En nuestro **Laboratorio 3D** (arriba en la tienda) puedes rotar cada matera en 360°, cargar modelos .STL propios y probar nuestros 4 acabados minerales: ${colores}. El concreto UHPC está sellado para interior y exterior con drenaje incluido.`;
+    const colores = ACABADOS_COLORES.map((c) => c.name).join(', ');
+    return `Todas nuestras materas están disponibles en 4 tonos naturales: ${colores}. Además, vienen selladas para interior o exterior y con su drenaje listo.\n\nEn el panel de al lado o en la sección Explorar 3D puedes girarlas y ver cómo cambia el color antes de comprar.`;
   }
 
   // 6. Saludo o consulta abierta
-  return `¡Hola! Soy el asesor arquitectónico de **CRUDA**. Puedo darte precios exactos de nuestro catálogo en tallas S, M y L, calcular tiempos de envío en Colombia, ayudarte con diseños en el **Visor 3D** o preparar tu cotización por WhatsApp (${waUrl}). ¿Qué espacio o pieza tienes en mente?`;
+  return `¡Hola! Qué gusto saludarte. Estoy aquí para ayudarte a encontrar la matera perfecta sin enredos.\n\nCuéntame qué espacio quieres decorar (por ejemplo una mesa, un rincón de tu sala o un balcón) o qué tipo de planta tienes, y te muestro opciones reales con sus precios para que las veas aquí mismo.`;
 }
 
 chatIaRutas.post('/ai-chat', limitadorChat, async (req, res) => {
@@ -324,11 +343,13 @@ chatIaRutas.post('/ai-chat', limitadorChat, async (req, res) => {
     source = 'catalogo';
   }
 
+  const respuestaLimpia = limpiarTextoSinAsteriscos(reply);
+
   guardarTurnoMemoria(sesionLimpia, 'user', mensajeLimpio);
-  guardarTurnoMemoria(sesionLimpia, 'model', reply);
+  guardarTurnoMemoria(sesionLimpia, 'model', respuestaLimpia);
 
   res.json({
-    reply,
+    reply: respuestaLimpia,
     sessionId: sesionLimpia,
     source,
   });

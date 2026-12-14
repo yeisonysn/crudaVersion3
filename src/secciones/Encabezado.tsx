@@ -115,13 +115,6 @@ export const Encabezado: React.FC<PropiedadesEncabezado> = ({
             Catálogo
           </a>
 
-          <a
-            href="#visualizador-3d"
-            className="hover:text-[#D2BC9B] transition-colors flex items-center gap-1.5 text-[#D2BC9B]"
-          >
-            <span>Visor 3D</span>
-          </a>
-
           <a href="#contacto" className="hover:text-[#F3F0EA] transition-colors">
             Contacto
           </a>
@@ -243,13 +236,6 @@ export const Encabezado: React.FC<PropiedadesEncabezado> = ({
               className="py-1.5 hover:text-[#F3F0EA] transition-colors"
             >
               Catálogo
-            </a>
-            <a
-              href="#visualizador-3d"
-              onClick={() => setMenuMovilAbierto(false)}
-              className="py-1.5 text-[#D2BC9B] hover:text-[#F3F0EA] flex items-center gap-2 transition-colors"
-            >
-              <span>Visor 3D &amp; AR</span>
             </a>
             <a
               href="#contacto"

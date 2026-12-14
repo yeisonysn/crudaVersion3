@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Plus, RotateCcw, Scan, Search, SlidersHorizontal, Tag } from 'lucide-react';
+import { ChevronDown, Plus, RotateCcw, Search, SlidersHorizontal, Tag } from 'lucide-react';
 import {
   ACABADOS_COLORES,
   productoTieneAlgunaOfertaEnStock,
@@ -39,7 +39,6 @@ const CATEGORIAS_FILTRO = [
   'Serie Facetada',
   'Terrazo Andino',
   'Serie Biomórfica',
-  'Modelos STL',
 ] as const;
 
 const TALLAS_FILTRO = ['Todas', 'S', 'M', 'L', 'UNICA'] as const;
@@ -325,30 +324,6 @@ export const CatalogoSeccion: React.FC<PropiedadesCatalogo> = ({
           </div>
         )}
       </div>
-
-      {/* Tarjeta promocional AR / 3D */}
-      <a
-        href="#visualizador-3d"
-        className="block relative overflow-hidden rounded-[6px] border border-[#2D2A26] hover:border-[#D2BC9B]/70 bg-[#141413] p-4 group transition-colors"
-      >
-        <div className="flex items-center gap-3.5">
-          <img
-            src="/demo-matera-ambiente.jpg"
-            alt="Vista previa Realidad Aumentada CRUDA"
-            loading="lazy"
-            className="w-14 h-14 rounded-[4px] object-cover shrink-0 border border-[#2D2A26]"
-          />
-          <div className="min-w-0">
-            <span className="block font-serif text-sm text-[#F3F0EA] group-hover:text-[#D2BC9B] transition-colors leading-snug">
-              Visualiza en tu espacio con AR
-            </span>
-            <span className="mt-1 inline-flex items-center gap-1.5 font-sans text-[11px] text-[#A8A298]">
-              <Scan className="w-3 h-3 text-[#D2BC9B]" />
-              <span>Abrir visor 3D / AR</span>
-            </span>
-          </div>
-        </div>
-      </a>
     </div>
   );
 

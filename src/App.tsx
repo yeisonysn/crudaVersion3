@@ -27,7 +27,6 @@ import {
   type ProductoCatalogo,
   type TallaProducto,
 } from '../compartido/catalogo';
-import { TELEFONO_WHATSAPP } from '../compartido/constantes';
 import { DrawerChatIa } from './chat/DrawerChatIa';
 import { BarraPromociones } from './componentes/BarraPromociones';
 import { DrawerHistorialEliminados } from './componentes/DrawerHistorialEliminados';
@@ -59,7 +58,6 @@ import {
   restaurarTamanoEliminado,
 } from './servicios/materasServicio';
 import type {
-  ArticuloPersonalizadoLab,
   HistorialEliminadosAdmin,
   MateraStlServidor,
   ResultadoVerificacionWompi,
@@ -72,7 +70,6 @@ import {
   navegarA,
   sincronizarUrlProducto,
 } from './utilidades/navegacion';
-import { Laboratorio3D } from './visor3d/Laboratorio3D';
 
 const TITULO_BASE_DOCUMENTO =
   'CRUDA — Concreto como Expresión de Diseño | Materas de Concreto';
@@ -80,10 +77,7 @@ const TITULO_BASE_DOCUMENTO =
 export function App() {
   const { mensajeToast, mostrarToast } = usarToast();
   const {
-    materasStl,
     cargadoDesdeServidor,
-    urlStlSeleccionado,
-    setUrlStlSeleccionado,
     todosLosProductos,
     recargarMateras,
     agregarMateraLocal,
@@ -553,31 +547,9 @@ export function App() {
     historialEliminados.materasEliminadas.length +
     historialEliminados.tamanosEliminados.length;
 
-  const manejarAgregarDesdeLab = useCallback(
-    (item: ArticuloPersonalizadoLab) => {
-      agregarAlCarrito({
-        productId: item.productId,
-        sku: item.sku,
-        name: item.name,
-        size: item.size,
-        finish: item.finishName,
-        colorHex: item.colorHex,
-        unitPrice: item.priceCop,
-        originalUnitPrice: item.originalPriceCop,
-        discountPercent: item.discountPercent,
-        maxStock: item.maxStock,
-        quantity: 1,
-        isCustomStl: item.isCustomStl,
-        leadTimeDays: 3,
-      });
-      abrirCarritoEnPaso('cart');
-    },
-    [agregarAlCarrito, abrirCarritoEnPaso]
-  );
-
   return (
     <LimiteError>
-      <div className="min-h-screen bg-[#111313] text-[#F1F0EB] font-sans selection:bg-[#B6A17E]/30 flex flex-col">
+      <div className="min-h-screen bg-[#111110] text-[#F3F0EA] font-sans selection:bg-[#D2BC9B]/30 flex flex-col">
         {modoCompraDirecta ? (
           <>
             <header className="sticky top-0 z-30 bg-[#111313]/95 backdrop-blur-md border-b border-[#2A2E30]">
@@ -847,15 +819,6 @@ export function App() {
                   abrirPanelAdmin('inventario');
                 }}
                 notificar={mostrarToast}
-              />
-
-              <Laboratorio3D
-                stlMateras={materasStl}
-                productosCatalogo={todosLosProductos}
-                selectedStlUrl={urlStlSeleccionado}
-                onSelectStlUrl={setUrlStlSeleccionado}
-                onAddCustomToCart={manejarAgregarDesdeLab}
-                whatsappPhone={TELEFONO_WHATSAPP}
               />
 
               <RedesSeccion />

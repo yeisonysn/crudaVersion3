@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, Box, Pencil, RotateCw, ShoppingBag, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Pencil, ShoppingBag, Trash2 } from 'lucide-react';
 import {
   calcularPrecioConDescuento,
   formatearEtiquetaTalla,
@@ -18,7 +18,6 @@ import {
 } from '../../compartido/catalogo';
 import { formatearPrecioCop } from '../utilidades/formato';
 import { construirUrlPublicaProducto } from '../utilidades/navegacion';
-import { VisorStl } from '../visor3d/VisorStl';
 import { MenuCompartirProducto } from './MenuCompartirProducto';
 
 export interface PropiedadesProductCard {
@@ -112,7 +111,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
     return producto.imageUrl ? [producto.imageUrl] : [];
   }, [producto.imageUrls, producto.imageUrl]);
 
-  const totalVistas = 1 + fotos.length;
+  const totalVistas = Math.max(1, fotos.length);
   const [indiceActivo, setIndiceActivo] = useState<number>(0);
 
   const { activo: descVarActivo, porcentaje: descVarPct } = obtenerDescuentoVariante(
@@ -133,13 +132,12 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
   const inicioPunteroRef = useRef<{ x: number; y: number } | null>(null);
   const ignorarProximoClickRef = useRef<boolean>(false);
   const inicioSwipeFotoRef = useRef<{ x: number; y: number } | null>(null);
-  const inicioSwipeBorde3dRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
-    if (indiceActivo > fotos.length) {
+    if (indiceActivo >= totalVistas) {
       setIndiceActivo(0);
     }
-  }, [indiceActivo, fotos.length]);
+  }, [indiceActivo, totalVistas]);
 
   useEffect(() => {
     const botonActivo = miniaturasRefs.current[indiceActivo];
@@ -180,25 +178,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
     }
   };
 
-  const manejarTouchStartBorde3d = (e: React.TouchEvent<HTMLDivElement>) => {
-    const touch = e.touches[0];
-    if (!touch) return;
-    inicioSwipeBorde3dRef.current = { x: touch.clientX, y: touch.clientY };
-  };
-
-  const manejarTouchEndBorde3d = (e: React.TouchEvent<HTMLDivElement>) => {
-    const inicio = inicioSwipeBorde3dRef.current;
-    inicioSwipeBorde3dRef.current = null;
-    const touch = e.changedTouches[0];
-    if (!inicio || !touch) return;
-
-    const dx = touch.clientX - inicio.x;
-    const dy = touch.clientY - inicio.y;
-    if (dx <= -28 && Math.abs(dx) > Math.abs(dy)) {
-      ignorarProximoClickRef.current = true;
-      setIndiceActivo(1);
-    }
-  };
+  const imagenPrincipal = fotos[indiceActivo] || fotos[0] || '/demo-matera-estudio.jpg';
 
   return (
     <article
@@ -246,70 +226,39 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
         }}
         className="w-full aspect-[5/4] bg-[#141413] border border-[#24221F] rounded-[4px] mb-4 overflow-hidden relative flex items-center justify-center"
       >
-        {indiceActivo === 0 ? (
-          <>
-            <div className="absolute inset-0 arch-grid-lines opacity-20 pointer-events-none" />
-            <VisorStl
-              url={producto.stlUrl}
-              geometryType={producto.stlUrl ? 'stl' : producto.geometryType}
-              color={acabadoActivo.hex}
-              autoRotate={true}
-              interactive={true}
-              enableZoom={false}
-              enablePan={false}
-              lazyMount={true}
-              rootMargin="140px"
-              className="w-full h-full"
-            />
-            {fotos.length > 0 && (
-              <div
-                onTouchStart={manejarTouchStartBorde3d}
-                onTouchEnd={manejarTouchEndBorde3d}
-                aria-hidden="true"
-                className="absolute top-0 right-0 bottom-14 w-9 z-10 touch-pan-y [@media(hover:hover)]:pointer-events-none"
-              />
-            )}
-          </>
-        ) : (
-          <div
-            onTouchStart={manejarTouchStartFoto}
-            onTouchEnd={manejarTouchEndFoto}
-            className="relative w-full h-full touch-pan-y"
-          >
-            <img
-              src={fotos[indiceActivo - 1]}
-              alt={`${producto.name} — foto ${indiceActivo}`}
-              draggable={false}
-              className="w-full h-full object-cover select-none group-hover:scale-[1.03] transition-transform duration-500"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#111313]/75 via-[#111313]/15 to-transparent pointer-events-none" />
-          </div>
-        )}
+        <div
+          onTouchStart={manejarTouchStartFoto}
+          onTouchEnd={manejarTouchEndFoto}
+          className="relative w-full h-full touch-pan-y"
+        >
+          <img
+            src={imagenPrincipal}
+            alt={`${producto.name} — ${acabadoActivo.name}`}
+            draggable={false}
+            className="w-full h-full object-cover select-none group-hover:scale-[1.03] transition-transform duration-500"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#111110]/70 via-[#111110]/10 to-transparent pointer-events-none" />
+        </div>
 
         <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none flex flex-col items-start gap-1.5 max-w-[calc(100%-3.75rem)]">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-mono text-[9px] uppercase tracking-widest text-[#F1F0EB] bg-[#111313]/85 px-2 py-0.5 border border-[#2E3335]">
+            <span className="font-mono text-[9px] uppercase tracking-widest text-[#F3F0EA] bg-[#111110]/85 px-2 py-0.5 border border-[#2E2C28]">
               {producto.reference}
             </span>
 
-            {indiceActivo === 0 ? (
-              <span className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-widest text-[#111110] bg-[#D2BC9B] px-2 py-0.5 rounded-[2px] font-semibold shadow-sm">
-                {producto.stlUrl ? <Box className="w-2.5 h-2.5 icono-3d-giro" /> : <RotateCw className="w-2.5 h-2.5" />}
-                <span>{producto.stlUrl ? '3D STL · 360°' : '3D · 360°'}</span>
-              </span>
-            ) : (
-              <span className="font-mono text-[9px] uppercase tracking-widest text-[#F1F0EB] bg-[#111313]/85 px-2 py-0.5 border border-[#2E3335]">
-                {indiceActivo}/{fotos.length}
+            {fotos.length > 1 && (
+              <span className="font-mono text-[9px] uppercase tracking-widest text-[#F3F0EA] bg-[#111110]/85 px-2 py-0.5 border border-[#2E2C28]">
+                {indiceActivo + 1}/{fotos.length}
               </span>
             )}
           </div>
 
           <span
             className={`font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 border backdrop-blur-sm shadow-sm ${stockVariante > 2
-                ? 'border-emerald-500/40 bg-[#111313]/85 text-emerald-300'
+                ? 'border-emerald-500/40 bg-[#111110]/85 text-emerald-300'
                 : stockVariante > 0
-                  ? 'border-amber-500/50 bg-[#111313]/90 text-amber-300 font-semibold'
-                  : 'border-red-500/45 bg-[#111313]/90 text-red-300 font-semibold'
+                  ? 'border-amber-500/50 bg-[#111110]/90 text-amber-300 font-semibold'
+                  : 'border-red-500/45 bg-[#111110]/90 text-red-300 font-semibold'
               }`}
           >
             {stockVariante > 2
@@ -326,82 +275,54 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
           </span>
         </div>
 
-        <div className="absolute bottom-2.5 inset-x-2.5 z-20 flex justify-center pointer-events-none">
-          <div
-            onClick={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-            className="pointer-events-auto max-w-full inline-flex items-center gap-1.5 px-1.5 py-1 bg-[#111313]/75 backdrop-blur-md border border-[#F1F0EB]/15 overflow-x-auto no-scrollbar scroll-smooth"
-          >
-            <button
-              ref={(el) => {
-                miniaturasRefs.current[0] = el;
-              }}
-              type="button"
+        {fotos.length > 1 && (
+          <div className="absolute bottom-2.5 inset-x-2.5 z-20 flex justify-center pointer-events-none">
+            <div
+              onClick={(e) => e.stopPropagation()}
               onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                setIndiceActivo(0);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  setIndiceActivo(0);
-                }
-              }}
-              aria-label="Vista 3D STL 360°"
-              aria-pressed={indiceActivo === 0}
-              title="Vista 3D STL 360°"
-              className={`w-8 h-8 sm:w-9 sm:h-9 shrink-0 bg-[#161818] flex flex-col items-center justify-center gap-0.5 transition-all ${indiceActivo === 0
-                  ? 'border border-[#B6A17E] ring-1 ring-[#B6A17E]/75 opacity-100 shadow-[0_0_8px_rgba(182,161,126,0.35)]'
-                  : 'border border-[#F1F0EB]/25 opacity-70 hover:opacity-100 hover:border-[#F1F0EB]/60'
-                }`}
+              className="pointer-events-auto max-w-full inline-flex items-center gap-1.5 px-1.5 py-1 bg-[#111110]/75 backdrop-blur-md border border-[#F3F0EA]/15 overflow-x-auto no-scrollbar scroll-smooth"
             >
-              <RotateCw className="w-3 h-3 text-[#B6A17E]" />
-              <span className="font-mono text-[7px] leading-none uppercase font-semibold text-[#F1F0EB]">360°</span>
-            </button>
-
-            {fotos.map((url, idx) => {
-              const indiceVista = idx + 1;
-              const activa = indiceActivo === indiceVista;
-              return (
-                <button
-                  key={`${url}-${idx}`}
-                  ref={(el) => {
-                    miniaturasRefs.current[indiceVista] = el;
-                  }}
-                  type="button"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIndiceActivo(indiceVista);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
+              {fotos.map((url, idx) => {
+                const activa = indiceActivo === idx;
+                return (
+                  <button
+                    key={`${url}-${idx}`}
+                    ref={(el) => {
+                      miniaturasRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
                       e.stopPropagation();
-                      e.preventDefault();
-                      setIndiceActivo(indiceVista);
-                    }
-                  }}
-                  aria-label={`Ver foto ${indiceVista} de ${fotos.length}`}
-                  aria-pressed={activa}
-                  className={`w-8 h-8 sm:w-9 sm:h-9 shrink-0 overflow-hidden bg-[#181B1C] transition-all ${activa
-                      ? 'border border-[#B6A17E] ring-1 ring-[#B6A17E]/75 opacity-100 shadow-[0_0_8px_rgba(182,161,126,0.35)]'
-                      : 'border border-[#F1F0EB]/25 opacity-70 hover:opacity-100 hover:border-[#F1F0EB]/60'
-                    }`}
-                >
-                  <img
-                    src={url}
-                    alt=""
-                    loading="lazy"
-                    draggable={false}
-                    className="w-full h-full object-cover"
-                  />
-                </button>
-              );
-            })}
+                      setIndiceActivo(idx);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.stopPropagation();
+                        e.preventDefault();
+                        setIndiceActivo(idx);
+                      }
+                    }}
+                    aria-label={`Ver foto ${idx + 1} de ${fotos.length}`}
+                    aria-pressed={activa}
+                    className={`w-8 h-8 sm:w-9 sm:h-9 shrink-0 overflow-hidden bg-[#191919] transition-all ${activa
+                        ? 'border border-[#D2BC9B] ring-1 ring-[#D2BC9B]/75 opacity-100 shadow-[0_0_8px_rgba(210,188,155,0.35)]'
+                        : 'border border-[#F3F0EA]/25 opacity-70 hover:opacity-100 hover:border-[#F3F0EA]/60'
+                      }`}
+                  >
+                    <img
+                      src={url}
+                      alt=""
+                      loading="lazy"
+                      draggable={false}
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       <div className="space-y-2 mb-4">
@@ -605,8 +526,8 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                 e.stopPropagation();
                 alSeleccionar(producto, varianteActiva.size, acabadoActivo.id);
               }}
-              title="Ver detalle y 3D"
-              aria-label={`Ver detalle y 3D de ${producto.name}`}
+              title="Ver detalle"
+              aria-label={`Ver detalle de ${producto.name}`}
               className="w-9 h-9 rounded-[4px] border border-[#2D2A26] hover:border-[#D2BC9B] text-[#D2BC9B] flex items-center justify-center transition-colors shrink-0"
             >
               <ArrowUpRight className="w-4 h-4" />
@@ -614,7 +535,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
           </div>
         ) : (
           <span className="font-sans text-[11px] font-medium uppercase tracking-[0.1em] text-[#D2BC9B] group-hover:translate-x-1 transition-transform flex items-center gap-1 shrink-0">
-            <span>Ver &amp; 3D</span>
+            <span>Ver detalle</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
           </span>
         )}

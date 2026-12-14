@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Box, Gem, Truck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Compass, Gem, Truck } from 'lucide-react';
 import { usarZoomHero } from '../hooks/usarZoomHero';
 
 const DIAPOSITIVAS_HERO = [
@@ -79,13 +79,6 @@ export const PortadaHero: React.FC = () => {
                 <span>Explorar colección</span>
                 <ArrowRight className="w-4 h-4" />
               </a>
-
-              <a
-                href="#visualizador-3d"
-                className="px-6 py-3.5 border border-[#F3F0EA]/25 hover:border-[#D2BC9B] hover:text-[#D2BC9B] text-[#F3F0EA] font-sans text-[12px] tracking-[0.06em] font-medium rounded-[4px] transition-colors inline-flex items-center gap-2 bg-[#111110]/40 backdrop-blur-sm"
-              >
-                <span>Ver en 3D / AR</span>
-              </a>
             </div>
 
             {/* Indicador de diapositivas */}
@@ -133,18 +126,18 @@ export const PortadaHero: React.FC = () => {
           {/* Indicadores discretos de ventajas (columna derecha) */}
           <div className="grid grid-cols-3 lg:grid-cols-1 gap-4 lg:gap-7 lg:text-right border-t lg:border-t-0 border-[#262421] pt-6 lg:pt-0 lg:pr-2">
             <a
-              href="#visualizador-3d"
+              href="#colecciones"
               className="group flex flex-col lg:flex-row-reverse items-start lg:items-center gap-3 text-left lg:text-right"
             >
               <span className="w-10 h-10 rounded-full border border-[#D2BC9B]/30 bg-[#191919]/80 flex items-center justify-center text-[#D2BC9B] group-hover:border-[#D2BC9B] transition-colors shrink-0">
-                <Box className="w-4 h-4 icono-3d-giro" aria-hidden="true" />
+                <Compass className="w-4 h-4" aria-hidden="true" />
               </span>
               <div>
                 <span className="block font-sans text-xs sm:text-[13px] text-[#F3F0EA] font-medium">
-                  Modelo 3D
+                  Diseño
                 </span>
                 <span className="block font-sans text-[11px] text-[#A8A298]">
-                  interactivo y AR
+                  arquitectónico
                 </span>
               </div>
             </a>

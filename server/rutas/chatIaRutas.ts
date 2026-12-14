@@ -244,7 +244,7 @@ function generarRespuestaLocalCatalogo(
       return `${p.name} (${p.collection})\n${vars || `• Precio: ${formatearCop(p.basePriceCop)}`}`;
     });
 
-    return `${bloques.join('\n\n')}\n\nTodas tienen drenaje incluido y las puedes ver en el panel de la izquierda para elegir color, tamaño o agregarlas directo al carrito. ¿Para qué espacio o planta la estás buscando?`;
+    return `${bloques.join('\n\n')}\n\nTodas tienen drenaje incluido y las puedes elegir aquí mismo debajo para escoger color, tamaño o agregarlas directo al carrito. ¿Para qué espacio o planta la estás buscando?`;
   }
 
   // 2. Catálogo general o precios
@@ -269,7 +269,7 @@ function generarRespuestaLocalCatalogo(
       const precio = tallaM ? formatearCop(tallaM.priceCop) : formatearCop(p.basePriceCop);
       return `• ${p.name}: desde ${precio} (${p.subtitle})`;
     });
-    return `Aquí tienes algunas ideas muy lindas que manejamos en concreto hecho a mano:\n\n${destacadas.join('\n')}\n\nCada una viene en tamaño pequeño (S), mediano (M) y grande (L), y en 4 tonos minerales. Te las dejé aquí al lado para que veas cómo lucen y puedas comprarlas si alguna te gusta.\n\n¿La necesitas para una mesa/repisa, para el piso de la sala o para exterior?`;
+    return `Aquí tienes algunas ideas muy lindas que manejamos en concreto hecho a mano:\n\n${destacadas.join('\n')}\n\nCada una viene en tamaño pequeño (S), mediano (M) y grande (L), y en 4 tonos minerales. Te las dejé aquí mismo debajo para que veas cómo lucen y puedas comprarlas si alguna te gusta.\n\n¿La necesitas para una mesa/repisa, para el piso de la sala o para exterior?`;
   }
 
   // 3. Cotizaciones / B2B / proyectos
@@ -304,7 +304,7 @@ function generarRespuestaLocalCatalogo(
   // 5. Visor 3D / STL / acabados
   if (q.includes('3d') || q.includes('stl') || q.includes('visor') || q.includes('color') || q.includes('acabado') || q.includes('concreto')) {
     const colores = ACABADOS_COLORES.map((c) => c.name).join(', ');
-    return `Todas nuestras materas están disponibles en 4 tonos naturales: ${colores}. Además, vienen selladas para interior o exterior y con su drenaje listo.\n\nEn el panel de al lado o en la sección Explorar 3D puedes girarlas y ver cómo cambia el color antes de comprar.`;
+    return `Todas nuestras materas están disponibles en 4 tonos naturales: ${colores}. Además, vienen selladas para interior o exterior y con su drenaje listo.\n\nEn la sección Explorar 3D o aquí mismo en las tarjetas del chat puedes ver el color antes de comprar.`;
   }
 
   // 6. Saludo o consulta abierta

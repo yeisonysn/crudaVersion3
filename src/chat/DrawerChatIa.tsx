@@ -380,7 +380,6 @@ export const DrawerChatIa: React.FC<PropiedadesDrawerChatIa> = ({
   const [entrada, setEntrada] = useState<string>('');
   const [cargando, setCargando] = useState<boolean>(false);
   const [mensajeError, setMensajeError] = useState<string | null>(null);
-  const [panelIzquierdoAbierto, setPanelIzquierdoAbierto] = useState<boolean>(true);
   const [contextoSocial] = useState(() => obtenerContextoSocial());
   const finMensajesRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -389,23 +388,6 @@ export const DrawerChatIa: React.FC<PropiedadesDrawerChatIa> = ({
     () => new Map(productos.map((p) => [p.id, p])),
     [productos]
   );
-
-  // Últimos productos recomendados para mostrar en el panel izquierdo junto al chat
-  const productosRecomendadosActuales = useMemo(() => {
-    for (let i = mensajes.length - 1; i >= 0; i -= 1) {
-      const msg = mensajes[i];
-      if (msg.role !== 'assistant') continue;
-      if (msg.productIds && msg.productIds.length > 0) {
-        const lista = msg.productIds
-          .map((id) => productosPorId.get(id))
-          .filter((p): p is ProductoCatalogo => Boolean(p));
-        if (lista.length > 0) return lista;
-      }
-      const detectados = detectarProductosRecomendados(msg.content, productos);
-      if (detectados.length > 0) return detectados;
-    }
-    return [];
-  }, [mensajes, productos, productosPorId]);
 
   useEffect(() => {
     try {
@@ -456,10 +438,6 @@ export const DrawerChatIa: React.FC<PropiedadesDrawerChatIa> = ({
       const respuestaLimpia = limpiarFormatoChat(respuestaCruda);
       const productosDetectados = detectarProductosRecomendados(respuestaLimpia, productos);
 
-      if (productosDetectados.length > 0) {
-        setPanelIzquierdoAbierto(true);
-      }
-
       setMensajes((prev) => [
         ...prev,
         {
@@ -509,49 +487,9 @@ export const DrawerChatIa: React.FC<PropiedadesDrawerChatIa> = ({
         />
       )}
 
-      {/* Panel izquierdo flotante en escritorio cuando el chat recomienda materas */}
-      {isOpen && panelIzquierdoAbierto && productosRecomendadosActuales.length > 0 && (
-        <section
-          aria-label="Materas recomendadas en el chat"
-          className="hidden lg:flex fixed top-0 right-[410px] z-50 h-full w-[336px] bg-[#FAF8F5] border-l border-[#111313] shadow-2xl flex-col"
-        >
-          <div className="p-4 bg-[#181B1C] text-[#FDFCFA] border-b border-[#2B2D2D] flex items-center justify-between">
-            <div>
-              <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-[#B6A17E] block">
-                Recomendadas para ti
-              </span>
-              <h3 className="font-serif text-sm font-bold text-[#FDFCFA]">
-                Elige tamaño, color y compra aquí
-              </h3>
-            </div>
-            <button
-              type="button"
-              onClick={() => setPanelIzquierdoAbierto(false)}
-              className="p-1.5 text-[#A7A7A2] hover:text-[#FDFCFA] transition-colors"
-              title="Ocultar sugerencias"
-              aria-label="Ocultar sugerencias"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-3 space-y-3">
-            {productosRecomendadosActuales.map((prod) => (
-              <TarjetaProductoChat
-                key={prod.id}
-                producto={prod}
-                alAgregarAlCarrito={alAgregarAlCarrito}
-                alComprarAhora={alComprarAhora}
-                alVerProducto={alVerProducto}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-
       <aside
         aria-label="Asesor CRUDA"
-        className={`fixed top-0 right-0 z-50 h-full w-full sm:w-[410px] bg-[#FDFCFA] border-l border-[#111313] shadow-2xl flex flex-col transition-transform duration-300 ease-out ${
+        className={`fixed top-0 right-0 z-50 h-full w-full sm:w-[430px] bg-[#FDFCFA] border-l border-[#111313] shadow-2xl flex flex-col transition-transform duration-300 ease-out ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
@@ -577,17 +515,6 @@ export const DrawerChatIa: React.FC<PropiedadesDrawerChatIa> = ({
           </div>
 
           <div className="flex items-center gap-1.5">
-            {productosRecomendadosActuales.length > 0 && !panelIzquierdoAbierto && (
-              <button
-                type="button"
-                onClick={() => setPanelIzquierdoAbierto(true)}
-                className="hidden lg:inline-flex items-center gap-1 px-2 py-1 bg-[#B6A17E]/20 border border-[#B6A17E]/60 text-[#B6A17E] hover:text-[#FDFCFA] font-mono text-[9px] uppercase"
-                title="Mostrar materas recomendadas a la izquierda"
-              >
-                <ShoppingBag className="w-3 h-3" />
-                <span>Ver ({productosRecomendadosActuales.length})</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={reiniciarSesion}
@@ -645,9 +572,9 @@ export const DrawerChatIa: React.FC<PropiedadesDrawerChatIa> = ({
                   {limpiarFormatoChat(msg.content)}
                 </div>
 
-                {/* En pantallas pequeñas/móviles mostramos las tarjetas directo bajo el mensaje */}
+                {/* Tarjetas interactivas de los productos recomendados dentro de la misma respuesta */}
                 {productosDelMensaje.length > 0 && (
-                  <div className="lg:hidden w-full max-w-[94%] mt-2 space-y-2">
+                  <div className="w-full max-w-[94%] mt-2 space-y-2">
                     {productosDelMensaje.map((prod) => (
                       <TarjetaProductoChat
                         key={`${msg.id}-${prod.id}`}

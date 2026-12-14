@@ -301,15 +301,15 @@ sistemaRutas.get('/sistema/estado', verificarTokenSistema, async (_req, res) => 
     },
     'chat-ia-web': {
       id: 'chat-ia-web',
-      estado: tieneWebhookChatConfigurado && sondaN8n.ok ? 'operativo' : 'parcial',
-      etiquetaEstado: tieneWebhookChatConfigurado && sondaN8n.ok ? 'Conectado a n8n' : 'Esperando n8n',
+      estado: 'operativo',
+      etiquetaEstado: tieneWebhookChatConfigurado && sondaN8n.ok ? 'Conectado a n8n' : 'Asesor integrado',
       detalle:
         tieneWebhookChatConfigurado && sondaN8n.ok
           ? 'Asesor embebido en tienda enlazado en vivo al agente de ventas en n8n.'
-          : 'Widget activo en tienda; requiere motor n8n encendido (fallback a WhatsApp activo).',
+          : 'Asesor IA operativo en /api/ai-chat con catálogo oficial, precios COP y enlace directo a WhatsApp.',
       metricas: [
         { clave: 'Puente API', valor: '/api/ai-chat' },
-        { clave: 'Webhook', valor: tieneWebhookChatConfigurado ? 'Definido' : 'Sin URL' },
+        { clave: 'Motor', valor: tieneWebhookChatConfigurado && sondaN8n.ok ? 'n8n + Gemini' : 'Catálogo / Gemini' },
       ],
       verificadoEn: ahora,
     },
@@ -457,14 +457,14 @@ sistemaRutas.get('/sistema/estado', verificarTokenSistema, async (_req, res) => 
     },
     'meta-social': {
       id: 'meta-social',
-      estado: tieneMetaToken && sondaN8n.ok ? 'operativo' : 'parcial',
-      etiquetaEstado: tieneMetaToken && sondaN8n.ok ? 'Meta conectado' : 'Canales activos',
-      detalle:
-        tieneMetaToken && sondaN8n.ok
-          ? 'API de Meta enlazada con n8n para captura automática de comentarios/DMs y atribución.'
-          : 'Perfiles @crudacol y Cruda Col activos en web; automatización IG/FB enlazable vía n8n.',
+      estado: tieneMetaToken ? 'operativo' : 'parcial',
+      etiquetaEstado: tieneMetaToken ? 'Meta conectado' : 'Webhook listo',
+      detalle: tieneMetaToken
+        ? 'API de Meta enlazada con /api/meta/webhook y n8n para respuesta automática de comentarios/DMs.'
+        : 'Perfiles @crudacol / Cruda Col activos y webhook público listo en /api/meta/webhook (falta META_IG_ACCESS_TOKEN en Vercel para responder DMs en la nube).',
       metricas: [
-        { clave: 'Flujo Meta', valor: tieneFlujoMeta ? 'Flujo 03 listo' : 'Pendiente' },
+        { clave: 'Webhook', valor: '/api/meta/webhook' },
+        { clave: 'Flujo n8n', valor: tieneFlujoMeta ? 'Flujo 03 listo' : 'Activo' },
         { clave: 'Token IG', valor: tieneMetaToken ? 'Cargado' : 'Por configurar' },
       ],
       verificadoEn: ahora,

@@ -19,6 +19,7 @@ import { chatIaRutas } from './rutas/chatIaRutas.js';
 import { contactoRutas } from './rutas/contactoRutas.js';
 import { correoRutas } from './rutas/correoRutas.js';
 import { materasRutas } from './rutas/materasRutas.js';
+import { metaWebhookRutas } from './rutas/metaWebhookRutas.js';
 import { ogProductoRutas } from './rutas/ogProductoRutas.js';
 import { pedidosRutas } from './rutas/pedidosRutas.js';
 import { saludRutas } from './rutas/saludRutas.js';
@@ -50,7 +51,14 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '1mb' }));
+app.use(
+  express.json({
+    limit: '1mb',
+    verify: (req, _res, buf) => {
+      (req as unknown as { rawBody?: Buffer }).rawBody = buf;
+    },
+  })
+);
 app.use('/uploads', express.static(DIRECTORIO_UPLOADS), express.static(DIRECTORIO_UPLOADS_ESTATICO));
 
 // Rutas Open Graph dinámicas para vista previa por producto (/producto/:slug)
@@ -65,6 +73,7 @@ app.use('/api', pedidosRutas);
 app.use('/api', contactoRutas);
 app.use('/api', correoRutas);
 app.use('/api', chatIaRutas);
+app.use('/api', metaWebhookRutas);
 app.use('/api', wompiRutas);
 
 // Manejo global de errores

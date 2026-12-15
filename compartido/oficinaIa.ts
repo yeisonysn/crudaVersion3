@@ -148,8 +148,21 @@ export interface SnapshotOficinaIa {
   actualizadoEn: string;
 }
 
+export type EspecialidadEstacionVisual =
+  | 'orquestador'
+  | 'comercial'
+  | 'marketing'
+  | 'investigador'
+  | 'programador'
+  | 'revisor'
+  | 'operaciones'
+  | 'finanzas';
+
 export type TipoMuebleIsometrico =
   | 'escritorio_pc'
+  | 'totem_orquestador'
+  | 'caballete_marketing'
+  | 'estante_investigador'
   | 'rack_servidor'
   | 'consola_red'
   | 'barra_cafe'
@@ -166,6 +179,7 @@ export interface ElementoMuebleOficina {
   etiqueta: string;
   subtitulo: string;
   tipo: TipoMuebleIsometrico;
+  especialidad?: EspecialidadEstacionVisual;
   zona: ZonaOficinaId;
   gx: number;
   gy: number;
@@ -279,7 +293,7 @@ export const ETIQUETAS_ZONA_OFICINA: Record<
 };
 
 export const MUEBLES_OFICINA_ISOMETRICA: readonly ElementoMuebleOficina[] = [
-  // Sala de Reuniones (gx: 0..4, gy: 0..4)
+  // Sala de Reuniones (gx: 0..3, gy: 0..3)
   {
     id: 'pizarra-gerencias',
     etiqueta: 'Pizarra Sala de Gerencias',
@@ -295,26 +309,26 @@ export const MUEBLES_OFICINA_ISOMETRICA: readonly ElementoMuebleOficina[] = [
   },
   {
     id: 'mesa-reuniones-a',
-    etiqueta: 'Mesa de Juntas CRUDA (Norte)',
+    etiqueta: 'Mesa de Juntas CRUDA (Oeste)',
     subtitulo: 'Coordinación entre Orquestador y especialistas IA',
     tipo: 'mesa_reuniones',
     zona: 'sala_reuniones',
-    gx: 2,
+    gx: 1,
     gy: 2,
     asientoGx: 1,
-    asientoGy: 2,
+    asientoGy: 3,
     bloqueaPaso: true,
     colorAcento: '#8C6239',
   },
   {
     id: 'mesa-reuniones-b',
-    etiqueta: 'Mesa de Juntas CRUDA (Sur)',
+    etiqueta: 'Mesa de Juntas CRUDA (Este)',
     subtitulo: 'Planos arquitectónicos y muestras de acabado mineral',
     tipo: 'mesa_reuniones',
     zona: 'sala_reuniones',
-    gx: 3,
+    gx: 2,
     gy: 2,
-    asientoGx: 3,
+    asientoGx: 2,
     asientoGy: 3,
     bloqueaPaso: true,
     colorAcento: '#8C6239',
@@ -331,111 +345,136 @@ export const MUEBLES_OFICINA_ISOMETRICA: readonly ElementoMuebleOficina[] = [
     colorAcento: '#9E9B95',
   },
 
-  // Estaciones de Trabajo / Escritorios (gx: 5..10, gy: 1..9)
+  // Oficina Central del Orquestador (Podio Ejecutivo Central gx: 5..7, gy: 1..3)
   {
-    id: 'desk-orquestador',
-    etiqueta: 'Estación 01 · Orquestación',
-    subtitulo: 'Terminal central de asignación y supervisión multi-agente',
-    tipo: 'escritorio_pc',
+    id: 'totem-kpis-central',
+    etiqueta: 'Tablero Maestro de Supervisión IA',
+    subtitulo: 'Radar ejecutivo en vivo de tareas, SLA y coordinación del equipo',
+    tipo: 'totem_orquestador',
     zona: 'escritorios',
-    gx: 5,
-    gy: 2,
-    asientoGx: 5,
-    asientoGy: 3,
+    gx: 6,
+    gy: 1,
     bloqueaPaso: true,
     colorAcento: '#D2BC9B',
   },
   {
-    id: 'desk-comercial',
-    etiqueta: 'Estación 02 · Ventas IA',
-    subtitulo: 'Consola CRM, embudo WhatsApp, Web Chat y cotizaciones B2B/B2C',
+    id: 'desk-orquestador',
+    etiqueta: 'Oficina Central · Orquestador',
+    subtitulo: 'Puente de mando panorámico con supervisión multi-agente 360°',
     tipo: 'escritorio_pc',
+    especialidad: 'orquestador',
     zona: 'escritorios',
-    gx: 7,
+    gx: 6,
     gy: 2,
-    asientoGx: 7,
+    asientoGx: 6,
     asientoGy: 3,
+    bloqueaPaso: true,
+    colorAcento: '#D2BC9B',
+  },
+
+  // Estudio Creativo de Marketing & Diseño (gx: 2..4, gy: 4..6)
+  {
+    id: 'caballete-marketing',
+    etiqueta: 'Moodboard & Caballete de Campañas',
+    subtitulo: 'Guiones de Reels IG/FB, dirección de arte brutalista y métricas ROAS',
+    tipo: 'caballete_marketing',
+    zona: 'escritorios',
+    gx: 2,
+    gy: 5,
+    bloqueaPaso: true,
+    colorAcento: '#EC4899',
+  },
+  {
+    id: 'desk-expansion-1',
+    etiqueta: 'Estudio Creativo · Marketing & Diseño',
+    subtitulo: 'Mesa de diseño con campañas, tableta gráfica, aro de luz y paletas minerales',
+    tipo: 'escritorio_pc',
+    especialidad: 'marketing',
+    zona: 'escritorios',
+    gx: 3,
+    gy: 5,
+    asientoGx: 3,
+    asientoGy: 6,
+    bloqueaPaso: true,
+    colorAcento: '#EC4899',
+  },
+
+  // Hub Comercial CRM & Cotizaciones (gx: 5..6, gy: 6..7)
+  {
+    id: 'desk-comercial',
+    etiqueta: 'Hub Comercial · CRM & Cotizaciones',
+    subtitulo: 'Embudo Kanban B2C/B2B, WhatsApp en vivo e impresora de cotizaciones COP',
+    tipo: 'escritorio_pc',
+    especialidad: 'comercial',
+    zona: 'escritorios',
+    gx: 5,
+    gy: 6,
+    asientoGx: 5,
+    asientoGy: 7,
     bloqueaPaso: true,
     colorAcento: '#D95D24',
   },
+
+  // Mesa de Auditoría, Seguridad & QA — Revisor (gx: 8, gy: 4..5)
+  {
+    id: 'desk-revisor',
+    etiqueta: 'Consola QA · Auditoría & Márgenes',
+    subtitulo: 'Verificación AppSec, control de descuentos, sellos QA y expedientes',
+    tipo: 'escritorio_pc',
+    especialidad: 'revisor',
+    zona: 'escritorios',
+    gx: 8,
+    gy: 4,
+    asientoGx: 8,
+    asientoGy: 5,
+    bloqueaPaso: true,
+    colorAcento: '#A855F7',
+  },
+
+  // Rig de Código Multi-Monitor — Programador (gx: 10, gy: 4..5)
+  {
+    id: 'desk-programador',
+    etiqueta: 'Dev Rig · Ingeniería & Código',
+    subtitulo: 'Monitor vertical + ultrawide con código vivo, patito de debugging y torre RGB',
+    tipo: 'escritorio_pc',
+    especialidad: 'programador',
+    zona: 'escritorios',
+    gx: 10,
+    gy: 4,
+    asientoGx: 10,
+    asientoGy: 5,
+    bloqueaPaso: true,
+    colorAcento: '#22C55E',
+  },
+
+  // Laboratorio I+D — Investigador (gx: 9..10, gy: 7..8)
   {
     id: 'desk-investigador',
-    etiqueta: 'Estación 03 · Investigación I+D',
-    subtitulo: 'Laboratorio de moldes STL, tendencias y pigmentos minerales',
+    etiqueta: 'Laboratorio I+D · Documentos & Muestras',
+    subtitulo: 'Dossiers técnicos, cubos de concreto UHPC en 4 tonos y escáner láser STL',
     tipo: 'escritorio_pc',
+    especialidad: 'investigador',
     zona: 'escritorios',
     gx: 9,
-    gy: 2,
+    gy: 7,
     asientoGx: 9,
-    asientoGy: 3,
+    asientoGy: 8,
     bloqueaPaso: true,
     colorAcento: '#38BDF8',
   },
   {
-    id: 'desk-programador',
-    etiqueta: 'Estación 04 · Ingeniería',
-    subtitulo: 'Desarrollo React, Three.js, Express API y flujos n8n',
-    tipo: 'escritorio_pc',
-    zona: 'escritorios',
-    gx: 6,
-    gy: 5,
-    asientoGx: 6,
-    asientoGy: 6,
-    bloqueaPaso: true,
-    colorAcento: '#22C55E',
-  },
-  {
-    id: 'desk-revisor',
-    etiqueta: 'Estación 05 · Auditoría & QA',
-    subtitulo: 'Control de calidad, seguridad AppSec y validación de márgenes',
-    tipo: 'escritorio_pc',
-    zona: 'escritorios',
-    gx: 8,
-    gy: 5,
-    asientoGx: 8,
-    asientoGy: 6,
-    bloqueaPaso: true,
-    colorAcento: '#A855F7',
-  },
-  {
-    id: 'desk-expansion-1',
-    etiqueta: 'Estación 06 · Expansión IA',
-    subtitulo: 'Puesto habilitado para nuevos agentes y vacantes activadas',
-    tipo: 'escritorio_pc',
+    id: 'estante-muestras-id',
+    etiqueta: 'Archivo de Moldes & Pigmentos UHPC',
+    subtitulo: 'Probetas minerales, planos enrollados y prototipos geométricos',
+    tipo: 'estante_investigador',
     zona: 'escritorios',
     gx: 10,
-    gy: 5,
-    asientoGx: 10,
-    asientoGy: 6,
+    gy: 7,
     bloqueaPaso: true,
-    colorAcento: '#64748B',
+    colorAcento: '#38BDF8',
   },
-  {
-    id: 'desk-expansion-2',
-    etiqueta: 'Estación 07 · Operaciones',
-    subtitulo: 'Puesto habilitado para producción, inventario o logística',
-    tipo: 'escritorio_pc',
-    zona: 'escritorios',
-    gx: 6,
-    gy: 8,
-    asientoGx: 6,
-    asientoGy: 9,
-    bloqueaPaso: true,
-    colorAcento: '#64748B',
-  },
-  {
-    id: 'desk-expansion-3',
-    etiqueta: 'Estación 08 · Crecimiento',
-    subtitulo: 'Puesto habilitado para marketing, finanzas o soporte B2B',
-    tipo: 'escritorio_pc',
-    zona: 'escritorios',
-    gx: 8,
-    gy: 8,
-    asientoGx: 8,
-    asientoGy: 9,
-    bloqueaPaso: true,
-    colorAcento: '#64748B',
-  },
+
+  // Banco Técnico de Taller, Inventario & Logística (gx: 5..6, gy: 9..10)
   {
     id: 'matera-operaciones',
     etiqueta: 'Matera Prisma Carbón',
@@ -443,9 +482,39 @@ export const MUEBLES_OFICINA_ISOMETRICA: readonly ElementoMuebleOficina[] = [
     tipo: 'matera_cruda',
     zona: 'escritorios',
     gx: 5,
-    gy: 8,
+    gy: 9,
     bloqueaPaso: true,
     colorAcento: '#3B3A37',
+  },
+  {
+    id: 'desk-expansion-2',
+    etiqueta: 'Banco Técnico · Producción & Logística',
+    subtitulo: 'Maqueta de huacal protector, lector de stock, báscula y loteado UHPC',
+    tipo: 'escritorio_pc',
+    especialidad: 'operaciones',
+    zona: 'escritorios',
+    gx: 6,
+    gy: 9,
+    asientoGx: 6,
+    asientoGy: 10,
+    bloqueaPaso: true,
+    colorAcento: '#F59E0B',
+  },
+
+  // Consola de Finanzas & Conciliación Wompi (gx: 9, gy: 10..11)
+  {
+    id: 'desk-expansion-3',
+    etiqueta: 'Mesa Financiera · Márgenes & Wompi',
+    subtitulo: 'Monitor de flujo de caja COP, conciliación de pagos y calculadora contable',
+    tipo: 'escritorio_pc',
+    especialidad: 'finanzas',
+    zona: 'escritorios',
+    gx: 9,
+    gy: 10,
+    asientoGx: 9,
+    asientoGy: 11,
+    bloqueaPaso: true,
+    colorAcento: '#10B981',
   },
 
   // Cuarto de Servidores (gx: 11..13, gy: 0..5)
@@ -513,7 +582,7 @@ export const MUEBLES_OFICINA_ISOMETRICA: readonly ElementoMuebleOficina[] = [
     colorAcento: '#D2BC9B',
   },
 
-  // Cafetería & Lounge (gx: 0..4, gy: 6..11)
+  // Cafetería & Lounge (gx: 0..3, gy: 7..11)
   {
     id: 'dispensador-cafe',
     etiqueta: 'Estación de Agua & Cold Brew',
@@ -521,9 +590,9 @@ export const MUEBLES_OFICINA_ISOMETRICA: readonly ElementoMuebleOficina[] = [
     tipo: 'dispensador_cafe',
     zona: 'cafeteria',
     gx: 0,
-    gy: 6,
+    gy: 7,
     asientoGx: 1,
-    asientoGy: 6,
+    asientoGy: 7,
     bloqueaPaso: true,
     colorAcento: '#38BDF8',
   },
@@ -534,9 +603,9 @@ export const MUEBLES_OFICINA_ISOMETRICA: readonly ElementoMuebleOficina[] = [
     tipo: 'barra_cafe',
     zona: 'cafeteria',
     gx: 0,
-    gy: 8,
+    gy: 9,
     asientoGx: 1,
-    asientoGy: 8,
+    asientoGy: 9,
     bloqueaPaso: true,
     colorAcento: '#D95D24',
   },
@@ -547,9 +616,9 @@ export const MUEBLES_OFICINA_ISOMETRICA: readonly ElementoMuebleOficina[] = [
     tipo: 'mesa_cafe',
     zona: 'cafeteria',
     gx: 2,
-    gy: 8,
+    gy: 9,
     asientoGx: 2,
-    asientoGy: 7,
+    asientoGy: 8,
     bloqueaPaso: true,
     colorAcento: '#C9A66B',
   },
@@ -560,9 +629,9 @@ export const MUEBLES_OFICINA_ISOMETRICA: readonly ElementoMuebleOficina[] = [
     tipo: 'sofa_lounge',
     zona: 'cafeteria',
     gx: 2,
-    gy: 10,
+    gy: 11,
     asientoGx: 3,
-    asientoGy: 10,
+    asientoGy: 11,
     bloqueaPaso: true,
     colorAcento: '#9C522B',
   },

@@ -15,6 +15,7 @@ import {
   MUEBLES_OFICINA_ISOMETRICA,
   type AgenteOficinaIa,
   type ElementoMuebleOficina,
+  type EspecialidadEstacionVisual,
   type EstadoConectoresServidor,
   type ZonaOficinaId,
 } from '../../../compartido/oficinaIa';
@@ -38,6 +39,18 @@ interface EstadoAnimacionAvatar {
   gy: number;
   ruta: CoordenadaGrilla[];
   destinoClave: string;
+}
+
+function inferirEspecialidadVisualAgente(ag: AgenteOficinaIa): EspecialidadEstacionVisual {
+  if (ag.slug === 'orquestador' || ag.area === 'direccion') return 'orquestador';
+  if (ag.slug === 'programador') return 'programador';
+  if (ag.slug === 'revisor') return 'revisor';
+  if (ag.slug === 'investigador') return 'investigador';
+  if (ag.area === 'marketing') return 'marketing';
+  if (ag.area === 'ventas' || ag.slug === 'asistente-comercial') return 'comercial';
+  if (ag.area === 'finanzas') return 'finanzas';
+  if (ag.area === 'tecnologia') return 'programador';
+  return 'operaciones';
 }
 
 interface PropiedadesLienzoOficinaIsometrica {
@@ -160,12 +173,12 @@ export const LienzoOficinaIsometrica: React.FC<PropiedadesLienzoOficinaIsometric
       if (!anim || anim.ruta.length > 0) return;
 
       const candidatosCafeteria: CoordenadaGrilla[] = [
-        { gx: 1, gy: 8 },
-        { gx: 2, gy: 7 },
-        { gx: 3, gy: 8 },
-        { gx: 3, gy: 10 },
-        { gx: 2, gy: 9 },
-        { gx: 1, gy: 6 },
+        { gx: 1, gy: 9 },
+        { gx: 2, gy: 8 },
+        { gx: 3, gy: 9 },
+        { gx: 1, gy: 7 },
+        { gx: 2, gy: 10 },
+        { gx: 1, gy: 10 },
       ].filter((c) => esCeldaCaminable(c.gx, c.gy));
 
       const siguiente =
@@ -282,9 +295,11 @@ export const LienzoOficinaIsometrica: React.FC<PropiedadesLienzoOficinaIsometric
       const listaAgentes = agentesRef.current;
       const velocidadPaso = 0.065;
       const mapaEstadosEstacion = new Map<string, AgenteOficinaIa['estado']>();
+      const mapaEspecialidadEstacion = new Map<string, EspecialidadEstacionVisual>();
 
       for (const ag of listaAgentes) {
         mapaEstadosEstacion.set(ag.estacionId, ag.estado);
+        mapaEspecialidadEstacion.set(ag.estacionId, inferirEspecialidadVisualAgente(ag));
         const anim = animAvataresRef.current.get(ag.id);
         if (!anim || anim.ruta.length === 0) continue;
 
@@ -344,6 +359,36 @@ export const LienzoOficinaIsometrica: React.FC<PropiedadesLienzoOficinaIsometric
 
       entidades.sort((a, b) => a.profundidad - b.profundidad);
 
+      // Enlaces visuales de supervisión desde el Orquestador hacia su equipo cuando está seleccionado o en foco
+      const orquestador = listaAgentes.find(
+        (a) => a.slug === 'orquestador' || a.area === 'direccion'
+      );
+      if (
+        orquestador &&
+        (seleccionadoRef.current === orquestador.id || agenteHoverIdRef.current === orquestador.id)
+      ) {
+        const animOrq = animAvataresRef.current.get(orquestador.id);
+        if (animOrq) {
+          const pOrq = grillaAPantalla(animOrq.gx, animOrq.gy, origenX, origenY, esc);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(245, 208, 138, 0.34)';
+          ctx.lineWidth = Math.max(1, Math.round(1.2 * esc));
+          ctx.setLineDash([Math.max(3, Math.round(4 * esc)), Math.max(3, Math.round(4 * esc))]);
+          ctx.lineDashOffset = -Math.round((tick * 0.6) % 24);
+          for (const ag of listaAgentes) {
+            if (ag.id === orquestador.id) continue;
+            const animDest = animAvataresRef.current.get(ag.id);
+            if (!animDest) continue;
+            const pDest = grillaAPantalla(animDest.gx, animDest.gy, origenX, origenY, esc);
+            ctx.beginPath();
+            ctx.moveTo(pOrq.x, pOrq.y + Math.round(14 * esc));
+            ctx.lineTo(pDest.x, pDest.y + Math.round(14 * esc));
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
       posicionesPantallaAvataresRef.current.clear();
 
       for (const ent of entidades) {
@@ -356,7 +401,8 @@ export const LienzoOficinaIsometrica: React.FC<PropiedadesLienzoOficinaIsometric
             esc,
             tick,
             mapaEstadosEstacion.get(ent.mueble.id),
-            muebleSelRef.current?.id === ent.mueble.id
+            muebleSelRef.current?.id === ent.mueble.id,
+            mapaEspecialidadEstacion.get(ent.mueble.id) ?? ent.mueble.especialidad
           );
         } else {
           const hit = dibujarAvatar16Bit(

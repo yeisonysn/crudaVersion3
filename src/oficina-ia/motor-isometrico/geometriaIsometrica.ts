@@ -19,6 +19,18 @@ export interface CoordenadaGrilla {
   gy: number;
 }
 
+export type SubzonaVisualSuelo =
+  | 'sala_reuniones'
+  | 'cafeteria'
+  | 'servidores'
+  | 'podio_orquestador'
+  | 'estudio_marketing'
+  | 'lab_investigacion'
+  | 'hub_comercial'
+  | 'zona_ingenieria'
+  | 'pasillo_central'
+  | 'operaciones_general';
+
 export function grillaAPantalla(
   gx: number,
   gy: number,
@@ -61,10 +73,28 @@ export function pantallaAGrilla(
 }
 
 export function obtenerZonaPorCelda(gx: number, gy: number): ZonaOficinaId {
-  if (gx <= 4 && gy <= 4) return 'sala_reuniones';
-  if (gx <= 4 && gy >= 6) return 'cafeteria';
+  if (gx <= 3 && gy <= 3) return 'sala_reuniones';
+  if (gx <= 3 && gy >= 7) return 'cafeteria';
   if (gx >= 11 && gy <= 5) return 'servidores';
   return 'escritorios';
+}
+
+export function obtenerSubzonaVisualSuelo(gx: number, gy: number): SubzonaVisualSuelo {
+  if (gx <= 3 && gy <= 3) return 'sala_reuniones';
+  if (gx <= 3 && gy >= 7) return 'cafeteria';
+  if (gx >= 11 && gy <= 5) return 'servidores';
+  // Podio central elevado del Orquestador
+  if (gx >= 5 && gx <= 7 && gy >= 1 && gy <= 3) return 'podio_orquestador';
+  // Estudio Creativo de Marketing & Diseño
+  if (gx >= 1 && gx <= 3 && gy >= 4 && gy <= 6) return 'estudio_marketing';
+  // Hub Comercial CRM & Cotizaciones
+  if (gx >= 5 && gx <= 6 && gy >= 6 && gy <= 7) return 'hub_comercial';
+  // Rig Ingeniería + QA
+  if (gx >= 8 && gx <= 10 && gy >= 3 && gy <= 5) return 'zona_ingenieria';
+  // Laboratorio I+D Documentos y Muestras
+  if (gx >= 8 && gx <= 10 && gy >= 7 && gy <= 8) return 'lab_investigacion';
+  if (gx === 4 || gx === 7 || gy === 4 || gy === 8) return 'pasillo_central';
+  return 'operaciones_general';
 }
 
 const CELDAS_BLOQUEADAS = new Set<string>(
@@ -133,28 +163,28 @@ export function encontrarCaminoIsometrico(
     ruta.unshift({ gx: cx, gy: cy });
     cursor = padres.get(cursor) ?? null;
   }
-  return ruta.slice(0, 22);
+  return ruta.slice(0, 24);
 }
 
 const PUNTOS_REUNION: readonly CoordenadaGrilla[] = [
   { gx: 2, gy: 1 },
-  { gx: 3, gy: 1 },
-  { gx: 1, gy: 2 },
-  { gx: 4, gy: 2 },
+  { gx: 1, gy: 1 },
+  { gx: 3, gy: 2 },
+  { gx: 1, gy: 3 },
   { gx: 2, gy: 3 },
   { gx: 3, gy: 3 },
-  { gx: 1, gy: 3 },
-  { gx: 4, gy: 3 },
+  { gx: 0, gy: 2 },
+  { gx: 3, gy: 1 },
 ];
 
 const PUNTOS_CAFETERIA: readonly CoordenadaGrilla[] = [
-  { gx: 1, gy: 8 },
-  { gx: 2, gy: 7 },
-  { gx: 3, gy: 10 },
-  { gx: 3, gy: 8 },
-  { gx: 1, gy: 6 },
-  { gx: 2, gy: 9 },
-  { gx: 4, gy: 9 },
+  { gx: 1, gy: 9 },
+  { gx: 2, gy: 8 },
+  { gx: 3, gy: 11 },
+  { gx: 3, gy: 9 },
+  { gx: 1, gy: 7 },
+  { gx: 2, gy: 10 },
+  { gx: 1, gy: 10 },
 ];
 
 const PUNTOS_SERVIDORES: readonly CoordenadaGrilla[] = [
@@ -196,19 +226,19 @@ export function resolverDestinoAgente(
     return PUNTOS_CAFETERIA[indiceAgente % PUNTOS_CAFETERIA.length];
   }
 
-  return { gx: 5 + (indiceAgente % 5), gy: 4 };
+  return { gx: 6, gy: 4 };
 }
 
 export function obtenerCentroGrillaZona(zona: ZonaOficinaId | 'todas'): CoordenadaGrilla {
   switch (zona) {
     case 'sala_reuniones':
-      return { gx: 2, gy: 2 };
+      return { gx: 1.8, gy: 1.8 };
     case 'cafeteria':
-      return { gx: 2, gy: 8.5 };
+      return { gx: 1.8, gy: 9 };
     case 'servidores':
       return { gx: 12, gy: 2.5 };
     case 'escritorios':
-      return { gx: 7.5, gy: 5 };
+      return { gx: 6.5, gy: 5.5 };
     case 'todas':
     default:
       return { gx: 6.5, gy: 5.5 };

@@ -9,8 +9,10 @@ import {
   WOMPI_PUBLIC_KEY,
   WOMPI_PUBLIC_KEY_VALIDA,
 } from '../configuracion/entorno.js';
+import { verificarToken } from '../middlewares/autenticacion.js';
 import { crearLimitadorPeticiones } from '../middlewares/limitePeticiones.js';
 import { obtenerMensajeError } from '../middlewares/manejoErrores.js';
+import { extraerIpCliente, registrarEventoSeguridad } from '../utilidades/seguridadLog.js';
 import {
   aplicarEstadoWompiAPedido,
   consultarTransaccionWompi,
@@ -88,25 +90,27 @@ wompiRutas.get('/payments/wompi/status', async (req, res) => {
     return;
   }
 
-  const keyEncoded = encodeURIComponent(WOMPI_PUBLIC_KEY);
-  const [featureFlag, merchant] = await Promise.all([
-    consultarDiagnosticoWompi(`/feature_flags/${keyEncoded}?feature=complete_api_access`),
-    consultarDiagnosticoWompi(`/merchants/${keyEncoded}`),
-  ]);
+  verificarToken(req, res, async () => {
+    const keyEncoded = encodeURIComponent(WOMPI_PUBLIC_KEY);
+    const [featureFlag, merchant] = await Promise.all([
+      consultarDiagnosticoWompi(`/feature_flags/${keyEncoded}?feature=complete_api_access`),
+      consultarDiagnosticoWompi(`/merchants/${keyEncoded}`),
+    ]);
 
-  res.json({
-    ...base,
-    probe: {
-      publicKeyPrefix: clasificarPrefijoPublicKey(WOMPI_PUBLIC_KEY),
-      publicKeyLength: WOMPI_PUBLIC_KEY.length,
-      integrityPrefix: clasificarPrefijoIntegridad(WOMPI_INTEGRITY_SECRET),
-      featureFlagStatus: featureFlag.status,
-      featureFlagActive: typeof featureFlag.data?.active === 'boolean' ? featureFlag.data.active : null,
-      featureFlagError: featureFlag.error,
-      merchantStatus: merchant.status,
-      merchantActive: typeof merchant.data?.active === 'boolean' ? merchant.data.active : null,
-      merchantError: merchant.error,
-    },
+    res.json({
+      ...base,
+      probe: {
+        publicKeyPrefix: clasificarPrefijoPublicKey(WOMPI_PUBLIC_KEY),
+        publicKeyLength: WOMPI_PUBLIC_KEY.length,
+        integrityPrefix: clasificarPrefijoIntegridad(WOMPI_INTEGRITY_SECRET),
+        featureFlagStatus: featureFlag.status,
+        featureFlagActive: typeof featureFlag.data?.active === 'boolean' ? featureFlag.data.active : null,
+        featureFlagError: featureFlag.error,
+        merchantStatus: merchant.status,
+        merchantActive: typeof merchant.data?.active === 'boolean' ? merchant.data.active : null,
+        merchantError: merchant.error,
+      },
+    });
   });
 });
 
@@ -157,13 +161,39 @@ wompiRutas.post('/webhooks/wompi', async (req, res) => {
   const checksumTexto = Array.isArray(headerChecksum) ? headerChecksum[0] : headerChecksum;
 
   if (!verificarFirmaEventoWompi(req.body, checksumTexto)) {
+    registrarEventoSeguridad({
+      evento: 'WOMPI_WEBHOOK_INVALID_SIGNATURE',
+      severidad: 'WARN',
+      ip: extraerIpCliente(req),
+      ruta: req.originalUrl,
+    });
     res.status(401).json({ error: 'Firma checksum de evento Wompi inválida.' });
     return;
   }
 
   const transaccion = extraerTransaccionDesdeEventoWompi(req.body);
   if (transaccion) {
-    await aplicarEstadoWompiAPedido(transaccion, 'WOMPI_WEBHOOK');
+    let transaccionVerificada = transaccion;
+    if (WOMPI_PUBLIC_KEY) {
+      try {
+        transaccionVerificada = await consultarTransaccionWompi(transaccion.id);
+      } catch {
+        res.status(503).json({
+          received: false,
+          error: 'No fue posible confirmar la transacción directamente con Wompi; reintentar.',
+        });
+        return;
+      }
+    }
+
+    const resultado = await aplicarEstadoWompiAPedido(transaccionVerificada, 'WOMPI_WEBHOOK');
+    if (!resultado.pedido) {
+      res.status(503).json({
+        received: false,
+        error: 'Pedido aún no sincronizado en esta instancia; reintentar webhook.',
+      });
+      return;
+    }
   }
 
   res.status(200).json({ received: true });

@@ -9,7 +9,7 @@ import {
   WOMPI_PRIVATE_KEY,
   WOMPI_PUBLIC_KEY,
 } from '../configuracion/entorno.js';
-import { guardarPedidos, leerPedidos } from '../datos/almacenJson.js';
+import { conBloqueoAlmacen, descontarStockDePedido, guardarPedidos, leerPedidos } from '../datos/almacenJson.js';
 import { enviarAlertaFabricacionPagada, enviarCorreoEstadoPedido } from './correoServicio.js';
 import type { PedidoRegistro } from '../tipos/modelos.js';
 
@@ -101,6 +101,13 @@ export function crearConfiguracionCheckoutWompi(
 /**
  * Valida criptográficamente el checksum SHA-256 de un evento webhook enviado por Wompi.
  */
+const PROPIEDADES_OBLIGATORIAS_WOMPI = [
+  'transaction.id',
+  'transaction.status',
+  'transaction.amount_in_cents',
+];
+const VENTANA_REPLAY_WOMPI_MS = 10 * 60 * 1000;
+
 export function verificarFirmaEventoWompi(
   cuerpo: unknown,
   headerChecksum?: string,
@@ -112,17 +119,29 @@ export function verificarFirmaEventoWompi(
   const data = esObjeto(cuerpo.data) ? cuerpo.data : null;
   if (!signature || !data || !Array.isArray(signature.properties)) return false;
 
+  const props = signature.properties.filter((p): p is string => typeof p === 'string');
+  if (props.length !== signature.properties.length) return false;
+  if (!PROPIEDADES_OBLIGATORIAS_WOMPI.every((reqProp) => props.includes(reqProp))) {
+    return false;
+  }
+
   const checksumRecibido = String(headerChecksum || signature.checksum || '')
     .trim()
     .toLowerCase();
   if (!/^[a-f0-9]{64}$/.test(checksumRecibido)) return false;
 
   const timestamp = cuerpo.timestamp;
-  if (timestamp === undefined || timestamp === null) return false;
+  const tsNumero = Number(timestamp);
+  if (timestamp === undefined || timestamp === null || !Number.isFinite(tsNumero) || tsNumero <= 0) {
+    return false;
+  }
+  const tsMs = tsNumero < 1e12 ? tsNumero * 1000 : tsNumero;
+  if (Math.abs(Date.now() - tsMs) > VENTANA_REPLAY_WOMPI_MS) {
+    return false;
+  }
 
   let cadena = '';
-  for (const propiedad of signature.properties) {
-    if (typeof propiedad !== 'string') return false;
+  for (const propiedad of props) {
     cadena += leerRutaAnidada(data, propiedad);
   }
   cadena += `${String(timestamp)}${secreto}`;
@@ -195,56 +214,77 @@ export async function aplicarEstadoWompiAPedido(
   transaccion: TransaccionWompi,
   origen: 'WOMPI_VERIFY_API' | 'WOMPI_WEBHOOK'
 ): Promise<{ pedido: PedidoRegistro | null; montoCoincide: boolean; actualizado: boolean }> {
-  const pedidos = leerPedidos();
-  const indice = pedidos.findIndex(
-    (p) =>
-      p.paymentReference === transaccion.reference ||
-      p.orderNumber === transaccion.reference
-  );
+  const resultado = await conBloqueoAlmacen(() => {
+    const pedidos = leerPedidos();
+    const indice = pedidos.findIndex(
+      (p) =>
+        p.paymentReference === transaccion.reference ||
+        p.orderNumber === transaccion.reference
+    );
 
-  if (indice === -1) {
+    if (indice === -1) {
+      return { pedido: null as PedidoRegistro | null, montoCoincide: false, actualizado: false, notificarPago: false };
+    }
+
+    const pedido = pedidos[indice];
+    const montoEsperadoCentavos = Math.round(pedido.total * 100);
+    const montoCoincide =
+      transaccion.currency === 'COP' && transaccion.amountInCents === montoEsperadoCentavos;
+
+    const ahoraIso = new Date().toISOString();
+    pedido.wompiTransactionId = transaccion.id;
+    pedido.wompiStatus = transaccion.status;
+    if (transaccion.paymentMethodType) {
+      pedido.paymentMethod = `WOMPI_${transaccion.paymentMethodType}`;
+    }
+
+    if (transaccion.status === 'APPROVED' && montoCoincide) {
+      if (pedido.status === 'PENDING_PAYMENT') {
+        descontarStockDePedido(pedido);
+        pedido.history.push({
+          fromStatus: 'PENDING_PAYMENT',
+          toStatus: 'PAID',
+          changedBy: origen,
+          note: `Pago aprobado en Wompi (${transaccion.paymentMethodType || 'Checkout'}, Tx ${transaccion.id}).`,
+          timestamp: ahoraIso,
+        });
+        pedido.status = 'PAID';
+        pedido.updatedAt = ahoraIso;
+        guardarPedidos(pedidos);
+        return { pedido, montoCoincide: true, actualizado: true, notificarPago: true };
+      }
+
+      pedido.updatedAt = ahoraIso;
+      guardarPedidos(pedidos);
+      return { pedido, montoCoincide: true, actualizado: false, notificarPago: false };
+    }
+
+    return { pedido, montoCoincide, actualizado: false, notificarPago: false, manejarRechazo: true };
+  });
+
+  if (!resultado.pedido) {
     return { pedido: null, montoCoincide: false, actualizado: false };
   }
 
-  const pedido = pedidos[indice];
-  const montoEsperadoCentavos = Math.round(pedido.total * 100);
-  const montoCoincide =
-    transaccion.currency === 'COP' && transaccion.amountInCents === montoEsperadoCentavos;
+  if (resultado.notificarPago) {
+    await Promise.allSettled([
+      enviarCorreoEstadoPedido(
+        resultado.pedido,
+        `Confirmamos tu pago en Wompi (Tx ${transaccion.id}). Tu pieza entra a programación de taller.`
+      ),
+      enviarAlertaFabricacionPagada(resultado.pedido, transaccion.id, transaccion.paymentMethodType),
+    ]);
+    return { pedido: resultado.pedido, montoCoincide: true, actualizado: true };
+  }
 
+  if (!resultado.manejarRechazo) {
+    return { pedido: resultado.pedido, montoCoincide: resultado.montoCoincide, actualizado: false };
+  }
+
+  const pedidos = leerPedidos();
+  const pedido = pedidos.find((p) => p.id === resultado.pedido?.id) || resultado.pedido;
   const ahoraIso = new Date().toISOString();
-  pedido.wompiTransactionId = transaccion.id;
-  pedido.wompiStatus = transaccion.status;
-  if (transaccion.paymentMethodType) {
-    pedido.paymentMethod = `WOMPI_${transaccion.paymentMethodType}`;
-  }
-
-  if (transaccion.status === 'APPROVED' && montoCoincide) {
-    if (pedido.status === 'PENDING_PAYMENT') {
-      pedido.history.push({
-        fromStatus: 'PENDING_PAYMENT',
-        toStatus: 'PAID',
-        changedBy: origen,
-        note: `Pago aprobado en Wompi (${transaccion.paymentMethodType || 'Checkout'}, Tx ${transaccion.id}).`,
-        timestamp: ahoraIso,
-      });
-      pedido.status = 'PAID';
-      pedido.updatedAt = ahoraIso;
-      guardarPedidos(pedidos);
-
-      await Promise.allSettled([
-        enviarCorreoEstadoPedido(
-          pedido,
-          `Confirmamos tu pago en Wompi (Tx ${transaccion.id}). Tu pieza entra a programación de taller.`
-        ),
-        enviarAlertaFabricacionPagada(pedido, transaccion.id, transaccion.paymentMethodType),
-      ]);
-      return { pedido, montoCoincide: true, actualizado: true };
-    }
-
-    pedido.updatedAt = ahoraIso;
-    guardarPedidos(pedidos);
-    return { pedido, montoCoincide: true, actualizado: false };
-  }
+  const montoCoincide = resultado.montoCoincide;
 
   if (['DECLINED', 'ERROR', 'VOIDED'].includes(transaccion.status)) {
     const yaRegistrado = pedido.history.some((h) => h.note.includes(transaccion.id));

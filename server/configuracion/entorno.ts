@@ -12,50 +12,47 @@ const RAIZ_SERVIDOR = path.resolve(__dirname, '..');
 
 export const ES_VERCEL = Boolean(process.env.VERCEL);
 export const ES_PRODUCCION = ES_VERCEL || process.env.NODE_ENV === 'production';
-export const MODO_PRUEBAS_AUTH = process.env.STRICT_PRODUCTION_AUTH !== 'true';
 export const PUERTO = Number(process.env.PORT) || 4000;
 
 const limpiarEnv = (valor?: string): string => (valor || '').trim().replace(/^['"]|['"]$/g, '');
 
-export const USUARIO_ADMIN = (process.env.ADMIN_USER || (MODO_PRUEBAS_AUTH ? 'admin' : '')).trim();
-export const CLAVE_ADMIN = (process.env.ADMIN_PASSWORD || (MODO_PRUEBAS_AUTH ? '1234' : '')).trim();
-export const SECRETO_JWT = (
-  process.env.JWT_SECRET || (MODO_PRUEBAS_AUTH ? 'cruda-pruebas-jwt-secret-2026' : '')
-).trim();
+export const USUARIO_ADMIN = limpiarEnv(process.env.ADMIN_USER);
+export const CLAVE_ADMIN = limpiarEnv(process.env.ADMIN_PASSWORD);
+export const SECRETO_JWT = limpiarEnv(process.env.JWT_SECRET);
 
-export const USUARIO_BACK = (process.env.BACK_USER || (MODO_PRUEBAS_AUTH ? 'back' : '')).trim();
-export const CLAVE_BACK = (process.env.BACK_PASSWORD || (MODO_PRUEBAS_AUTH ? '1234' : '')).trim();
-export const SECRETO_JWT_BACK = (
-  SECRETO_JWT ||
-  (process.env.BACK_JWT_SECRET || '').trim() ||
-  (MODO_PRUEBAS_AUTH ? 'cruda-mapa-back-secret-2026' : '')
-).trim();
+export const USUARIO_BACK = limpiarEnv(process.env.BACK_USER);
+export const CLAVE_BACK = limpiarEnv(process.env.BACK_PASSWORD);
+export const SECRETO_JWT_BACK = limpiarEnv(process.env.BACK_JWT_SECRET);
 
 const CLAVES_ADMIN_DEBILES = new Set(['1234', 'admin', 'password', '123456', 'changeme']);
 const SECRETOS_JWT_DEBILES = new Set([
   'cruda_secret_change_me',
   'cruda_jwt_secret_change_in_production',
+  'cruda-pruebas-jwt-secret-2026',
+  'cruda-mapa-back-secret-2026',
   'secret',
   'changeme',
 ]);
 
 export const ADMIN_TIENE_CREDENCIALES_DEBILES =
   CLAVES_ADMIN_DEBILES.has(CLAVE_ADMIN.toLowerCase()) ||
+  CLAVE_ADMIN.length < 16 ||
   SECRETOS_JWT_DEBILES.has(SECRETO_JWT) ||
-  (Boolean(SECRETO_JWT) && SECRETO_JWT.length < 16);
+  SECRETO_JWT.length < 32;
 
 export const ADMIN_CONFIGURADO =
   Boolean(USUARIO_ADMIN && CLAVE_ADMIN && SECRETO_JWT) &&
-  (MODO_PRUEBAS_AUTH || !ES_PRODUCCION || !ADMIN_TIENE_CREDENCIALES_DEBILES);
+  !ADMIN_TIENE_CREDENCIALES_DEBILES;
 
 export const BACK_TIENE_CREDENCIALES_DEBILES =
   CLAVES_ADMIN_DEBILES.has(CLAVE_BACK.toLowerCase()) ||
+  CLAVE_BACK.length < 16 ||
   SECRETOS_JWT_DEBILES.has(SECRETO_JWT_BACK) ||
-  (Boolean(SECRETO_JWT_BACK) && SECRETO_JWT_BACK.length < 16);
+  SECRETO_JWT_BACK.length < 32;
 
 export const BACK_CONFIGURADO =
   Boolean(USUARIO_BACK && CLAVE_BACK && SECRETO_JWT_BACK) &&
-  (MODO_PRUEBAS_AUTH || !ES_PRODUCCION || !BACK_TIENE_CREDENCIALES_DEBILES);
+  !BACK_TIENE_CREDENCIALES_DEBILES;
 
 export const DIRECTORIO_UPLOADS_ESTATICO = path.join(RAIZ_SERVIDOR, 'uploads');
 export const DIRECTORIO_DATOS_ESTATICO = path.join(RAIZ_SERVIDOR, 'data');
@@ -65,6 +62,7 @@ export const DIRECTORIO_DATOS = ES_VERCEL ? '/tmp/cruda-data' : DIRECTORIO_DATOS
 export const ARCHIVO_MATERAS = path.join(DIRECTORIO_DATOS, 'materas.json');
 export const ARCHIVO_PEDIDOS = path.join(DIRECTORIO_DATOS, 'orders.json');
 export const ARCHIVO_CONTACTOS = path.join(DIRECTORIO_DATOS, 'contacts.json');
+export const ARCHIVO_OFICINA_IA = path.join(DIRECTORIO_DATOS, 'oficina-ia.json');
 
 export const CORREO_OFICIAL = process.env.GMAIL_USER || process.env.CRUDA_CONTACT_EMAIL || CORREO_CONTACTO;
 
@@ -72,6 +70,9 @@ export const URL_WEBHOOK_CHAT_N8N =
   process.env.N8N_CHAT_WEBHOOK_URL ||
   process.env.N8N_WEBHOOK_URL ||
   (ES_VERCEL ? '' : 'http://127.0.0.1:5678/webhook/cruda-agente-ventas/chat');
+
+export const URL_WEBHOOK_AGENTES_N8N =
+  limpiarEnv(process.env.N8N_AGENTS_WEBHOOK_URL) || URL_WEBHOOK_CHAT_N8N;
 
 export const ORIGENES_PERMITIDOS = (process.env.CORS_ORIGINS || '')
   .split(',')

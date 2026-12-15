@@ -12,7 +12,14 @@ import {
   USUARIO_ADMIN,
   USUARIO_BACK,
 } from '../configuracion/entorno.js';
+import {
+  JWT_AUDIENCE_ADMIN,
+  JWT_AUDIENCE_BACK,
+  JWT_ISSUER,
+  revocarTokenJti,
+} from '../middlewares/autenticacion.js';
 import { crearLimitadorPeticiones } from '../middlewares/limitePeticiones.js';
+import { extraerIpCliente, registrarEventoSeguridad } from '../utilidades/seguridadLog.js';
 
 export const autenticacionRutas = Router();
 
@@ -43,10 +50,23 @@ autenticacionRutas.post('/admin/login', limitadorLogin, (req, res) => {
     const tokenBack = jwt.sign(
       { role: 'BACK', username: USUARIO_BACK, storeId: ID_TIENDA_PRINCIPAL },
       SECRETO_JWT_BACK,
-      { expiresIn: '8h' }
+      {
+        expiresIn: '8h',
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE_BACK,
+        jwtid: crypto.randomUUID(),
+      }
     );
 
-    res.json({
+    registrarEventoSeguridad({
+    evento: 'ADMIN_LOGIN_SUCCESS',
+    severidad: 'INFO',
+    ip: extraerIpCliente(req),
+    ruta: req.originalUrl,
+    usuario: USUARIO_ADMIN,
+  });
+
+  res.json({
       token: tokenBack,
       role: 'BACK',
       username: USUARIO_BACK,
@@ -68,6 +88,13 @@ autenticacionRutas.post('/admin/login', limitadorLogin, (req, res) => {
   const claveValida = compararSeguro(password, CLAVE_ADMIN);
 
   if (!usuarioValido || !claveValida) {
+    registrarEventoSeguridad({
+      evento: 'ADMIN_LOGIN_FAILED',
+      severidad: 'WARN',
+      ip: extraerIpCliente(req),
+      ruta: req.originalUrl,
+      usuario: usuarioLimpio,
+    });
     res.status(401).json({ error: 'Usuario o contraseña incorrectos.' });
     return;
   }
@@ -75,8 +102,21 @@ autenticacionRutas.post('/admin/login', limitadorLogin, (req, res) => {
   const token = jwt.sign(
     { role: 'ADMIN', username: USUARIO_ADMIN, storeId: ID_TIENDA_PRINCIPAL },
     SECRETO_JWT,
-    { expiresIn: '8h' }
+    {
+      expiresIn: '8h',
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE_ADMIN,
+      jwtid: crypto.randomUUID(),
+    }
   );
+
+  registrarEventoSeguridad({
+    evento: 'ADMIN_LOGIN_SUCCESS',
+    severidad: 'INFO',
+    ip: extraerIpCliente(req),
+    ruta: req.originalUrl,
+    usuario: USUARIO_ADMIN,
+  });
 
   res.json({
     token,
@@ -85,4 +125,27 @@ autenticacionRutas.post('/admin/login', limitadorLogin, (req, res) => {
     storeId: ID_TIENDA_PRINCIPAL,
     mensaje: 'Sesión iniciada correctamente.',
   });
+});
+
+autenticacionRutas.post('/admin/logout', (req, res) => {
+  const auth = req.headers.authorization;
+  if (auth?.startsWith('Bearer ')) {
+    const token = auth.slice(7);
+    const decodificado = jwt.decode(token);
+    if (decodificado && typeof decodificado === 'object') {
+      const { jti, exp } = decodificado as { jti?: unknown; exp?: unknown };
+      if (typeof jti === 'string' && jti) {
+        revocarTokenJti(jti, typeof exp === 'number' ? exp : undefined);
+      }
+    }
+  }
+  registrarEventoSeguridad({
+    evento: 'ADMIN_LOGIN_SUCCESS',
+    severidad: 'INFO',
+    ip: extraerIpCliente(req),
+    ruta: req.originalUrl,
+    usuario: USUARIO_ADMIN,
+  });
+
+  res.json({ ok: true, mensaje: 'Sesión cerrada y token revocado.' });
 });

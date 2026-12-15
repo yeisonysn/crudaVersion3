@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   Box,
+  Building2,
   Check,
   ChevronDown,
   ChevronUp,
@@ -52,6 +53,7 @@ import { obtenerEstadoWompi } from '../servicios/wompiServicio';
 import type { MateraStlServidor, RespuestaPedido } from '../tipos/tienda';
 import { obtenerMensajeError } from '../utilidades/errores';
 import { construirEnlaceWhatsapp, formatearPrecioCop } from '../utilidades/formato';
+import { navegarA } from '../utilidades/navegacion';
 
 function normalizarTelefonoWhatsappColombia(telefono: string): string {
   const digitos = telefono.replace(/\D/g, '');
@@ -845,6 +847,18 @@ export const ModalAdmin: React.FC<PropiedadesModalAdmin> = ({
               >
                 <Package className="w-3.5 h-3.5 text-[#B6A17E]" />
                 <span>Pedidos ({pedidosAdmin.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  alCerrar();
+                  navegarA('/oficina-ia');
+                }}
+                className="px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider border bg-[#111313] hover:bg-[#2B2D2D] text-[#FDFCFA] border-[#111313] inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Building2 className="w-3.5 h-3.5 text-[#D2BC9B]" />
+                <span>Oficina IA</span>
               </button>
             </div>
 

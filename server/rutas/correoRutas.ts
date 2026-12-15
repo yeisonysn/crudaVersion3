@@ -3,6 +3,7 @@ import type express from 'express';
 import { Router } from 'express';
 import { SECRETO_WEBHOOK_N8N } from '../configuracion/entorno.js';
 import { verificarToken } from '../middlewares/autenticacion.js';
+import { crearLimitadorPeticiones } from '../middlewares/limitePeticiones.js';
 import {
   enviarCorreoInformeIa,
   enviarCorreoPrueba,
@@ -10,6 +11,12 @@ import {
 } from '../servicios/correoServicio.js';
 
 export const correoRutas = Router();
+
+const limitadorCorreo = crearLimitadorPeticiones({
+  ventanaMs: 15 * 60 * 1000,
+  maximo: 10,
+  mensaje: 'Demasiados envíos de correo en poco tiempo. Espera unos minutos.',
+});
 
 function verificarTokenOSecretoN8n(
   req: express.Request,
@@ -33,7 +40,7 @@ function verificarTokenOSecretoN8n(
   verificarToken(req, res, next);
 }
 
-correoRutas.post('/admin/email/test', verificarToken, async (req, res) => {
+correoRutas.post('/admin/email/test', verificarToken, limitadorCorreo, async (req, res) => {
   const { to } = (req.body || {}) as { to?: string };
   const resultado = await enviarCorreoPrueba(to);
   if (!resultado.sent) {
@@ -48,7 +55,7 @@ correoRutas.post('/admin/email/test', verificarToken, async (req, res) => {
   res.json({ ok: true, to: resultado.to, mensaje: `Correo de prueba enviado a ${resultado.to}.` });
 });
 
-correoRutas.post('/ai-reports/send', verificarTokenOSecretoN8n, async (req, res) => {
+correoRutas.post('/ai-reports/send', verificarTokenOSecretoN8n, limitadorCorreo, async (req, res) => {
   const { title, markdownBody, summary, agentName, category, recipients } = (req.body || {}) as {
     title?: string;
     markdownBody?: string;

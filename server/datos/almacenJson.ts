@@ -10,6 +10,8 @@ import {
   normalizarPorcentajeDescuento,
   obtenerAcabadoInicial,
   obtenerAcabadoPorHex,
+  obtenerStockVariante,
+  resolverIdAcabado,
   tieneDescuentoActivo,
 } from '../../compartido/catalogo.js';
 import { ID_TIENDA_PRINCIPAL } from '../../compartido/constantes.js';
@@ -17,13 +19,26 @@ import { ARCHIVO_CONTACTOS, ARCHIVO_MATERAS, ARCHIVO_PEDIDOS } from '../configur
 import type { Matera, PedidoRegistro, RegistroContacto } from '../tipos/modelos.js';
 
 let catalogoBaseVerificado = false;
+let colaBloqueoAlmacen: Promise<void> = Promise.resolve();
+
+export function conBloqueoAlmacen<T>(fn: () => Promise<T> | T): Promise<T> {
+  const siguiente = colaBloqueoAlmacen.then(() => fn());
+  colaBloqueoAlmacen = siguiente.then(
+    () => undefined,
+    () => undefined
+  );
+  return siguiente;
+}
 
 function leerArchivoJson<T>(rutaArchivo: string, respaldo: T): T {
-  try {
-    return JSON.parse(fs.readFileSync(rutaArchivo, 'utf-8')) as T;
-  } catch {
+  if (!fs.existsSync(rutaArchivo)) {
     return respaldo;
   }
+  const contenido = fs.readFileSync(rutaArchivo, 'utf-8');
+  if (!contenido.trim()) {
+    return respaldo;
+  }
+  return JSON.parse(contenido) as T;
 }
 
 function escribirArchivoJsonAtomico<T>(rutaArchivo: string, datos: T): void {
@@ -192,3 +207,70 @@ export const guardarPedidos = (datos: PedidoRegistro[]): void => escribirArchivo
 export const leerContactos = (): RegistroContacto[] => leerArchivoJson<RegistroContacto[]>(ARCHIVO_CONTACTOS, []);
 export const guardarContactos = (datos: RegistroContacto[]): void =>
   escribirArchivoJsonAtomico(ARCHIVO_CONTACTOS, datos);
+
+export function descontarStockDePedido(pedido: PedidoRegistro): boolean {
+  if (pedido.stockDescontado) return false;
+
+  const todasLasMateras = leerMateras();
+  const cantidadesPorProducto = new Map<string, number>();
+
+  for (const item of pedido.items) {
+    const colorItem = resolverIdAcabado(item.finish) || resolverIdAcabado(item.colorHex) || '';
+    const clave = `${item.productId}::${item.size}::${colorItem}`;
+    cantidadesPorProducto.set(clave, (cantidadesPorProducto.get(clave) || 0) + item.quantity);
+  }
+
+  for (const matera of todasLasMateras) {
+    if (matera.variantes && matera.variantes.length > 0) {
+      let modificado = false;
+      for (const v of matera.variantes) {
+        if (v.stockByColor && Object.keys(v.stockByColor).length > 0) {
+          let totalDescontarVar = 0;
+          for (const [clave, descontar] of cantidadesPorProducto.entries()) {
+            const [pid, tallaClave, colorClave] = clave.split('::');
+            if (pid === matera.id && tallaClave === v.size && descontar > 0) {
+              const actualColor = Math.max(0, Math.floor(v.stockByColor[colorClave] ?? 0));
+              v.stockByColor[colorClave] = Math.max(0, actualColor - descontar);
+              totalDescontarVar += descontar;
+            }
+          }
+          if (totalDescontarVar > 0) {
+            v.stock = obtenerStockVariante(v, 0);
+            modificado = true;
+          }
+        } else {
+          let totalDescontarVar = 0;
+          for (const [clave, descontar] of cantidadesPorProducto.entries()) {
+            const [pid, tallaClave] = clave.split('::');
+            if (pid === matera.id && tallaClave === v.size && descontar > 0) {
+              totalDescontarVar += descontar;
+            }
+          }
+          if (totalDescontarVar > 0) {
+            const actualVar = obtenerStockVariante(v, matera.stock ?? 0);
+            v.stock = Math.max(0, actualVar - totalDescontarVar);
+            modificado = true;
+          }
+        }
+      }
+      if (modificado) {
+        matera.stock = calcularStockTotalVariantes(matera.variantes, 0);
+        matera.bajoPedido = false;
+      }
+    } else {
+      let totalDescontar = 0;
+      for (const [clave, cant] of cantidadesPorProducto.entries()) {
+        if (clave.startsWith(`${matera.id}::`)) totalDescontar += cant;
+      }
+      if (totalDescontar > 0) {
+        const actual = Math.max(0, Math.floor(Number(matera.stock ?? 0)));
+        matera.stock = Math.max(0, actual - totalDescontar);
+        matera.bajoPedido = false;
+      }
+    }
+  }
+
+  guardarMateras(todasLasMateras);
+  pedido.stockDescontado = true;
+  return true;
+}

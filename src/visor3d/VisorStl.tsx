@@ -209,12 +209,22 @@ export const VisorStl: React.FC<PropiedadesVisorStl> = ({
       setCargando(false);
     };
 
+    const MAX_TRIANGULOS_STL = 500_000;
+
     if (url && geometryType === 'stl') {
       setCargando(true);
       const loader = new STLLoader();
       loader.load(
         url,
-        (geo) => montarGeometria(geo),
+        (geo) => {
+          const vertices = geo.attributes.position?.count ?? 0;
+          if (vertices / 3 > MAX_TRIANGULOS_STL) {
+            geo.dispose();
+            montarGeometria(new THREE.CylinderGeometry(0.35, 0.32, 0.7, 48));
+            return;
+          }
+          montarGeometria(geo);
+        },
         undefined,
         () => montarGeometria(new THREE.CylinderGeometry(0.35, 0.32, 0.7, 48))
       );

@@ -26,13 +26,21 @@ import {
   TRANSICIONES_PEDIDO_VALIDAS,
   type EstadoPedido,
 } from '../../compartido/constantes.js';
-import { guardarMateras, guardarPedidos, leerMateras, leerPedidos } from '../datos/almacenJson.js';
-import { URL_PUBLICA_SITIO, WOMPI_CONFIGURADO } from '../configuracion/entorno.js';
+import {
+  conBloqueoAlmacen,
+  descontarStockDePedido,
+  guardarMateras,
+  guardarPedidos,
+  leerMateras,
+  leerPedidos,
+} from '../datos/almacenJson.js';
+import { ORIGENES_PERMITIDOS, URL_PUBLICA_SITIO, WOMPI_CONFIGURADO } from '../configuracion/entorno.js';
 import { verificarToken } from '../middlewares/autenticacion.js';
 import { crearLimitadorPeticiones } from '../middlewares/limitePeticiones.js';
 import { enviarCorreoEstadoPedido, enviarCorreosPedidoCreado } from '../servicios/correoServicio.js';
 import { crearConfiguracionCheckoutWompi } from '../servicios/wompiServicio.js';
 import type { HistorialEstadoPedido, ItemPedidoRegistro, PedidoRegistro } from '../tipos/modelos.js';
+import { extraerIpCliente, registrarEventoSeguridad } from '../utilidades/seguridadLog.js';
 
 export const pedidosRutas = Router();
 
@@ -40,6 +48,12 @@ const limitadorPedidos = crearLimitadorPeticiones({
   ventanaMs: 10 * 60 * 1000,
   maximo: 25,
   mensaje: 'Has realizado demasiadas solicitudes de pedido. Intenta nuevamente en unos minutos.',
+});
+
+const limitadorConsultaPedido = crearLimitadorPeticiones({
+  ventanaMs: 10 * 60 * 1000,
+  maximo: 30,
+  mensaje: 'Demasiadas consultas de pedidos. Intenta nuevamente en unos minutos.',
 });
 
 function generarNumeroOrdenUnico(pedidosExistentes: PedidoRegistro[]): string {
@@ -89,14 +103,15 @@ function proyectarPedidoPublico(pedido: PedidoRegistro) {
 pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
   const idempotencyKey = req.headers['idempotency-key'] as string | undefined;
   const pedidos = leerPedidos();
-  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
-  const originCliente = /^https?:\/\//i.test(originHeader) ? originHeader : URL_PUBLICA_SITIO;
+  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim().replace(/\/+$/, '') : '';
+  const origenesValidos = new Set([URL_PUBLICA_SITIO, ...ORIGENES_PERMITIDOS]);
+  const originCliente = origenesValidos.has(originHeader) ? originHeader : URL_PUBLICA_SITIO;
 
   if (idempotencyKey) {
     const existente = pedidos.find((o) => o.idempotencyKey === idempotencyKey);
     if (existente) {
       res.status(200).json({
-        order: existente,
+        order: proyectarPedidoPublico(existente),
         wompiCheckout:
           existente.status === 'PENDING_PAYMENT'
             ? crearConfiguracionCheckoutWompi(existente, originCliente)
@@ -280,56 +295,8 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
     }
   }
 
-  // Descontar inventario real en la combinación exacta (tamaño × color) y recalcular totales
-  for (const matera of todasLasMateras) {
-    let modificado = false;
-    if (matera.variantes && matera.variantes.length > 0) {
-      for (const v of matera.variantes) {
-        if (v.stockByColor && Object.keys(v.stockByColor).length > 0) {
-          let totalDescontarVar = 0;
-          for (const [clave, descontar] of cantidadesPorProducto.entries()) {
-            const [pid, tallaClave, colorClave] = clave.split('::');
-            if (pid === matera.id && tallaClave === v.size && descontar > 0) {
-              const actualColor = Math.max(0, Math.floor(v.stockByColor[colorClave] ?? 0));
-              v.stockByColor[colorClave] = Math.max(0, actualColor - descontar);
-              totalDescontarVar += descontar;
-            }
-          }
-          if (totalDescontarVar > 0) {
-            v.stock = obtenerStockVariante(v, 0);
-            modificado = true;
-          }
-        } else {
-          let totalDescontarVar = 0;
-          for (const [clave, descontar] of cantidadesPorProducto.entries()) {
-            const [pid, tallaClave] = clave.split('::');
-            if (pid === matera.id && tallaClave === v.size && descontar > 0) {
-              totalDescontarVar += descontar;
-            }
-          }
-          if (totalDescontarVar > 0) {
-            const actualVar = obtenerStockVariante(v, matera.stock ?? 0);
-            v.stock = Math.max(0, actualVar - totalDescontarVar);
-            modificado = true;
-          }
-        }
-      }
-      if (modificado) {
-        matera.stock = calcularStockTotalVariantes(matera.variantes, 0);
-        matera.bajoPedido = false;
-      }
-    } else {
-      let totalDescontar = 0;
-      for (const [clave, cant] of cantidadesPorProducto.entries()) {
-        if (clave.startsWith(`${matera.id}::`)) totalDescontar += cant;
-      }
-      if (totalDescontar > 0) {
-        const actual = Math.max(0, Math.floor(Number(matera.stock ?? 0)));
-        matera.stock = Math.max(0, actual - totalDescontar);
-        matera.bajoPedido = false;
-      }
-    }
-  }
+  // El stock se valida al crear la orden, pero solo se descuenta al confirmar pago (PAID)
+  // para evitar bloqueo malicioso de inventario sin pago (CRUDA-006).
 
   const { tarifa, costo: costoEnvio } = calcularCostoEnvio(subtotal, shippingZone || shippingMethod);
   const total = subtotal + costoEnvio;
@@ -368,15 +335,17 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
     status: estadoInicial,
     items: itemsValidados,
     history: historial,
-    stockDescontado: true,
+    stockDescontado: false,
     stockRestaurado: false,
     createdAt: ahoraIso,
     updatedAt: ahoraIso,
   };
 
-  pedidos.unshift(nuevoPedido);
-  guardarMateras(todasLasMateras);
-  guardarPedidos(pedidos);
+  await conBloqueoAlmacen(() => {
+    const pedidosActualizados = leerPedidos();
+    pedidosActualizados.unshift(nuevoPedido);
+    guardarPedidos(pedidosActualizados);
+  });
 
   const wompiCheckout = crearConfiguracionCheckoutWompi(nuevoPedido, originCliente);
   const resultadoCorreo = await Promise.race([
@@ -388,11 +357,13 @@ pedidosRutas.post('/orders', limitadorPedidos, async (req, res) => {
   res.status(201).json({ order: nuevoPedido, wompiCheckout, emailNotified: resultadoCorreo.sent });
 });
 
-pedidosRutas.get('/orders/:orderNumber', (req, res) => {
-  const { orderNumber } = req.params;
+pedidosRutas.get('/orders/:orderNumber', limitadorConsultaPedido, (req, res) => {
+  const orderNumber = String(
+    Array.isArray(req.params.orderNumber) ? req.params.orderNumber[0] : req.params.orderNumber || ''
+  ).trim();
   const pedidos = leerPedidos();
   const encontrado = pedidos.find(
-    (o) => o.orderNumber.toUpperCase() === orderNumber.trim().toUpperCase() || o.id === orderNumber
+    (o) => o.orderNumber.toUpperCase() === orderNumber.toUpperCase() || o.id === orderNumber
   );
 
   if (!encontrado) {
@@ -429,6 +400,10 @@ pedidosRutas.patch('/admin/orders/:id/status', verificarToken, async (req, res) 
 
   const ahoraIso = new Date().toISOString();
   let stockReintegrado = false;
+
+  if (toStatus === 'PAID' && !pedidoActual.stockDescontado) {
+    descontarStockDePedido(pedidoActual);
+  }
 
   if (
     (toStatus === 'CANCELLED' || toStatus === 'REFUNDED') &&
@@ -497,6 +472,13 @@ pedidosRutas.patch('/admin/orders/:id/status', verificarToken, async (req, res) 
   pedidoActual.updatedAt = ahoraIso;
 
   guardarPedidos(pedidos);
+  registrarEventoSeguridad({
+    evento: 'ADMIN_ORDER_STATUS_CHANGE',
+    severidad: 'INFO',
+    ip: extraerIpCliente(req),
+    ruta: req.originalUrl,
+    detalle: `${pedidoActual.orderNumber}: ${pedidoActual.history[pedidoActual.history.length - 1]?.fromStatus} -> ${toStatus}`,
+  });
   const resultadoCorreo = await enviarCorreoEstadoPedido(pedidoActual, note?.trim());
   res.json({ order: pedidoActual, emailNotified: resultadoCorreo.sent, stockRestored: stockReintegrado });
 });

@@ -8,7 +8,7 @@
         "public": true,
         "mode": "webhook",
         "options": {
-          "allowedOrigins": "*",
+          "allowedOrigins": "https://cruda-kappa.vercel.app,http://localhost:3000,http://localhost:5173",
           "responseMode": "lastNode"
         }
       },
@@ -113,29 +113,12 @@
     {
       "parameters": {
         "descriptionType": "manual",
-        "toolDescription": "Crea o actualiza un cliente en la tabla clientes usando telefono_whatsapp como llave única. Úsala cuando el cliente ya entregó su nombre, teléfono con indicativo y ciudad, justo antes de llamar a crear_cotizacion. Devuelve el registro del cliente incluyendo su id numérico.",
-        "operation": "upsert",
-        "schema": {
-          "__rl": true,
-          "value": "public",
-          "mode": "list"
-        },
-        "table": {
-          "__rl": true,
-          "value": "clientes",
-          "mode": "list"
-        },
-        "columns": {
-          "mappingMode": "defineBelow",
-          "value": {
-            "telefono_whatsapp": "={{ $fromAI('telefono_whatsapp', 'Celular del cliente con indicativo, ej +573001234567', 'string') }}",
-            "nombre": "={{ $fromAI('nombre', 'Nombre completo del cliente', 'string') }}",
-            "email": "={{ $fromAI('email', 'Email del cliente o vacío', 'string') }}",
-            "ciudad": "={{ $fromAI('ciudad', 'Ciudad de entrega', 'string') }}"
-          },
-          "matchingColumns": ["telefono_whatsapp"]
-        },
-        "options": {}
+        "toolDescription": "Crea un cliente en la tabla clientes usando telefono_whatsapp como llave única sin sobrescribir datos de clientes existentes. Úsala cuando el cliente ya entregó su nombre, teléfono con indicativo y ciudad, justo antes de llamar a crear_cotizacion. Devuelve el registro del cliente incluyendo su id numérico.",
+        "operation": "executeQuery",
+        "query": "INSERT INTO clientes (telefono_whatsapp, nombre, email, ciudad) VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, '')) ON CONFLICT (telefono_whatsapp) DO UPDATE SET nombre = COALESCE(NULLIF(clientes.nombre, ''), EXCLUDED.nombre), email = COALESCE(NULLIF(clientes.email, ''), EXCLUDED.email), ciudad = COALESCE(NULLIF(clientes.ciudad, ''), EXCLUDED.ciudad) RETURNING id, nombre, telefono_whatsapp, email, ciudad;",
+        "options": {
+          "queryReplacement": "={{ [$fromAI('telefono_whatsapp', 'Celular del cliente con indicativo, ej +573001234567', 'string'), $fromAI('nombre', 'Nombre completo del cliente', 'string'), $fromAI('email', 'Email del cliente o vacío', 'string'), $fromAI('ciudad', 'Ciudad de entrega', 'string')] }}"
+        }
       },
       "id": "c1a00001-0000-4000-8000-000000000006",
       "name": "registrar_cliente",

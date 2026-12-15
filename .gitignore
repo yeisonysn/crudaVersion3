@@ -9,7 +9,11 @@ cruda-lab/local-files/*
 !cruda-lab/local-files/.gitkeep
 server/uploads/*
 !server/uploads/.gitkeep
+server/data/orders.json
+server/data/contacts.json
+server/data/oficina-ia.json
 *.local
 *.log
 .DS_Store
 
+.vercel

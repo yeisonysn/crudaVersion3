@@ -35,6 +35,18 @@ export const DESTINATARIOS_INFORMES_DEFECTO = (
   .map((correo) => correo.trim())
   .filter(Boolean);
 
+const DESTINATARIOS_PERMITIDOS_SET = new Set(
+  [CORREO_OFICIAL, ...DESTINATARIOS_INFORMES_DEFECTO]
+    .map((correo) => correo.trim().toLowerCase())
+    .filter(Boolean)
+);
+
+function filtrarDestinatariosPermitidos(lista: string[]): string[] {
+  return lista
+    .map((correo) => correo.trim())
+    .filter((correo) => Boolean(correo) && DESTINATARIOS_PERMITIDOS_SET.has(correo.toLowerCase()));
+}
+
 export const estaCorreoConfigurado = (): boolean => Boolean(CORREO_OFICIAL && CLAVE_APLICACION_GMAIL);
 
 let transportadorCacheado: Transporter | null = null;
@@ -180,35 +192,7 @@ export async function enviarCorreosContacto(
     }),
   ];
 
-  if (entrada.email && entrada.email.includes('@')) {
-    const htmlCliente = envolverPlantillaCruda(
-      `Hola ${entrada.name}, recibimos tu mensaje`,
-      'Confirmación de Consulta',
-      `
-        <p style="font-size:14px;line-height:1.6;margin:0 0 16px 0;color:#5C5C57;">
-          Gracias por escribirnos a <strong>CRUDA</strong>. Nuestro equipo revisará tu solicitud y te responderá muy pronto.
-        </p>
-        <div style="background-color:#FAF8F5;border:1px solid #EAE5DC;padding:14px 16px;font-size:13px;line-height:1.6;margin-bottom:20px;">
-          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.1em;color:#8C7A5E;margin-bottom:6px;">Tu mensaje</div>
-          <div style="white-space:pre-wrap;">${escaparHtml(entrada.message)}</div>
-        </div>
-        <p style="font-size:13px;line-height:1.6;margin:0;color:#5C5C57;">
-          Si prefieres atención inmediata, escríbenos por WhatsApp al <strong>+57 304 389 5930</strong>.
-        </p>
-      `,
-      CORREO_OFICIAL
-    );
-
-    tareas.push(
-      transportador.sendMail({
-        from: `"CRUDA" <${CORREO_OFICIAL}>`,
-        to: entrada.email,
-        subject: 'Recibimos tu consulta — CRUDA',
-        html: htmlCliente,
-      })
-    );
-  }
-
+  // Seguridad CRUDA-005: no enviar auto-respuestas con texto libre del usuario hacia correos arbitrarios.
   return ejecutarEnviosMultiples(tareas, 'enviarCorreosContacto');
 }
 
@@ -222,6 +206,35 @@ interface AdjuntoInlineCorreo {
 const __filenameCorreo = fileURLToPath(import.meta.url);
 const __dirnameCorreo = path.dirname(__filenameCorreo);
 const DIRECTORIO_PUBLICO_CORREO = path.resolve(__dirnameCorreo, '../../public');
+const EXTENSIONES_IMAGEN_CORREO = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif']);
+
+function resolverArchivoImagenConfinado(rutaBase: string, rutaRelativa: string): string | null {
+  if (!rutaRelativa || rutaRelativa.includes('..') || rutaRelativa.includes('\\') || rutaRelativa.includes('\0')) {
+    return null;
+  }
+  const ext = path.extname(rutaRelativa).toLowerCase();
+  if (!EXTENSIONES_IMAGEN_CORREO.has(ext)) {
+    return null;
+  }
+
+  try {
+    const baseReal = fs.realpathSync(rutaBase);
+    const candidato = path.resolve(baseReal, rutaRelativa);
+    if (!candidato.startsWith(`${baseReal}${path.sep}`)) {
+      return null;
+    }
+    const archivoReal = fs.realpathSync(candidato);
+    if (!archivoReal.startsWith(`${baseReal}${path.sep}`)) {
+      return null;
+    }
+    if (!fs.statSync(archivoReal).isFile()) {
+      return null;
+    }
+    return archivoReal;
+  } catch {
+    return null;
+  }
+}
 
 function resolverImagenParaCorreo(
   imageUrl: string | undefined,
@@ -244,33 +257,38 @@ function resolverImagenParaCorreo(
   }
 
   const rutaSinQuery = urlLimpia.split('?')[0].split('#')[0];
-  const candidatosArchivo: string[] = [];
+  if (rutaSinQuery.includes('..') || rutaSinQuery.includes('\\') || rutaSinQuery.includes('\0')) {
+    return null;
+  }
+
+  let rutaConfinada: string | null = null;
 
   if (rutaSinQuery.startsWith('/uploads/')) {
     const relativo = path.basename(rutaSinQuery);
-    candidatosArchivo.push(
-      path.join(DIRECTORIO_UPLOADS, relativo),
-      path.join(DIRECTORIO_UPLOADS_ESTATICO, relativo)
-    );
+    rutaConfinada =
+      resolverArchivoImagenConfinado(DIRECTORIO_UPLOADS, relativo) ||
+      resolverArchivoImagenConfinado(DIRECTORIO_UPLOADS_ESTATICO, relativo);
   } else if (rutaSinQuery.startsWith('/')) {
     const relativoLimpio = rutaSinQuery.replace(/^\/+/, '');
-    candidatosArchivo.push(path.join(DIRECTORIO_PUBLICO_CORREO, relativoLimpio));
+    rutaConfinada = resolverArchivoImagenConfinado(DIRECTORIO_PUBLICO_CORREO, relativoLimpio);
   }
 
-  for (const rutaDisco of candidatosArchivo) {
-    if (fs.existsSync(rutaDisco)) {
-      const cid = `cruda-item-${indice}@cruda`;
-      adjuntos.push({
-        filename: path.basename(rutaDisco),
-        path: rutaDisco,
-        cid,
-        contentDisposition: 'inline',
-      });
-      return `cid:${cid}`;
-    }
+  if (rutaConfinada) {
+    const cid = `cruda-item-${indice}@cruda`;
+    adjuntos.push({
+      filename: path.basename(rutaConfinada),
+      path: rutaConfinada,
+      cid,
+      contentDisposition: 'inline',
+    });
+    return `cid:${cid}`;
   }
 
-  if (ES_PRODUCCION && rutaSinQuery.startsWith('/')) {
+  if (
+    ES_PRODUCCION &&
+    rutaSinQuery.startsWith('/') &&
+    EXTENSIONES_IMAGEN_CORREO.has(path.extname(rutaSinQuery).toLowerCase())
+  ) {
     return `${URL_PUBLICA_SITIO}${rutaSinQuery}`;
   }
 
@@ -604,8 +622,19 @@ export async function enviarCorreoEstadoPedido(
 export async function enviarCorreoInformeIa(
   payload: DatosCorreoInformeIa
 ): Promise<{ sent: boolean; recipients: string[]; error?: string }> {
-  const recipients =
-    payload.recipients && payload.recipients.length > 0 ? payload.recipients : DESTINATARIOS_INFORMES_DEFECTO;
+  const solicitados = payload.recipients && payload.recipients.length > 0 ? payload.recipients : null;
+  const recipients = solicitados
+    ? filtrarDestinatariosPermitidos(solicitados)
+    : DESTINATARIOS_INFORMES_DEFECTO;
+
+  if (solicitados && recipients.length === 0) {
+    return {
+      sent: false,
+      recipients: [],
+      error: 'Destinatarios no autorizados. Solo se permiten direcciones incluidas en CRUDA_REPORT_RECIPIENTS.',
+    };
+  }
+
   const transportador = obtenerTransportador();
   if (!transportador) {
     return { sent: false, recipients, error: 'Falta configurar GMAIL_APP_PASSWORD en variables de entorno.' };
@@ -651,7 +680,15 @@ export async function enviarCorreoInformeIa(
 }
 
 export async function enviarCorreoPrueba(to?: string): Promise<{ sent: boolean; to: string; error?: string }> {
-  const destino = to || CORREO_OFICIAL;
+  const destino = (to || CORREO_OFICIAL).trim();
+  if (!DESTINATARIOS_PERMITIDOS_SET.has(destino.toLowerCase())) {
+    return {
+      sent: false,
+      to: destino,
+      error: 'Destinatario no autorizado. Solo se permiten direcciones configuradas en la lista blanca del servidor.',
+    };
+  }
+
   const transportador = obtenerTransportador();
   if (!transportador) {
     return { sent: false, to: destino, error: 'Falta configurar GMAIL_APP_PASSWORD en variables de entorno.' };

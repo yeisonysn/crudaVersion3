@@ -175,7 +175,11 @@ export const ModalCarrito: React.FC<PropiedadesModalCarrito> = ({
     setErrorCheckout(null);
 
     if (!claveIdempotenciaRef.current) {
-      claveIdempotenciaRef.current = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const uuid =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      claveIdempotenciaRef.current = `ord-${uuid}`;
     }
 
     const clienteLimpio = {

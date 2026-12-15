@@ -2,10 +2,11 @@ import crypto from 'crypto';
 import { Router } from 'express';
 import { TELEFONO_WHATSAPP } from '../../compartido/constantes.js';
 import { ES_VERCEL, URL_PUBLICA_SITIO } from '../configuracion/entorno.js';
+import { extraerIpCliente, registrarEventoSeguridad } from '../utilidades/seguridadLog.js';
 
 export const metaWebhookRutas = Router();
 
-const META_VERIFY_TOKEN = (process.env.META_VERIFY_TOKEN || 'cruda_meta_verify_2026').trim();
+const META_VERIFY_TOKEN = (process.env.META_VERIFY_TOKEN || '').trim();
 const META_IG_ACCOUNT_ID = (process.env.META_IG_ACCOUNT_ID || '17841459512392220').trim();
 const META_FB_PAGE_ID = (process.env.META_FB_PAGE_ID || '1478627868667191').trim();
 const META_GRAPH_BASE = 'https://graph.facebook.com/v21.0';
@@ -18,7 +19,7 @@ function resolverUrlWebhookMetaN8n(): string {
 
 function verificarFirmaMeta(rawBody: string | Buffer | undefined, sigHeader: string): boolean {
   const appSecret = (process.env.META_APP_SECRET || '').trim();
-  if (!appSecret) return true;
+  if (!appSecret) return false;
   if (!sigHeader.startsWith('sha256=') || !rawBody) return false;
 
   const esperado = `sha256=${crypto.createHmac('sha256', appSecret).update(rawBody).digest('hex')}`;
@@ -28,6 +29,11 @@ function verificarFirmaMeta(rawBody: string | Buffer | undefined, sigHeader: str
 }
 
 metaWebhookRutas.get('/meta/webhook', (req, res) => {
+  if (!META_VERIFY_TOKEN) {
+    res.status(503).type('text/plain').send('META_VERIFY_TOKEN no configurado en el servidor');
+    return;
+  }
+
   const mode = String(req.query['hub.mode'] || '');
   const token = String(req.query['hub.verify_token'] || '');
   const challenge = String(req.query['hub.challenge'] || '');
@@ -41,12 +47,24 @@ metaWebhookRutas.get('/meta/webhook', (req, res) => {
 });
 
 metaWebhookRutas.post('/meta/webhook', async (req, res) => {
+  const appSecret = (process.env.META_APP_SECRET || '').trim();
+  if (!appSecret) {
+    res.status(503).json({ ok: false, error: 'META_APP_SECRET no configurado en el servidor.' });
+    return;
+  }
+
   const body = (req.body || {}) as Record<string, unknown>;
   const rawBody = (req as unknown as { rawBody?: Buffer }).rawBody;
   const sigHeader = String(req.headers['x-hub-signature-256'] || '').trim();
 
-  if (!verificarFirmaMeta(rawBody ?? JSON.stringify(body), sigHeader)) {
-    res.status(403).json({ ok: false, error: 'Firma X-Hub-Signature-256 inválida.' });
+  if (!rawBody || !verificarFirmaMeta(rawBody, sigHeader)) {
+    registrarEventoSeguridad({
+      evento: 'META_WEBHOOK_INVALID_SIGNATURE',
+      severidad: 'WARN',
+      ip: extraerIpCliente(req),
+      ruta: req.originalUrl,
+    });
+    res.status(403).json({ ok: false, error: 'Firma X-Hub-Signature-256 inválida o ausente.' });
     return;
   }
 

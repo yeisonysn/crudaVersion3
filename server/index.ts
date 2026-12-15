@@ -20,6 +20,7 @@ import { contactoRutas } from './rutas/contactoRutas.js';
 import { correoRutas } from './rutas/correoRutas.js';
 import { materasRutas } from './rutas/materasRutas.js';
 import { metaWebhookRutas } from './rutas/metaWebhookRutas.js';
+import { oficinaIaRutas } from './rutas/oficinaIaRutas.js';
 import { ogProductoRutas } from './rutas/ogProductoRutas.js';
 import { pedidosRutas } from './rutas/pedidosRutas.js';
 import { saludRutas } from './rutas/saludRutas.js';
@@ -37,8 +38,22 @@ app.use((_req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (ES_PRODUCCION) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self' https://unpkg.com https://checkout.wompi.co; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.wompi.co; connect-src 'self' https://*.wompi.co https://nominatim.openstreetmap.org; frame-src https://checkout.wompi.co; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+  );
   next();
 });
+
+const ORIGENES_DEV_PERMITIDOS = [
+  'http://localhost:3000',
+  'http://localhost:5173',
+  'http://127.0.0.1:3000',
+  'http://127.0.0.1:5173',
+];
 
 app.use(
   cors({
@@ -47,7 +62,7 @@ app.use(
         ? ORIGENES_PERMITIDOS
         : ES_PRODUCCION
           ? [URL_PUBLICA_SITIO]
-          : true,
+          : ORIGENES_DEV_PERMITIDOS,
     credentials: true,
   })
 );
@@ -59,7 +74,16 @@ app.use(
     },
   })
 );
-app.use('/uploads', express.static(DIRECTORIO_UPLOADS), express.static(DIRECTORIO_UPLOADS_ESTATICO));
+app.use(
+  '/uploads',
+  (_req, res, next) => {
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  },
+  express.static(DIRECTORIO_UPLOADS),
+  express.static(DIRECTORIO_UPLOADS_ESTATICO)
+);
 
 // Rutas Open Graph dinámicas para vista previa por producto (/producto/:slug)
 app.use(ogProductoRutas);
@@ -75,6 +99,7 @@ app.use('/api', correoRutas);
 app.use('/api', chatIaRutas);
 app.use('/api', metaWebhookRutas);
 app.use('/api', wompiRutas);
+app.use('/api', oficinaIaRutas);
 
 // Manejo global de errores
 app.use(manejadorErroresGlobal);

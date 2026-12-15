@@ -6,8 +6,9 @@
 CREATE DATABASE cruda;
 \connect cruda
 
--- 1. Rol con privilegios mínimos para el Agente de IA
-CREATE ROLE cruda_agente LOGIN PASSWORD 'agente_cambiar_123';
+-- 1. Roles con privilegios mínimos (contraseña asignada por entorno al iniciar el contenedor)
+CREATE ROLE cruda_agente LOGIN;
+CREATE ROLE cruda_aprobador LOGIN;
 
 -- 2. Catálogo de productos (con soporte para archivos STL y enlaces de Google Drive)
 CREATE TABLE productos (
@@ -184,6 +185,14 @@ GRANT SELECT, INSERT, UPDATE ON clientes TO cruda_agente;
 GRANT SELECT, INSERT ON cotizaciones TO cruda_agente;
 GRANT INSERT ON auditoria_cotizaciones TO cruda_agente;
 GRANT USAGE ON SEQUENCE clientes_id_seq, cotizaciones_id_seq, auditoria_cotizaciones_id_seq TO cruda_agente;
+
+-- Permisos mínimos para el flujo de aprobación de cotizaciones (sin acceso a DROP/TRUNCATE ni escritura en productos/clientes)
+GRANT CONNECT ON DATABASE cruda TO cruda_aprobador;
+GRANT USAGE ON SCHEMA public TO cruda_aprobador;
+GRANT SELECT ON cotizaciones TO cruda_aprobador;
+GRANT UPDATE (estado, aprobado_por, fecha_decision, notas, drive_doc_id, drive_doc_url) ON cotizaciones TO cruda_aprobador;
+GRANT INSERT ON auditoria_cotizaciones TO cruda_aprobador;
+GRANT USAGE ON SEQUENCE auditoria_cotizaciones_id_seq TO cruda_aprobador;
 
 -- =============================================================================
 -- DATOS SEMILLA (IDs 1-3 del laboratorio + Catálogo Arquitectónico CRUDA)

@@ -4,6 +4,7 @@
   "nodes": [
     {
       "parameters": {
+        "authentication": "basicAuth",
         "formTitle": "CRUDA · Control Humano de Cotizaciones",
         "formDescription": "Aprueba o rechaza una cotización pendiente y respalda el comprobante en Google Drive.",
         "formFields": {
@@ -11,6 +12,11 @@
             {
               "fieldLabel": "cotizacion_id",
               "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "aprobador",
+              "fieldType": "text",
               "requiredField": true
             },
             {
@@ -42,13 +48,13 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "UPDATE cotizaciones SET estado = $2, aprobado_por = 'Yeison', fecha_decision = now(), notas = COALESCE(NULLIF($3, ''), notas) WHERE id = $1 RETURNING id, cliente_id, detalles_json, total, estado, aprobado_por, fecha_decision, notas;",
+        "query": "UPDATE cotizaciones SET estado = $2, aprobado_por = $4, fecha_decision = now(), notas = COALESCE(NULLIF($3, ''), notas) WHERE id = $1 AND estado = 'pendiente_aprobacion' RETURNING id, cliente_id, detalles_json, total, estado, aprobado_por, fecha_decision, notas;",
         "options": {
-          "queryReplacement": "={{ [$('On form submission').item.json.cotizacion_id, $('On form submission').item.json.decision, $('On form submission').item.json.notas || ''] }}"
+          "queryReplacement": "={{ [$('On form submission').item.json.cotizacion_id, $('On form submission').item.json.decision, $('On form submission').item.json.notas || '', $('On form submission').item.json.aprobador] }}"
         }
       },
       "id": "c2a00001-0000-4000-8000-000000000002",
-      "name": "Actualizar Estado (CRUDA Admin)",
+      "name": "Actualizar Estado (CRUDA Aprobador)",
       "type": "n8n-nodes-base.postgres",
       "typeVersion": 2.5,
       "retryOnFail": true,
@@ -57,16 +63,16 @@
       "position": [480, 300],
       "credentials": {
         "postgres": {
-          "id": "pgCrudaAdmin0001",
-          "name": "CRUDA Postgres (Admin)"
+          "id": "pgCrudaAprobador0001",
+          "name": "CRUDA Postgres (Aprobador)"
         }
       }
     },
     {
       "parameters": {
         "operation": "createFromText",
-        "content": "={{ 'COTIZACIÓN OFICIAL CRUDA #' + $('Actualizar Estado (CRUDA Admin)').item.json.id + '\\nEstado: ' + $('Actualizar Estado (CRUDA Admin)').item.json.estado.toUpperCase() + '\\nAprobado por: ' + $('Actualizar Estado (CRUDA Admin)').item.json.aprobado_por + '\\nFecha: ' + $('Actualizar Estado (CRUDA Admin)').item.json.fecha_decision + '\\nTotal: $' + $('Actualizar Estado (CRUDA Admin)').item.json.total + ' COP\\nNotas: ' + ($('Actualizar Estado (CRUDA Admin)').item.json.notas || 'Sin notas') + '\\n\\nDetalle de Ítems:\\n' + JSON.stringify($('Actualizar Estado (CRUDA Admin)').item.json.detalles_json, null, 2) }}",
-        "name": "={{ 'CRUDA-Cotizacion-' + $('Actualizar Estado (CRUDA Admin)').item.json.id + '-' + $('Actualizar Estado (CRUDA Admin)').item.json.estado + '.txt' }}",
+        "content": "={{ 'COTIZACIÓN OFICIAL CRUDA #' + $('Actualizar Estado (CRUDA Aprobador)').item.json.id + '\\nEstado: ' + $('Actualizar Estado (CRUDA Aprobador)').item.json.estado.toUpperCase() + '\\nAprobado por: ' + $('Actualizar Estado (CRUDA Aprobador)').item.json.aprobado_por + '\\nFecha: ' + $('Actualizar Estado (CRUDA Aprobador)').item.json.fecha_decision + '\\nTotal: $' + $('Actualizar Estado (CRUDA Aprobador)').item.json.total + ' COP\\nNotas: ' + ($('Actualizar Estado (CRUDA Aprobador)').item.json.notas || 'Sin notas') + '\\n\\nDetalle de Ítems:\\n' + JSON.stringify($('Actualizar Estado (CRUDA Aprobador)').item.json.detalles_json, null, 2) }}",
+        "name": "={{ 'CRUDA-Cotizacion-' + $('Actualizar Estado (CRUDA Aprobador)').item.json.id + '-' + $('Actualizar Estado (CRUDA Aprobador)').item.json.estado + '.txt' }}",
         "driveId": {
           "__rl": true,
           "mode": "list",
@@ -94,7 +100,7 @@
         "operation": "executeQuery",
         "query": "UPDATE cotizaciones SET drive_doc_id = $2, drive_doc_url = $3 WHERE id = $1 RETURNING id, estado, drive_doc_id, drive_doc_url;",
         "options": {
-          "queryReplacement": "={{ [$('Actualizar Estado (CRUDA Admin)').item.json.id, $('Guardar Comprobante en Google Drive').item.json.id || null, $('Guardar Comprobante en Google Drive').item.json.webViewLink || null] }}"
+          "queryReplacement": "={{ [$('Actualizar Estado (CRUDA Aprobador)').item.json.id, $('Guardar Comprobante en Google Drive').item.json.id || null, $('Guardar Comprobante en Google Drive').item.json.webViewLink || null] }}"
         }
       },
       "id": "c2a00001-0000-4000-8000-000000000004",
@@ -107,8 +113,8 @@
       "position": [1040, 300],
       "credentials": {
         "postgres": {
-          "id": "pgCrudaAdmin0001",
-          "name": "CRUDA Postgres (Admin)"
+          "id": "pgCrudaAprobador0001",
+          "name": "CRUDA Postgres (Aprobador)"
         }
       }
     }
@@ -118,14 +124,14 @@
       "main": [
         [
           {
-            "node": "Actualizar Estado (CRUDA Admin)",
+            "node": "Actualizar Estado (CRUDA Aprobador)",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Actualizar Estado (CRUDA Admin)": {
+    "Actualizar Estado (CRUDA Aprobador)": {
       "main": [
         [
           {

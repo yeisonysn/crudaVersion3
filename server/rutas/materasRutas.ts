@@ -31,6 +31,7 @@ import {
   eliminarArchivoSubido,
   eliminarArchivoSubidoSiEsUpload,
   subirArchivosMatera,
+  validarMagicBytesArchivo,
 } from '../configuracion/archivos.js';
 import { guardarMateras, leerMateras } from '../datos/almacenJson.js';
 import { verificarToken } from '../middlewares/autenticacion.js';
@@ -56,9 +57,31 @@ type ArchivosSubidosMatera = {
 
 const middlewareArchivosMatera = subirArchivosMatera.fields([
   { name: 'stl', maxCount: 1 },
-  { name: 'fotos' },
+  { name: 'fotos', maxCount: 10 },
   { name: 'foto', maxCount: 1 },
 ]);
+
+const EXTENSIONES_IMAGEN_PERMITIDAS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif']);
+
+function esUrlImagenPermitida(url: string): boolean {
+  const limpia = url.trim();
+  if (!limpia || limpia.includes('..') || limpia.includes('\\') || limpia.includes('\0')) {
+    return false;
+  }
+  if (/^https?:\/\//i.test(limpia)) {
+    try {
+      const parsed = new URL(limpia);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }
+  if (limpia.startsWith('/') && !limpia.startsWith('//')) {
+    const sinQuery = limpia.split('?')[0].split('#')[0];
+    return EXTENSIONES_IMAGEN_PERMITIDAS.has(path.extname(sinQuery).toLowerCase());
+  }
+  return false;
+}
 
 function ejecutarSubidaArchivos(req: express.Request, res: express.Response): Promise<ArchivosSubidosMatera> {
   return new Promise((resolve, reject) => {
@@ -79,7 +102,21 @@ function ejecutarSubidaArchivos(req: express.Request, res: express.Response): Pr
         reject(err instanceof Error ? err : new Error('Error al procesar archivos.'));
         return;
       }
-      resolve((req.files || {}) as ArchivosSubidosMatera);
+      const archivos = (req.files || {}) as ArchivosSubidosMatera;
+      const { archivoStl, archivosFotos } = obtenerArchivosPlanos(archivos);
+      if (archivoStl && !validarMagicBytesArchivo(archivoStl.path, 'stl')) {
+        limpiarArchivosSubidos(archivoStl, archivosFotos);
+        reject(new Error('El archivo .stl no tiene una estructura STL válida o excede el límite de triángulos.'));
+        return;
+      }
+      for (const foto of archivosFotos) {
+        if (!validarMagicBytesArchivo(foto.path, 'imagen')) {
+          limpiarArchivosSubidos(archivoStl, archivosFotos);
+          reject(new Error('Una de las imágenes no coincide con un formato binario válido (JPG, PNG, WEBP, AVIF).'));
+          return;
+        }
+      }
+      resolve(archivos);
     });
   });
 }
@@ -313,7 +350,7 @@ materasRutas.post('/materas', verificarToken, async (req, res) => {
 
   const urlsExternas = (
     imagenesConservar ? parsearArregloStrings(imagenesConservar) || [] : []
-  ).filter((u) => /^https?:\/\//i.test(u) || u.startsWith('/'));
+  ).filter((u) => esUrlImagenPermitida(u));
   const ordenCrear = ordenImagenes ? parsearOrdenImagenes(ordenImagenes) : null;
 
   let imagenes: string[] = [];

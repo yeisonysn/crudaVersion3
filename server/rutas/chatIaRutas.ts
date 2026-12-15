@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Router } from 'express';
 import {
   ACABADOS_COLORES,
@@ -6,7 +7,7 @@ import {
   type ProductoCatalogo,
 } from '../../compartido/catalogo.js';
 import { TELEFONO_WHATSAPP, UMBRAL_ENVIO_GRATIS_COP } from '../../compartido/constantes.js';
-import { URL_PUBLICA_SITIO, URL_WEBHOOK_CHAT_N8N } from '../configuracion/entorno.js';
+import { SECRETO_WEBHOOK_N8N, URL_PUBLICA_SITIO, URL_WEBHOOK_CHAT_N8N } from '../configuracion/entorno.js';
 import { leerMateras } from '../datos/almacenJson.js';
 import { crearLimitadorPeticiones } from '../middlewares/limitePeticiones.js';
 import { obtenerMensajeError } from '../middlewares/manejoErrores.js';
@@ -24,15 +25,54 @@ interface TurnoMemoria {
   text: string;
 }
 
-const memoriaSesiones = new Map<string, TurnoMemoria[]>();
+interface EntradaSesionMemoria {
+  turnos: TurnoMemoria[];
+  expiraEn: number;
+}
+
+const MAX_SESIONES_MEMORIA = 500;
+const TTL_SESION_MEMORIA_MS = 2 * 60 * 60 * 1000;
+const memoriaSesiones = new Map<string, EntradaSesionMemoria>();
+
+function limpiarSesionesExpiradas(ahora: number): void {
+  for (const [clave, valor] of memoriaSesiones.entries()) {
+    if (valor.expiraEn <= ahora) {
+      memoriaSesiones.delete(clave);
+    }
+  }
+  while (memoriaSesiones.size > MAX_SESIONES_MEMORIA) {
+    const masAntigua = memoriaSesiones.keys().next().value;
+    if (!masAntigua) break;
+    memoriaSesiones.delete(masAntigua);
+  }
+}
 
 function guardarTurnoMemoria(sessionId: string, role: 'user' | 'model', text: string): void {
-  const historial = memoriaSesiones.get(sessionId) || [];
+  const ahora = Date.now();
+  limpiarSesionesExpiradas(ahora);
+
+  const existente = memoriaSesiones.get(sessionId);
+  const historial = existente ? [...existente.turnos] : [];
   historial.push({ role, text });
   if (historial.length > 10) {
     historial.splice(0, historial.length - 10);
   }
-  memoriaSesiones.set(sessionId, historial);
+  // Reinsertar para mantener orden LRU
+  memoriaSesiones.delete(sessionId);
+  memoriaSesiones.set(sessionId, {
+    turnos: historial,
+    expiraEn: ahora + TTL_SESION_MEMORIA_MS,
+  });
+}
+
+function resolverSessionIdSeguro(sessionIdRaw: unknown): string {
+  if (typeof sessionIdRaw === 'string') {
+    const limpio = sessionIdRaw.trim();
+    if (/^[a-zA-Z0-9_-]{12,80}$/.test(limpio)) {
+      return limpio;
+    }
+  }
+  return `cruda-web-${crypto.randomUUID()}`;
 }
 
 function limpiarTextoSinAsteriscos(texto: string): string {
@@ -122,9 +162,14 @@ async function intentarRespuestaN8n(
     const controller = new AbortController();
     const temporizador = setTimeout(() => controller.abort(), 12000);
 
+    const headersN8n: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (SECRETO_WEBHOOK_N8N) {
+      headersN8n['X-CRUDA-Secret'] = SECRETO_WEBHOOK_N8N;
+    }
+
     const respuestaN8n = await fetch(URL_WEBHOOK_CHAT_N8N, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: headersN8n,
       body: JSON.stringify({
         action: 'sendMessage',
         sessionId,
@@ -174,7 +219,7 @@ async function intentarRespuestaGeminiDirecta(
 
   const acabados = ACABADOS_COLORES.map((a) => `${a.name} (+${formatearCop(a.surchargeCop)})`).join(', ');
   const envios = ZONAS_ENVIO.map((z) => `${z.label}: ${formatearCop(z.cost)} (${z.eta})`).join(' | ');
-  const historial = (memoriaSesiones.get(sessionId) || []).slice(-6);
+  const historial = (memoriaSesiones.get(sessionId)?.turnos || []).slice(-6);
 
   const instruccionSistema = [
     'Eres el asesor cercano y amigable de CRUDA, una marca colombiana que diseña y fabrica materas de concreto hechas a mano.',
@@ -318,13 +363,13 @@ chatIaRutas.post('/ai-chat', limitadorChat, async (req, res) => {
     socialRef?: { ref?: string; utmSource?: string; utmContent?: string };
   };
 
-  const mensajeLimpio = typeof chatInput === 'string' ? chatInput.trim() : '';
+  const mensajeLimpio = typeof chatInput === 'string' ? chatInput.trim().slice(0, 2000) : '';
   if (!mensajeLimpio) {
     res.status(400).json({ error: 'El mensaje no puede estar vacío.' });
     return;
   }
 
-  const sesionLimpia = String(sessionId || `cruda-web-${Date.now()}`).trim();
+  const sesionLimpia = resolverSessionIdSeguro(sessionId);
   const catalogo = obtenerCatalogoConsolidado();
 
   // 1. Intentar n8n si está configurado y alcanzable

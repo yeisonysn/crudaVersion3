@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   ArrowLeft,
+  Building2,
   CheckCircle2,
   Clock3,
   History,
@@ -758,6 +759,14 @@ export function App() {
                       <span>
                         {modoVistaPromociones === 'dinamico' ? 'Ofertas: Vitrina' : 'Ofertas: Clásica'}
                       </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navegarA('/oficina-ia')}
+                      className="px-3 py-1.5 border border-[#B6A17E]/70 bg-[#B6A17E]/15 hover:bg-[#B6A17E] hover:text-[#111313] text-[#F1F0EB] inline-flex items-center gap-1.5 transition-colors font-semibold"
+                    >
+                      <Building2 className="w-3.5 h-3.5" />
+                      <span>Oficina IA</span>
                     </button>
                     <button
                       type="button"

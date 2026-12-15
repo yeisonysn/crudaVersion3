@@ -333,12 +333,20 @@ export function usarMotor3D({
       setCargandoStl(false);
     };
 
+    const MAX_TRIANGULOS_STL = 500_000;
+
     if (modoLab === 'stl-model' && urlStlSeleccionado) {
       setCargandoStl(true);
       const loader = new STLLoader();
       loader.load(
         urlStlSeleccionado,
         (geometria) => {
+          const vertices = geometria.attributes.position?.count ?? 0;
+          if (vertices / 3 > MAX_TRIANGULOS_STL) {
+            geometria.dispose();
+            montarGeometria(crearGeometriaLaboratorio('procedural-cylinder'));
+            return;
+          }
           normalizarGeometriaStl(geometria, 0.32);
           montarGeometria(geometria);
         },

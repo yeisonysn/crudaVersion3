@@ -1,9 +1,15 @@
 export const RUTAS_MAPA = new Set(['/mapa', '/arquitectura', '/sistema', '/ecosistema']);
+export const RUTAS_OFICINA_IA = new Set(['/oficina-ia', '/admin/oficina-ia']);
 const PARAMETROS_ATRIBUCION = ['ref', 'utm_source', 'utm_content'] as const;
 
 export function esRutaMapa(pathname: string): boolean {
   const normalizada = pathname.replace(/\/+$/, '') || '/';
   return RUTAS_MAPA.has(normalizada);
+}
+
+export function esRutaOficinaIa(pathname: string): boolean {
+  const normalizada = pathname.replace(/\/+$/, '') || '/';
+  return RUTAS_OFICINA_IA.has(normalizada);
 }
 
 export function navegarA(ruta: string): void {

@@ -306,10 +306,10 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
 
           <span
             className={`font-mono text-[9px] uppercase tracking-wider px-2 py-0.5 border backdrop-blur-sm shadow-sm ${stockVariante > 2
-                ? 'border-emerald-500/40 bg-[#111313]/85 text-emerald-300'
+                ? 'border-emerald-500/40 bg-[#111110]/85 text-emerald-300'
                 : stockVariante > 0
-                  ? 'border-amber-500/50 bg-[#111313]/90 text-amber-300 font-semibold'
-                  : 'border-red-500/45 bg-[#111313]/90 text-red-300 font-semibold'
+                  ? 'border-amber-500/50 bg-[#111110]/90 text-amber-300 font-semibold'
+                  : 'border-[#3B3833] bg-[#141413]/90 text-[#A8A298]'
               }`}
           >
             {stockVariante > 2
@@ -320,9 +320,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                 ? '¡Últimas 2 uds!'
                 : stockVariante === 1
                   ? '¡Última unidad!'
-                  : producto.variants.length > 1 && varianteActiva
-                    ? `${formatearEtiquetaTalla(varianteActiva.size)} agotada`
-                    : 'Agotado'}
+                  : 'Agotado'}
           </span>
         </div>
       </div>
@@ -434,14 +432,14 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                     }}
                     className={`px-2.5 py-1 rounded-[3px] font-mono text-[11px] uppercase border transition-colors ${seleccionada
                         ? sinStockV
-                          ? 'bg-red-950/70 text-red-200 border-red-400 font-bold'
+                          ? 'bg-[#2B2824] text-[#D2BC9B] border-[#D2BC9B]/60 font-semibold'
                           : 'bg-[#D2BC9B] text-[#111110] border-[#D2BC9B] font-bold'
                         : sinStockV
-                          ? 'bg-[#141413] text-red-300/75 border-red-500/30 opacity-75 hover:opacity-100'
+                          ? 'bg-[#141413] text-[#78736A] border-[#262421] opacity-65 hover:opacity-100 hover:border-[#3B3833]'
                           : 'bg-[#141413] text-[#C8C2B8] border-[#2D2A26] hover:border-[#D2BC9B]/70 hover:text-[#F3F0EA]'
                       }`}
                   >
-                    <span className={sinStockV ? 'line-through' : ''}>
+                    <span>
                       {v.size.trim().toUpperCase() === 'UNICA' ? 'Única' : v.size}
                       {v.dimensions ? ` · ${v.dimensions}` : ''}
                     </span>
@@ -453,7 +451,6 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                         -{descV.porcentaje}%
                       </span>
                     )}
-                    {sinStockV && <span className="ml-1 text-[8px] text-red-300">· Agot.</span>}
                   </button>
                 );
               })}
@@ -470,7 +467,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
           </p>
         ) : null}
 
-        {/* Colores disponibles (tachando los agotados en este tamaño) */}
+        {/* Colores disponibles (sin tachones en tarjeta; el detalle completo va dentro del modal) */}
         <div
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
@@ -479,13 +476,13 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
           <div className="font-mono text-[11px] text-[#A8A298] leading-snug">
             Color:{' '}
             <strong
-              className={`font-normal ${varianteAgotada ? 'line-through text-red-300' : 'text-[#F3F0EA]'
+              className={`font-normal ${varianteAgotada ? 'text-[#C8C2B8]' : 'text-[#F3F0EA]'
                 }`}
             >
               {acabadoActivo.name}
             </strong>
             {varianteAgotada ? (
-              <span className="ml-1.5 text-red-400">· Agotado</span>
+              <span className="ml-1.5 text-[#9A948A]">· Agotado</span>
             ) : (
               <span className="ml-1.5 text-emerald-300/90">· {stockVariante} disp.</span>
             )}
@@ -511,22 +508,13 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                     setIndiceActivo(0);
                   }}
                   className={`relative overflow-hidden w-6 h-6 rounded-full border transition-transform ${seleccionado
-                      ? agotadoEnTalla
-                        ? 'border-red-400 ring-2 ring-red-400/70 scale-110'
-                        : 'border-[#D2BC9B] ring-2 ring-[#D2BC9B]/85 scale-110'
+                      ? 'border-[#D2BC9B] ring-2 ring-[#D2BC9B]/85 scale-110'
                       : agotadoEnTalla
-                        ? 'border-red-500/45 opacity-45 hover:opacity-80'
+                        ? 'border-white/15 opacity-45 hover:opacity-85'
                         : 'border-white/25 opacity-85 hover:opacity-100 hover:scale-105'
                     }`}
                   style={{ backgroundColor: c.hex }}
-                >
-                  {agotadoEnTalla && (
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-[-2px] top-1/2 h-[1.5px] -translate-y-1/2 -rotate-45 bg-red-400 shadow-[0_0_2px_rgba(0,0,0,0.9)]"
-                    />
-                  )}
-                </button>
+                />
               );
             })}
           </div>
@@ -556,7 +544,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
             <span
               className={`w-2 h-2 rounded-full ${
                 varianteAgotada
-                  ? 'bg-red-400'
+                  ? 'bg-[#78736A]'
                   : stockVariante <= 2
                     ? 'bg-amber-400'
                     : 'bg-emerald-400'

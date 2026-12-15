@@ -278,10 +278,10 @@ export const CatalogoSeccion: React.FC<PropiedadesCatalogo> = ({
                 aria-label={`Filtrar por color ${acabado.name}`}
                 aria-pressed={activo}
                 onClick={() => setColorFiltroId(activo ? null : acabado.id)}
-                className={`w-6 h-6 rounded-full border transition-all ${
+                className={`w-7 h-7 rounded-full border transition-all ${
                   activo
                     ? 'border-[#D2BC9B] ring-2 ring-[#D2BC9B]/70 scale-110'
-                    : 'border-white/20 opacity-80 hover:opacity-100 hover:scale-105'
+                    : 'border-white/20 opacity-85 hover:opacity-100 hover:scale-105'
                 }`}
                 style={{ backgroundColor: acabado.hex }}
               />
@@ -311,7 +311,7 @@ export const CatalogoSeccion: React.FC<PropiedadesCatalogo> = ({
                   key={talla}
                   type="button"
                   onClick={() => setTallaFiltro(talla)}
-                  className={`px-2.5 py-1 rounded-[3px] font-mono text-[10px] uppercase border transition-colors ${
+                  className={`px-3 py-1.5 rounded-[3px] font-mono text-[11px] uppercase border transition-colors ${
                     activa
                       ? 'bg-[#D2BC9B] text-[#111110] border-[#D2BC9B] font-semibold'
                       : 'bg-[#111110] text-[#A8A298] border-[#2B2925] hover:border-[#D2BC9B]/60 hover:text-[#F3F0EA]'

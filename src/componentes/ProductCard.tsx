@@ -244,7 +244,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
           inicioPunteroRef.current = { x: e.clientX, y: e.clientY };
           ignorarProximoClickRef.current = false;
         }}
-        className="w-full aspect-[5/4] bg-[#141413] border border-[#24221F] rounded-[4px] mb-4 overflow-hidden relative flex items-center justify-center"
+        className="w-full aspect-square bg-[#141413] border border-[#24221F] rounded-[4px] overflow-hidden relative flex items-center justify-center"
       >
         {indiceActivo === 0 ? (
           <>
@@ -266,7 +266,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                 onTouchStart={manejarTouchStartBorde3d}
                 onTouchEnd={manejarTouchEndBorde3d}
                 aria-hidden="true"
-                className="absolute top-0 right-0 bottom-14 w-9 z-10 touch-pan-y [@media(hover:hover)]:pointer-events-none"
+                className="absolute top-0 right-0 bottom-4 w-9 z-10 touch-pan-y [@media(hover:hover)]:pointer-events-none"
               />
             )}
           </>
@@ -325,83 +325,82 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                     : 'Agotado'}
           </span>
         </div>
+      </div>
 
-        <div className="absolute bottom-2.5 inset-x-2.5 z-20 flex justify-center pointer-events-none">
-          <div
-            onClick={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-            className="pointer-events-auto max-w-full inline-flex items-center gap-1.5 px-1.5 py-1 bg-[#111313]/75 backdrop-blur-md border border-[#F1F0EB]/15 overflow-x-auto no-scrollbar scroll-smooth"
-          >
+      {/* Selector de vista 360° y fotografías debajo del visor para no tapar la matera */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+        className="mt-2.5 mb-4 flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth"
+      >
+        <button
+          ref={(el) => {
+            miniaturasRefs.current[0] = el;
+          }}
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            setIndiceActivo(0);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.stopPropagation();
+              e.preventDefault();
+              setIndiceActivo(0);
+            }
+          }}
+          aria-label="Vista 3D STL 360°"
+          aria-pressed={indiceActivo === 0}
+          title="Vista 3D STL 360°"
+          className={`w-11 h-11 shrink-0 rounded-[4px] bg-[#141413] flex flex-col items-center justify-center gap-0.5 transition-all ${indiceActivo === 0
+              ? 'border border-[#D2BC9B] ring-1 ring-[#D2BC9B]/75 opacity-100 shadow-[0_0_8px_rgba(210,188,155,0.28)]'
+              : 'border border-[#2D2A26] opacity-75 hover:opacity-100 hover:border-[#D2BC9B]/60'
+            }`}
+        >
+          <RotateCw className="w-3.5 h-3.5 text-[#D2BC9B]" />
+          <span className="font-mono text-[8px] leading-none uppercase font-semibold text-[#F3F0EA]">360°</span>
+        </button>
+
+        {fotos.map((url, idx) => {
+          const indiceVista = idx + 1;
+          const activa = indiceActivo === indiceVista;
+          return (
             <button
+              key={`${url}-${idx}`}
               ref={(el) => {
-                miniaturasRefs.current[0] = el;
+                miniaturasRefs.current[indiceVista] = el;
               }}
               type="button"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
-                setIndiceActivo(0);
+                setIndiceActivo(indiceVista);
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.stopPropagation();
                   e.preventDefault();
-                  setIndiceActivo(0);
+                  setIndiceActivo(indiceVista);
                 }
               }}
-              aria-label="Vista 3D STL 360°"
-              aria-pressed={indiceActivo === 0}
-              title="Vista 3D STL 360°"
-              className={`w-8 h-8 sm:w-9 sm:h-9 shrink-0 bg-[#161818] flex flex-col items-center justify-center gap-0.5 transition-all ${indiceActivo === 0
-                  ? 'border border-[#B6A17E] ring-1 ring-[#B6A17E]/75 opacity-100 shadow-[0_0_8px_rgba(182,161,126,0.35)]'
-                  : 'border border-[#F1F0EB]/25 opacity-70 hover:opacity-100 hover:border-[#F1F0EB]/60'
+              aria-label={`Ver foto ${indiceVista} de ${fotos.length}`}
+              aria-pressed={activa}
+              className={`w-11 h-11 shrink-0 rounded-[4px] overflow-hidden bg-[#141413] transition-all ${activa
+                  ? 'border border-[#D2BC9B] ring-1 ring-[#D2BC9B]/75 opacity-100 shadow-[0_0_8px_rgba(210,188,155,0.28)]'
+                  : 'border border-[#2D2A26] opacity-75 hover:opacity-100 hover:border-[#D2BC9B]/60'
                 }`}
             >
-              <RotateCw className="w-3 h-3 text-[#B6A17E]" />
-              <span className="font-mono text-[7px] leading-none uppercase font-semibold text-[#F1F0EB]">360°</span>
+              <img
+                src={url}
+                alt=""
+                loading="lazy"
+                draggable={false}
+                className="w-full h-full object-cover"
+              />
             </button>
-
-            {fotos.map((url, idx) => {
-              const indiceVista = idx + 1;
-              const activa = indiceActivo === indiceVista;
-              return (
-                <button
-                  key={`${url}-${idx}`}
-                  ref={(el) => {
-                    miniaturasRefs.current[indiceVista] = el;
-                  }}
-                  type="button"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIndiceActivo(indiceVista);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      setIndiceActivo(indiceVista);
-                    }
-                  }}
-                  aria-label={`Ver foto ${indiceVista} de ${fotos.length}`}
-                  aria-pressed={activa}
-                  className={`w-8 h-8 sm:w-9 sm:h-9 shrink-0 overflow-hidden bg-[#181B1C] transition-all ${activa
-                      ? 'border border-[#B6A17E] ring-1 ring-[#B6A17E]/75 opacity-100 shadow-[0_0_8px_rgba(182,161,126,0.35)]'
-                      : 'border border-[#F1F0EB]/25 opacity-70 hover:opacity-100 hover:border-[#F1F0EB]/60'
-                    }`}
-                >
-                  <img
-                    src={url}
-                    alt=""
-                    loading="lazy"
-                    draggable={false}
-                    className="w-full h-full object-cover"
-                  />
-                </button>
-              );
-            })}
-          </div>
-        </div>
+          );
+        })}
       </div>
 
       <div className="space-y-2 mb-4">
@@ -415,7 +414,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
             onPointerDown={(e) => e.stopPropagation()}
             className="pt-1 space-y-1.5"
           >
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               {producto.variants.map((v) => {
                 const seleccionada = v.size === varianteActiva?.size;
                 const stockV = obtenerStockVariante(v, producto.stockCount);
@@ -433,13 +432,13 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                       e.stopPropagation();
                       seleccionarTalla(v.size);
                     }}
-                    className={`px-2 py-0.5 font-mono text-[10px] uppercase border transition-colors ${seleccionada
+                    className={`px-2.5 py-1 rounded-[3px] font-mono text-[11px] uppercase border transition-colors ${seleccionada
                         ? sinStockV
                           ? 'bg-red-950/70 text-red-200 border-red-400 font-bold'
-                          : 'bg-[#B6A17E] text-[#111313] border-[#B6A17E] font-bold'
+                          : 'bg-[#D2BC9B] text-[#111110] border-[#D2BC9B] font-bold'
                         : sinStockV
-                          ? 'bg-[#141718] text-red-300/75 border-red-500/30 opacity-75 hover:opacity-100'
-                          : 'bg-[#141718] text-[#C8C7C2] border-[#2A2E30] hover:border-[#B6A17E]/70 hover:text-[#F1F0EB]'
+                          ? 'bg-[#141413] text-red-300/75 border-red-500/30 opacity-75 hover:opacity-100'
+                          : 'bg-[#141413] text-[#C8C2B8] border-[#2D2A26] hover:border-[#D2BC9B]/70 hover:text-[#F3F0EA]'
                       }`}
                   >
                     <span className={sinStockV ? 'line-through' : ''}>
@@ -475,23 +474,23 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
         <div
           onClick={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
-          className="pt-1.5 flex items-center justify-between gap-2"
+          className="pt-2 space-y-2"
         >
-          <span className="font-mono text-[10px] text-[#A7A7A2] truncate">
-            {acabadosDisponibles.length === 1 ? 'Color:' : 'Color:'}{' '}
+          <div className="font-mono text-[11px] text-[#A8A298] leading-snug">
+            Color:{' '}
             <strong
-              className={`font-normal ${varianteAgotada ? 'line-through text-red-300' : 'text-[#F1F0EB]'
+              className={`font-normal ${varianteAgotada ? 'line-through text-red-300' : 'text-[#F3F0EA]'
                 }`}
             >
               {acabadoActivo.name}
             </strong>
             {varianteAgotada ? (
-              <span className="ml-1 text-red-400">· Agotado</span>
+              <span className="ml-1.5 text-red-400">· Agotado</span>
             ) : (
-              <span className="ml-1 text-emerald-300/90">· {stockVariante} disp.</span>
+              <span className="ml-1.5 text-emerald-300/90">· {stockVariante} disp.</span>
             )}
-          </span>
-          <div className="flex items-center gap-1 shrink-0">
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
             {acabadosDisponibles.map((c) => {
               const seleccionado = c.id === acabadoActivo.id;
               const stockColorV = obtenerStockPorColor(varianteActiva, c.id, producto.stockCount);
@@ -511,13 +510,13 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                     setAcabadoActivoId(c.id);
                     setIndiceActivo(0);
                   }}
-                  className={`relative overflow-hidden w-4 h-4 rounded-full border transition-transform ${seleccionado
+                  className={`relative overflow-hidden w-6 h-6 rounded-full border transition-transform ${seleccionado
                       ? agotadoEnTalla
                         ? 'border-red-400 ring-2 ring-red-400/70 scale-110'
-                        : 'border-[#B6A17E] ring-2 ring-[#B6A17E]/80 scale-110'
+                        : 'border-[#D2BC9B] ring-2 ring-[#D2BC9B]/85 scale-110'
                       : agotadoEnTalla
                         ? 'border-red-500/45 opacity-45 hover:opacity-80'
-                        : 'border-white/25 opacity-80 hover:opacity-100'
+                        : 'border-white/25 opacity-85 hover:opacity-100 hover:scale-105'
                     }`}
                   style={{ backgroundColor: c.hex }}
                 >
@@ -581,9 +580,9 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
                 e.stopPropagation();
                 alComprarRapido(producto, varianteActiva, acabadoActivo);
               }}
-              className="flex-1 py-2.5 px-3 bg-[#D2BC9B] hover:bg-[#E2D0B4] disabled:bg-[#2A2825] disabled:text-[#78736A] disabled:cursor-not-allowed text-[#111110] font-sans text-xs font-semibold rounded-[4px] inline-flex items-center justify-center gap-2 transition-colors"
+              className="flex-1 py-3 px-4 bg-[#D2BC9B] hover:bg-[#E2D0B4] disabled:bg-[#2A2825] disabled:text-[#78736A] disabled:cursor-not-allowed text-[#111110] font-sans text-xs font-semibold rounded-[4px] inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <ShoppingBag className="w-3.5 h-3.5" />
+              <ShoppingBag className="w-4 h-4" />
               <span>{varianteAgotada ? 'Agotada' : 'Agregar al carrito'}</span>
             </button>
             <MenuCompartirProducto
@@ -607,7 +606,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
               }}
               title="Ver detalle y 3D"
               aria-label={`Ver detalle y 3D de ${producto.name}`}
-              className="w-9 h-9 rounded-[4px] border border-[#2D2A26] hover:border-[#D2BC9B] text-[#D2BC9B] flex items-center justify-center transition-colors shrink-0"
+              className="w-10 h-10 rounded-[4px] border border-[#2D2A26] hover:border-[#D2BC9B] text-[#D2BC9B] flex items-center justify-center transition-colors shrink-0"
             >
               <ArrowUpRight className="w-4 h-4" />
             </button>

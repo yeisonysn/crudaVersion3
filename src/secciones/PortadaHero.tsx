@@ -4,16 +4,16 @@ import { usarZoomHero } from '../hooks/usarZoomHero';
 
 const DIAPOSITIVAS_HERO = [
   {
+    src: '/hero-facetada-lujo.jpg',
+    alt: 'Matera facetada de concreto arena CRUDA sobre plinto arquitectónico con iluminación cálida',
+  },
+  {
     src: '/hero-materas.jpg',
     alt: 'Matera de concreto CRUDA en ambiente arquitectónico con iluminación cálida',
   },
   {
     src: '/demo-matera-ambiente.jpg',
     alt: 'Matera escultórica CRUDA sobre pedestal de concreto en interior minimalista',
-  },
-  {
-    src: '/bg-interior-warm.jpg',
-    alt: 'Colección de materas en concreto UHPC integradas a espacio contemporáneo',
   },
 ] as const;
 

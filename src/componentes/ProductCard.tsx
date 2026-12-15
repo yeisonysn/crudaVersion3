@@ -113,7 +113,7 @@ export const ProductCard: React.FC<PropiedadesProductCard> = ({
   }, [producto.imageUrls, producto.imageUrl]);
 
   const totalVistas = 1 + fotos.length;
-  const [indiceActivo, setIndiceActivo] = useState<number>(0);
+  const [indiceActivo, setIndiceActivo] = useState<number>(() => (fotos.length > 0 ? 1 : 0));
 
   const { activo: descVarActivo, porcentaje: descVarPct } = obtenerDescuentoVariante(
     varianteActiva,

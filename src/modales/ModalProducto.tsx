@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Box,
   ChevronLeft,
   ChevronRight,
   Image as ImageIcon,
@@ -10,6 +11,7 @@ import {
   RefreshCw,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
   Store,
   Tag,
   Truck,
@@ -33,9 +35,11 @@ import {
 } from '../../compartido/catalogo';
 import { MenuCompartirProducto } from '../componentes/MenuCompartirProducto';
 import type { ItemCarrito } from '../tipos/tienda';
+import { FONDOS_MODAL_3D } from '../utilidades/escenarios';
 import { abrirWhatsapp, crearMensajeProductoWhatsapp, formatearPrecioCop } from '../utilidades/formato';
 import { construirUrlPublicaProducto } from '../utilidades/navegacion';
 import { RenderArquitectonico } from '../visor3d/RenderArquitectonico';
+import { VisorStl } from '../visor3d/VisorStl';
 
 interface PropiedadesModalProducto {
   producto: ProductoCatalogo | null;
@@ -62,11 +66,15 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
 }) => {
   const esPagina = modo === 'pagina';
   const dialogoRef = useRef<HTMLDialogElement>(null);
+  const inputFondoRef = useRef<HTMLInputElement>(null);
 
   const [talla, setTalla] = useState<TallaProducto>('M');
   const [acabado, setAcabado] = useState<OpcionAcabadoColor>(ACABADOS_COLORES[0]);
   const [cantidad, setCantidad] = useState<number>(1);
+  const [modoVista, setModoVista] = useState<'render' | '3d'>('render');
   const [indiceFotoActiva, setIndiceFotoActiva] = useState<number>(0);
+  const [fondoId, setFondoId] = useState<string>('grid-dark');
+  const [urlFondoPropio, setUrlFondoPropio] = useState<string | null>(null);
 
   const fotos = useMemo(() => {
     if (!producto) return [];
@@ -106,6 +114,9 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
       setAcabado(acabadoInicial);
       setCantidad(1);
       setIndiceFotoActiva(0);
+      const tieneFotos =
+        (producto.imageUrls && producto.imageUrls.length > 0) || Boolean(producto.imageUrl);
+      setModoVista(producto.stlUrl && !tieneFotos ? '3d' : 'render');
       if (!esPagina && dialogo && !dialogo.open) {
         dialogo.showModal();
       }
@@ -113,6 +124,12 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
       dialogo.close();
     }
   }, [producto, tallaInicial, acabadoInicialId, esPagina]);
+
+  useEffect(() => {
+    return () => {
+      if (urlFondoPropio) URL.revokeObjectURL(urlFondoPropio);
+    };
+  }, [urlFondoPropio]);
 
   const varianteActiva = useMemo(
     () => producto?.variants.find((v) => v.size === talla) || producto?.variants[0],
@@ -171,6 +188,23 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
       setCantidad(stockDisponible);
     }
   }, [stockDisponible, cantidad]);
+
+  const urlFondoActivo =
+    fondoId === 'custom'
+      ? urlFondoPropio
+      : FONDOS_MODAL_3D.find((bg) => bg.id === fondoId)?.imageUrl || '';
+
+  const manejarSubidaFondoPropio = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const archivo = e.target.files?.[0];
+    if (!archivo) return;
+    const nuevaUrl = URL.createObjectURL(archivo);
+    setUrlFondoPropio((anterior) => {
+      if (anterior) URL.revokeObjectURL(anterior);
+      return nuevaUrl;
+    });
+    setFondoId('custom');
+    e.target.value = '';
+  };
 
   const urlProductoActual = producto
     ? construirUrlPublicaProducto(producto.slug, {
@@ -249,115 +283,257 @@ export const ModalProducto: React.FC<PropiedadesModalProducto> = ({
           : 'grid grid-cols-1 lg:grid-cols-12 max-h-[92vh] overflow-y-auto'
       }
     >
-          {/* Columna 1: Galería de Fotos */}
-          <div className="lg:col-span-5 min-h-[380px] sm:min-h-[540px] bg-[#161614] border-b lg:border-b-0 lg:border-r border-[#262421] flex flex-col justify-between relative text-[#F3F0EA]">
-            <div className="p-3.5 flex items-center justify-between gap-2 z-10 border-b border-[#262421] bg-[#111110]/90 backdrop-blur-sm">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-[#191919] border border-[#2D2A26] font-mono text-[10px] uppercase tracking-wider text-[#F3F0EA]">
-                <ImageIcon className="w-3 h-3 text-[#D2BC9B]" />
-                <span>
-                  {fotos.length > 1
-                    ? `Fotos (${fotos.length})`
-                    : fotos.length === 1
-                      ? 'Foto de Presentación'
-                      : 'Vista de Producto'}
-                </span>
+          {/* Columna 1: Foto de Presentación + Visor 3D STL */}
+          <div className="lg:col-span-5 min-h-[380px] sm:min-h-[540px] bg-[#141718] border-b lg:border-b-0 lg:border-r border-[#292B2B] flex flex-col justify-between relative text-[#F1F0EB]">
+            <div className="p-3.5 flex items-center justify-between gap-2 z-10 border-b border-[#242829] bg-[#111313]/90 backdrop-blur-sm">
+              <div className="inline-flex p-0.5 bg-[#1C2021] border border-[#2E3335]">
+                <button
+                  type="button"
+                  onClick={() => setModoVista('render')}
+                  className={`px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-wider flex items-center gap-1.5 transition-colors ${
+                    modoVista === 'render'
+                      ? 'bg-[#F1F0EB] text-[#111313] font-semibold'
+                      : 'text-[#A7A7A2] hover:text-white'
+                  }`}
+                >
+                  <ImageIcon className="w-3 h-3" />
+                  <span>
+                    {fotos.length > 1
+                      ? `Fotos (${fotos.length})`
+                      : fotos.length === 1
+                        ? 'Foto de Presentación'
+                        : 'Vista de Producto'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModoVista('3d')}
+                  className={`px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-wider flex items-center gap-1.5 transition-colors ${
+                    modoVista === '3d'
+                      ? 'bg-[#B6A17E] text-[#111313] font-semibold'
+                      : 'text-[#A7A7A2] hover:text-white'
+                  }`}
+                >
+                  <Box className="w-3 h-3 icono-3d-giro" />
+                  <span>Visualización 3D{producto.stlUrl ? ' (.STL)' : ''}</span>
+                </button>
               </div>
 
-              <span className="hidden sm:inline-block font-mono text-[10px] uppercase tracking-widest text-[#D2BC9B]">
+              <span className="hidden sm:inline-block font-mono text-[10px] uppercase tracking-widest text-[#B6A17E]">
                 {producto.reference}
               </span>
             </div>
 
             <div className="flex-1 relative flex items-center justify-center overflow-hidden min-h-[300px] sm:min-h-[360px]">
-              {fotos.length > 0 ? (
-                <div className="relative w-full h-full flex items-center justify-center bg-[#111110]">
-                  <img
-                    src={fotos[indiceFotoActiva] || fotos[0]}
-                    alt={`${producto.name} — vista ${indiceFotoActiva + 1}`}
-                    className="w-full h-full object-cover max-h-[460px]"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#111110]/75 via-transparent to-transparent pointer-events-none" />
-                  {fotos.length > 1 && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setIndiceFotoActiva((prev) => (prev - 1 + fotos.length) % fotos.length)
-                        }
-                        aria-label="Foto anterior"
-                        className="absolute left-3 top-1/2 -translate-y-1/2 p-2 bg-[#111110]/80 hover:bg-[#D2BC9B] text-[#F3F0EA] hover:text-[#111110] border border-[#2D2A26] transition-colors"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setIndiceFotoActiva((prev) => (prev + 1) % fotos.length)}
-                        aria-label="Siguiente foto"
-                        className="absolute right-3 top-1/2 -translate-y-1/2 p-2 bg-[#111110]/80 hover:bg-[#D2BC9B] text-[#F3F0EA] hover:text-[#111110] border border-[#2D2A26] transition-colors"
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                      <span className="absolute bottom-4 left-4 px-2.5 py-1 bg-[#111110]/85 border border-[#2D2A26] font-mono text-[10px] text-[#F3F0EA]">
-                        Foto {indiceFotoActiva + 1} / {fotos.length}
-                      </span>
-                    </>
-                  )}
-                </div>
+              {modoVista === 'render' ? (
+                fotos.length > 0 ? (
+                  <div className="relative w-full h-full flex items-center justify-center bg-[#0F1112]">
+                    <img
+                      src={fotos[indiceFotoActiva] || fotos[0]}
+                      alt={`${producto.name} — vista ${indiceFotoActiva + 1}`}
+                      className="w-full h-full object-cover max-h-[460px]"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#111313]/75 via-transparent to-transparent pointer-events-none" />
+                    {fotos.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setIndiceFotoActiva((prev) => (prev - 1 + fotos.length) % fotos.length)
+                          }
+                          aria-label="Foto anterior"
+                          className="absolute left-3 top-1/2 -translate-y-1/2 p-2 bg-[#111313]/80 hover:bg-[#B6A17E] text-[#F1F0EB] hover:text-[#111313] border border-[#2E3335] transition-colors"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setIndiceFotoActiva((prev) => (prev + 1) % fotos.length)}
+                          aria-label="Siguiente foto"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 p-2 bg-[#111313]/80 hover:bg-[#B6A17E] text-[#F1F0EB] hover:text-[#111313] border border-[#2E3335] transition-colors"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                        <span className="absolute bottom-4 left-4 px-2.5 py-1 bg-[#111313]/85 border border-[#2E3335] font-mono text-[10px] text-[#F1F0EB]">
+                          Foto {indiceFotoActiva + 1} / {fotos.length}
+                        </span>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setModoVista('3d')}
+                      className="absolute bottom-4 right-4 px-4 py-2 bg-[#111313]/90 hover:bg-[#B6A17E] text-[#F1F0EB] hover:text-[#111313] border border-[#B6A17E]/60 font-mono text-[10px] uppercase tracking-widest flex items-center gap-1.5 backdrop-blur-md transition-colors shadow-lg"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Explorar en 3D 360°</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="w-full h-full p-4 bg-[#EAE8E1] flex items-center justify-center">
+                    <RenderArquitectonico
+                      geometryType={producto.geometryType}
+                      colorHex={acabado.hex}
+                      stlUrl={producto.stlUrl}
+                      referenceCode={producto.reference}
+                      dimensionsLabel={varianteActiva?.dimensions}
+                      showTechnicalLines={true}
+                    />
+                  </div>
+                )
               ) : (
-                <div className="w-full h-full p-4 bg-[#EAE8E1] flex items-center justify-center">
-                  <RenderArquitectonico
+                <div className="w-full h-full min-h-[340px] relative bg-[#141718] flex flex-col">
+                  {urlFondoActivo ? (
+                    <>
+                      <img
+                        src={urlFondoActivo}
+                        alt="Ambiente 3D"
+                        className="absolute inset-0 w-full h-full object-cover pointer-events-none transition-opacity duration-300"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#111313]/75 via-[#111313]/15 to-[#111313]/35 pointer-events-none" />
+                    </>
+                  ) : (
+                    <div className="absolute inset-0 arch-grid-lines opacity-20 pointer-events-none" />
+                  )}
+
+                  <VisorStl
+                    url={producto.stlUrl}
                     geometryType={producto.geometryType}
-                    colorHex={acabado.hex}
-                    stlUrl={producto.stlUrl}
-                    referenceCode={producto.reference}
-                    dimensionsLabel={varianteActiva?.dimensions}
-                    showTechnicalLines={true}
+                    color={acabado.hex}
+                    className="w-full h-full relative z-10"
                   />
+
+                  <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-col gap-2">
+                    <div className="inline-flex self-start pointer-events-none px-2.5 py-1 bg-[#111313]/85 backdrop-blur-sm border border-[#2E3335] font-mono text-[10px] text-[#C8C7C2]">
+                      Arrastra para rotar 360° · Rueda para acercar
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap bg-[#111313]/88 backdrop-blur-md border border-[#2E3335] p-1.5">
+                      <span className="font-mono text-[9px] uppercase tracking-wider text-[#B6A17E] px-1.5">
+                        Fondo:
+                      </span>
+                      {FONDOS_MODAL_3D.map((bg) => {
+                        const seleccionado = fondoId === bg.id;
+                        return (
+                          <button
+                            key={bg.id}
+                            type="button"
+                            onClick={() => setFondoId(bg.id)}
+                            className={`flex items-center gap-1.5 px-2 py-1 font-mono text-[9px] uppercase tracking-wider border transition-colors ${
+                              seleccionado
+                                ? 'border-[#B6A17E] bg-[#B6A17E]/20 text-[#FDFCFA] font-semibold'
+                                : 'border-[#2E3335] bg-[#181B1C] text-[#A7A7A2] hover:border-[#6B6B66] hover:text-[#FDFCFA]'
+                            }`}
+                          >
+                            {bg.imageUrl ? (
+                              <img src={bg.imageUrl} alt="" className="w-3.5 h-3.5 object-cover border border-white/20" />
+                            ) : (
+                              <span className="w-3.5 h-3.5 bg-[#141718] border border-white/25 inline-block" />
+                            )}
+                            <span>{bg.name}</span>
+                          </button>
+                        );
+                      })}
+
+                      <input
+                        ref={inputFondoRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={manejarSubidaFondoPropio}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => inputFondoRef.current?.click()}
+                        className={`flex items-center gap-1 px-2 py-1 font-mono text-[9px] uppercase tracking-wider border transition-colors ${
+                          fondoId === 'custom'
+                            ? 'border-[#B6A17E] bg-[#B6A17E] text-[#111313] font-semibold'
+                            : 'border-[#B6A17E]/60 bg-[#181B1C] text-[#B6A17E] hover:bg-[#B6A17E] hover:text-[#111313]'
+                        }`}
+                        title="Sube una foto de tu espacio como fondo"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Tu foto</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
 
-            <div className="p-3 bg-[#111110] border-t border-[#262421] flex flex-wrap gap-2">
+            <div className="p-3 bg-[#111313] border-t border-[#242829] flex flex-wrap gap-2">
               {fotos.length > 0 ? (
                 fotos.map((fotoUrl, idx) => (
                   <button
                     key={`${fotoUrl}-${idx}`}
                     type="button"
-                    onClick={() => setIndiceFotoActiva(idx)}
+                    onClick={() => {
+                      setModoVista('render');
+                      setIndiceFotoActiva(idx);
+                    }}
                     className={`flex items-center gap-2.5 p-2 border text-left transition-all ${
-                      indiceFotoActiva === idx
-                        ? 'border-[#D2BC9B] bg-[#191919]'
-                        : 'border-[#262421] bg-[#141413] hover:border-[#3E3B35] opacity-80 hover:opacity-100'
+                      modoVista === 'render' && indiceFotoActiva === idx
+                        ? 'border-[#B6A17E] bg-[#1B1F20]'
+                        : 'border-[#242829] bg-[#151819] hover:border-[#3E4345] opacity-80 hover:opacity-100'
                     }`}
                   >
-                    <div className="w-10 h-10 shrink-0 overflow-hidden border border-[#2D2A26] bg-[#191919]">
+                    <div className="w-10 h-10 shrink-0 overflow-hidden border border-[#2E3335] bg-[#1E2223]">
                       <img src={fotoUrl} alt={`Miniatura ${idx + 1}`} className="w-full h-full object-cover" />
                     </div>
                     <div className="min-w-0">
-                      <span className="block font-mono text-[10px] uppercase tracking-wider text-[#F3F0EA]">
+                      <span className="block font-mono text-[10px] uppercase tracking-wider text-[#F1F0EB]">
                         Foto {idx + 1}
                       </span>
-                      <span className="block font-mono text-[9px] text-[#9A948A]">
+                      <span className="block font-mono text-[9px] text-[#A7A7A2]">
                         {idx === 0 ? 'Principal' : 'Galería'}
                       </span>
                     </div>
                   </button>
                 ))
               ) : (
-                <div className="flex-1 min-w-[140px] flex items-center gap-3 p-2 border border-[#D2BC9B] bg-[#191919] text-left">
-                  <div className="w-10 h-10 shrink-0 overflow-hidden border border-[#2D2A26] bg-[#191919] flex items-center justify-center">
-                    <ImageIcon className="w-4 h-4 text-[#D2BC9B]" />
+                <button
+                  type="button"
+                  onClick={() => setModoVista('render')}
+                  className={`flex-1 min-w-[140px] flex items-center gap-3 p-2 border text-left transition-all ${
+                    modoVista === 'render'
+                      ? 'border-[#B6A17E] bg-[#1B1F20]'
+                      : 'border-[#242829] bg-[#151819] hover:border-[#3E4345] opacity-80 hover:opacity-100'
+                  }`}
+                >
+                  <div className="w-10 h-10 shrink-0 overflow-hidden border border-[#2E3335] bg-[#1E2223] flex items-center justify-center">
+                    <ImageIcon className="w-4 h-4 text-[#B6A17E]" />
                   </div>
                   <div className="min-w-0">
-                    <span className="block font-mono text-[10px] uppercase tracking-wider text-[#F3F0EA] truncate">
+                    <span className="block font-mono text-[10px] uppercase tracking-wider text-[#F1F0EB] truncate">
                       Plano 2D
                     </span>
-                    <span className="block font-mono text-[9px] text-[#9A948A] truncate">
+                    <span className="block font-mono text-[9px] text-[#A7A7A2] truncate">
                       Vista de diseño
                     </span>
                   </div>
-                </div>
+                </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => setModoVista('3d')}
+                className={`flex-1 min-w-[140px] flex items-center gap-3 p-2 border text-left transition-all ${
+                  modoVista === '3d'
+                    ? 'border-[#B6A17E] bg-[#1B1F20]'
+                    : 'border-[#242829] bg-[#151819] hover:border-[#3E4345] opacity-80 hover:opacity-100'
+                }`}
+              >
+                <div className="w-10 h-10 shrink-0 border border-[#2E3335] bg-[#1E2223] flex items-center justify-center">
+                  <Box className="w-4 h-4 text-[#B6A17E] icono-3d-giro" />
+                </div>
+                <div className="min-w-0">
+                  <span className="block font-mono text-[10px] uppercase tracking-wider text-[#F1F0EB] truncate">
+                    Visualización 3D
+                  </span>
+                  <span className="block font-mono text-[9px] text-[#A7A7A2] truncate">
+                    {producto.stlUrl ? 'Modelo .STL 360°' : 'Volumen interactivo'}
+                  </span>
+                </div>
+              </button>
             </div>
           </div>
 
